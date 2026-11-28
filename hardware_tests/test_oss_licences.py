@@ -115,6 +115,19 @@ def lvgl_version() -> str:
     return ".".join(parts)
 
 
+def tinyusb_version() -> str:
+    return json.loads(read(REPO / "lib/tinyusb/library.json"))["version"]
+
+
+def vrekrer_version() -> str:
+    props = next(
+        (REPO / ".pio/libdeps").glob("*/Vrekrer SCPI parser/library.properties")
+    )
+    m = re.search(r"^version=(\S+)$", read(props), re.M)
+    assert m, "Vrekrer version not found"
+    return m.group(1)
+
+
 def newlib_version() -> str:
     h = PACKAGES / "toolchain-gccarmnoneeabi/arm-none-eabi/include/_newlib_version.h"
     m = re.search(r'_NEWLIB_VERSION "([\d.]+)"', read(h))
@@ -147,6 +160,8 @@ def expected_rows(version: str) -> dict[str, tuple[str, str]]:
         "lvglPrintf": ("printf in LVGL (Marco Paland)", MIT),
         "montserrat": ("Montserrat font, in LVGL's fonts", OFL),
         "fontAwesome": ("Font Awesome 5 Free font, in LVGL's fonts", OFL),
+        "tinyusb": (f"TinyUSB {tinyusb_version()}", MIT),
+        "vrekrerScpi": (f"Vrekrer SCPI parser {vrekrer_version()} (d5354a0)", MIT),
         "newlib": (f"newlib-nano {newlib_version()}", NEWLIB),
         "gccRuntime": (f"GCC runtime and libstdc++ {gcc_version()}", GCC),
     }
@@ -164,6 +179,8 @@ BUILD_PARTS = {
     "STM32duino FreeRTOS": {"freertos", "freertosHeap"},
     # LVGL, the allocator and printf it builds in, and the fonts' glyphs (#50)
     "lvgl": {"lvgl", "lvglTlsf", "lvglPrintf", "montserrat", "fontAwesome"},
+    "tinyusb": {"tinyusb"},
+    "Vrekrer SCPI parser": {"vrekrerScpi"},
     # Ours (MIT, the firmware row)
     "src": {"firmware"},
     "drivers": {"firmware"},

@@ -89,6 +89,7 @@ void LoggingHelper::RaiseWarning(const char *source, const ErrorCode &code,
       Log(source, LogLevel::kWarning, code.code, code.message, supplementary);
       Log(source, LogLevel::kInfo, code.code,
           "Warning updated (already active)");
+      Notify(warnings_[i], false);
       Unlock();
       return;
     }
@@ -107,9 +108,13 @@ void LoggingHelper::RaiseWarning(const char *source, const ErrorCode &code,
            supplementary ? supplementary : "");
   w.time_ms = time_->NowMs();
   UpdateLed();
-  const Warning copy = w;
+  Notify(w, true);
   Unlock();
-  if (listener_) listener_(copy);
+}
+
+void LoggingHelper::Notify(const Warning &w, bool is_new) {
+  for (size_t i = 0; i < listener_count_; i++)
+    listeners_[i].fn(listeners_[i].context, w, is_new);
 }
 
 bool LoggingHelper::ClearWarning(uint16_t code) {

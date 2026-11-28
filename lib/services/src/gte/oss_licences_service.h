@@ -35,6 +35,7 @@ class OssLicencesService : public BaseService {
   char cmsis_core_[32] = {};
   char freertos_[32] = {};
   char lvgl_[24] = {};
+  char tinyusb_[24] = {};
   char newlib_[32] = {};
   char gcc_[48] = {};
 };

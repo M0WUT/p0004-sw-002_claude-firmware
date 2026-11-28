@@ -37,7 +37,8 @@ class UiService : public BaseService {
   UiService() : BaseService(ServiceId::kUi) {}
   const char *DisplayName() const override { return "User Interface"; }
 
-  static constexpr int kVisibleRows = 7;
+  static constexpr int kLegendH = 30;     // every legend, label and hold line
+  static constexpr int kVisibleRows = 6;  // 18 px rows above the legend
   static constexpr uint32_t kLegendHideMs = 5000;
   static constexpr uint32_t kPopupMs = 2000;
   static constexpr uint32_t kEditorHoldMs = 2000;  // "hold 2 s" shortcuts
@@ -88,7 +89,7 @@ class UiService : public BaseService {
     char supplementary[kSupplementaryText];
   };
 
-  static void OnWarning(const Warning &w);
+  static void OnWarning(void *self, const Warning &w, bool is_new);
   void ShowPage(bool page_changed);
   void BuildRows();  // read the page's values; true rows into row_text_
   void DrawRows();   // the visible rows, the selection

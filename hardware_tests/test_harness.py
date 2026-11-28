@@ -5,11 +5,13 @@ dummy
 suite (one pass, one fail, one skip, one xfail), so no board is needed.
 """
 
+import fcntl
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -78,7 +80,12 @@ def repo(tmp_path) -> Path:
     return r
 
 
+# The hook's tests use their own lock file, never the real bench lock.
+HARNESS_LOCK = Path(tempfile.gettempdir()) / "gte-bench-harness.lock"
+
+
 def hook_env(**extra) -> dict:
+    extra.setdefault("GTE_BENCH_LOCK", str(HARNESS_LOCK))
     return clean_env(GTE_HOOK_PYTHON=sys.executable, **extra)
 
 
@@ -195,6 +202,26 @@ def test_hook_skip_env(repo):
         in (repo / "hardware_tests/REPORT.md").read_text()
     )
     assert "hardware_tests/REPORT.md" in committed_files(repo)
+
+
+def test_hook_waits_for_bench(repo, tmp_path):
+    """While another run holds the bench lock the hook waits, then gives up with
+    "not run: bench busy"; the commit still goes through."""
+    lock_path = tmp_path / "bench.lock"
+    with open(lock_path, "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        touch_test_file(repo)
+        env = hook_env(
+            GTE_HOOK_HARDWARE="present",
+            GTE_BENCH_LOCK=str(lock_path),
+            GTE_BENCH_WAIT_S="2",
+        )
+        r = commit(repo, "busy", env)
+    assert r.returncode == 0, r.stderr
+    assert (
+        "| Result | not run: bench busy |"
+        in (repo / "hardware_tests/REPORT.md").read_text()
+    )
 
 
 def test_spikes_not_collected():
@@ -325,3 +352,27 @@ def test_cpp_style():
         text=True,
     )
     assert fmt.returncode == 0, f"clang-format (Google):\n{fmt.stderr[:3000]}"
+
+
+def test_build_ignores_outer_git(monkeypatch):
+    """Builds run PlatformIO without the outer git's GIT_* variables. Under the
+    pre-commit hook, git sets GIT_INDEX_FILE (and in a worktree GIT_DIR); a build
+    that installs a git-pinned library (the Vrekrer SCPI parser) would otherwise clone
+    into the commit's own index and break the commit (issue #50)."""
+    import conftest
+
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["env"] = kw.get("env")
+        raise RuntimeError("stop")  # don't build: only the environment matters
+
+    monkeypatch.setenv("GIT_INDEX_FILE", "/nonexistent/index")
+    monkeypatch.setenv("GIT_DIR", "/nonexistent/git")
+    monkeypatch.setattr(conftest.subprocess, "run", fake_run)
+    with pytest.raises(RuntimeError):
+        conftest.build(conftest.ENV)
+    env = seen["env"]
+    assert env is not None, "build() passes PlatformIO the inherited environment"
+    assert not [k for k in env if k.startswith("GIT_")], sorted(env)
+    assert env.get("PATH") == os.environ["PATH"]

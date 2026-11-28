@@ -222,8 +222,8 @@ struct FatalView {
 };
 FatalView g_fatal;
 
-constexpr int kFatalReasonY = 124;  // the "Restart blocked: ..." line
-constexpr int kFatalLegendY = Tft::kHeight - 22;
+constexpr int kFatalReasonY = 116;  // the "Restart blocked: ..." line
+constexpr int kFatalLegendY = Tft::kHeight - UiService::kLegendH;
 constexpr int kFatalCellX = 3 * 80;  // Soft Key 4's cell
 
 void FillRect(uint16_t *strip, int sy, int sh, int x0, int y0, int x1, int y1,
@@ -254,7 +254,7 @@ void FatalRender(int y0, int y1) {
   extra[n_extra++] = {f14,
                       held ? bg : orange,
                       static_cast<int16_t>(kFatalCellX + (80 - lw) / 2),
-                      kFatalLegendY,
+                      kFatalLegendY + 3,
                       g_fatal.label,
                       strlen(g_fatal.label)};
   static const char kHold[] = "hold 3 s";
@@ -263,7 +263,7 @@ void FatalRender(int y0, int y1) {
   extra[n_extra++] = {f10,
                       held ? bg : grey,
                       static_cast<int16_t>(kFatalCellX + (80 - hw) / 2),
-                      kFatalLegendY + 11,
+                      kFatalLegendY + 15,
                       kHold,
                       strlen(kHold)};
 

@@ -51,6 +51,8 @@ SERVICES = [
     "Core",
     "Display",
     "User Interface",
+    "USB Device",
+    "SCPI",
     "OSS Licences",
     "Test Aux",
     "Test Application",
@@ -108,6 +110,7 @@ def test_service_page_rows(lcd):
         "Mode",
         "Password",
         "Channels",
+        "Address",
         "Data used",
         "Temperature",
         "Ready",
@@ -125,6 +128,7 @@ def test_service_page_rows(lcd):
         "Mode": "SLOW",
         "Password": "\u2022\u2022\u2022\u2022",  # secret
         "Channels": "6",
+        "Address": "192.168.1.10",  # IP address
         "Data used": "1.2 GiB",  # bytes hint
         "Temperature": "23.5 \u00b0C",
         "Ready": "Yes",
@@ -248,7 +252,15 @@ def test_no_app_pages(lcd, scenario):
     st = read_state()
     assert (st.page_index, st.title, st.page_kind) == (0, "Core", SERVICE_PAGE)
     pages = (
-        ["Core", "Display", "User Interface", "OSS Licences", "Warnings"]
+        [
+            "Core",
+            "Display",
+            "User Interface",
+            "USB Device",
+            "SCPI",
+            "OSS Licences",
+            "Warnings",
+        ]
         if scenario == "no_app"
         else SERVICES + ["Warnings"]
     )
@@ -312,9 +324,9 @@ def test_legend_overlays_page(lcd):
     visible = snapshot("legend_visible")
     wait_state(lambda s: not s.legend_visible, 8, "the legend hiding")
     hidden = snapshot("legend_hidden")
-    assert visible.region(0, 0, 320, 147) == hidden.region(0, 0, 320, 147)
-    assert hidden.non_background(0, 148, 320, 170) < visible.non_background(
-        0, 148, 320, 170
+    assert visible.region(0, 0, 320, 139) == hidden.region(0, 0, 320, 139)
+    assert hidden.non_background(0, 140, 320, 170) < visible.non_background(
+        0, 140, 320, 170
     )
     st = goto_page("Core")  # Next - - Edit
     snap = snapshot("legend_cells")

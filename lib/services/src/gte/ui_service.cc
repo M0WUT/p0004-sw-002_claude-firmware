@@ -21,7 +21,7 @@ UiService &ui() { return g_ui; }
 
 namespace {
 
-constexpr int kTitleH = 22, kRowH = 18, kLegendH = 22, kCellW = 80;
+constexpr int kTitleH = 22, kRowH = 18, kCellW = 80;
 constexpr uint32_t kRefreshMs = 200;     // Service and Warnings page values
 constexpr uint32_t kAppRefreshMs = 100;  // Application pages' Refresh()
 constexpr uint32_t kDebounceMs = 10;
@@ -61,7 +61,7 @@ void LogAction(const char *name) {
 
 void UiService::CreateWidgets() {
   popup_queue_ = xQueueCreate(8, sizeof(Popup));
-  log().SetWarningListener(OnWarning);
+  log().AddWarningListener(OnWarning, this);
 
   list_ = lv_obj_create(nullptr);
   lv_obj_set_style_bg_color(list_, ColourBackground(), LV_PART_MAIN);
@@ -115,11 +115,12 @@ void UiService::CreateWidgets() {
       lv_obj_set_style_border_side(c, LV_BORDER_SIDE_LEFT, LV_PART_MAIN);
     }
     cell_[i] = c;
+    // The label always in the same place, the hold line (if any) under it.
     cell_label_[i] = Label(c, ColourOrange(), &lv_font_montserrat_14);
-    lv_obj_align(cell_label_[i], LV_ALIGN_CENTER, 0, 0);
+    lv_obj_align(cell_label_[i], LV_ALIGN_TOP_MID, 0, 2);
     cell_hold_[i] =
         Label(c, lv_palette_main(LV_PALETTE_GREY), &lv_font_montserrat_10);
-    lv_obj_align(cell_hold_[i], LV_ALIGN_BOTTOM_MID, 0, 1);
+    lv_obj_align(cell_hold_[i], LV_ALIGN_BOTTOM_MID, 0, -3);
     Show(cell_hold_[i], false);
     cell_bar_[i] = Plain(c);
     lv_obj_set_size(cell_bar_[i], 0, 2);
@@ -163,7 +164,6 @@ void UiService::SetLegend(const char *const labels[4],
     SetText(cell_label_[i], l);
     SetText(cell_hold_[i], h);
     Show(cell_hold_[i], *h);
-    lv_obj_align(cell_label_[i], *h ? LV_ALIGN_TOP_MID : LV_ALIGN_CENTER, 0, 0);
     UiCopy(s.legend[i], sizeof(s.legend[i]), l);
     UiCopy(s.legend_hold[i], sizeof(s.legend_hold[i]), h);
   }
@@ -522,9 +522,10 @@ void UiService::Keys(uint32_t now) {
 
 // ---------------------------------------------------------------- popups
 
-void UiService::OnWarning(const Warning &w) {
-  UiService &u = ui();
-  if (!u.popup_queue_) return;
+void UiService::OnWarning(void *self, const Warning &w, bool is_new) {
+  // Runs in the raising task with the Warning list locked: just queue it.
+  UiService &u = *static_cast<UiService *>(self);
+  if (!is_new || !u.popup_queue_) return;
   Popup p;
   p.code = w.code;
   p.message = w.message;

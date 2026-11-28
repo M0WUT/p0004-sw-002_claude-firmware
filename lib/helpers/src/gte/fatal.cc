@@ -111,18 +111,35 @@ void Fatal(const char *source, const ErrorCode &code,
     Watchdog::Feed();
   }
 
-  // The loop runs in 20 ms steps: the LED toggles every second, the UART line
-  // repeats every 2 s, the restart check runs every second, and Soft Key 4 is
-  // read every step.
+  // The loop runs in 20 ms steps plus whatever drawing takes, timed with the
+  // cycle counter: the LED toggles every second, the UART line repeats every
+  // 2 s, the restart check runs every second, and Soft Key 4 is read every
+  // step. A debugger connecting can reset the cycle counter; a step that seems
+  // to go backwards counts as nothing.
   const RestartCheck check = CheckFor(code.code);
   constexpr uint32_t kStepMs = 20;
+  const uint32_t per_ms = SystemCoreClock / 1000;
   bool led = true, allowed = true, first = true;
   char reason[48] = "";
-  uint32_t held_ms = 0, shown_percent = 0xFFFFFFFF;
+  uint32_t now_ms = 0, cycles = 0, last_cycle = DWT->CYCCNT;
+  uint32_t next_second = 0, next_uart = 2000, held_ms = 0;
+  uint32_t shown_percent = 0xFFFFFFFF;
   const char *shown_label = nullptr;
   char shown_reason[48] = "";
-  for (uint32_t t = 0;; t += kStepMs) {
-    if (t % 1000 == 0) {
+  for (;;) {
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    const uint32_t c = DWT->CYCCNT;
+    const uint32_t step = c - last_cycle;
+    last_cycle = c;
+    uint32_t elapsed = 0;
+    if (step < 0x80000000u) {
+      cycles += step;
+      elapsed = cycles / per_ms;
+      cycles %= per_ms;
+    }
+    now_ms += elapsed;
+    if (now_ms >= next_second) {
+      next_second += 1000;
       LedRed(led);
       led = !led;
       if (check) {
@@ -130,19 +147,20 @@ void Fatal(const char *source, const ErrorCode &code,
         allowed = check(reason, sizeof(reason));
       }
     }
-    if (t % 2000 == 0 && t) {
+    if (now_ms >= next_uart) {
+      next_uart += 2000;
       UartPut("\x1b[31mFATAL ");
       UartPut(line);
       UartPut("\x1b[0m\r\n");
     }
-    held_ms = keys().IsDown(4) ? held_ms + kStepMs : 0;
-    if (!allowed) held_ms = 0;
+    held_ms = keys().IsDown(4) && allowed ? held_ms + elapsed : 0;
     if (held_ms >= kFatalRestartHoldMs) {
       UartPut("Soft Key 4 held for 3 s: restarting\r\n");
       NVIC_SystemReset();
     }
     const char *label = allowed ? "Restart" : "Blocked";
-    const uint32_t percent = held_ms * 100 / kFatalRestartHoldMs;
+    // Progress in 5 % steps: each redraw is a few ms of polled SPI.
+    const uint32_t percent = held_ms * 20 / kFatalRestartHoldMs * 5;
     const char *why = allowed ? "" : reason;
     if (screen.update &&
         (first || label != shown_label || percent != shown_percent ||

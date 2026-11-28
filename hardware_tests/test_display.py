@@ -71,6 +71,8 @@ SERVICES = [
     "Core",
     "Display",
     "User Interface",
+    "USB Device",
+    "SCPI",
     "OSS Licences",
     "Test Aux",
     "Test Application",
@@ -401,9 +403,9 @@ def test_fatal_error_screen(context, run_scenario):
     assert backlight_duty() > 0, "backlight off on the Fatal Error screen"
     first = snapshot(f"fatal_{context}")
     assert first.count(RED, 0, 0, 320, 40) > 20, "no red code line"
-    # y 148 is the legend's orange top edge; the labels sit below it
-    assert first.count(ORANGE, 0, 149, 240, 170) == 0, "Soft Keys 1-3 labelled"
-    assert first.count(ORANGE, 240, 149, 320, 170) > 10, "no Restart label"
+    # The legend is 30 px tall; y 140 is its orange top edge, labels below
+    assert first.count(ORANGE, 0, 141, 240, 170) == 0, "Soft Keys 1-3 labelled"
+    assert first.count(ORANGE, 240, 141, 320, 170) > 10, "no Restart label"
     presses([1, 2, 3, 4])
     s1, s2 = hold_sampling(4, 1000, [700, 1300])
     assert 10 <= s1.hold_progress < 40 and s1.held_key == 4, s1.hold_progress
@@ -445,7 +447,7 @@ def test_fatal_restart_blocked(run_scenario, uart):
     st = wait_state(lambda s: s.legend[3] == "Blocked", 2, "Blocked")
     assert st.status_text == "Restart blocked: Test condition present"
     snap = snapshot("fatal_restart_blocked")
-    assert snap.count(AMBER, 0, 100, 320, 148) > 10, "no blocked reason drawn"
+    assert snap.count(AMBER, 0, 100, 320, 140) > 10, "no blocked reason drawn"
     uart.clear()
     (held,) = hold_sampling(4, 4000, [2000])
     assert held.hold_progress == 0, "progress shown while blocked"

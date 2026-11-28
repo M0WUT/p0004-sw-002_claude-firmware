@@ -29,14 +29,20 @@ struct Warning {
   uint64_t time_ms;
 };
 
+// Told of every Warning raise, from the raising task with the Warning list
+// locked (so keep it short and never block): `is_new` is false when an active
+// Warning was raised again. SCPI queues every raise; the UI pops up new ones.
+using WarningListener = void (*)(void *context, const Warning &warning,
+                                 bool is_new);
+
 class LoggingHelper {
  public:
-  // Told about each new Warning (not updates of an active one), from the
-  // raising task, outside the lock. The UI uses it for its popups.
-  using WarningListener = void (*)(const Warning &w);
-
+  static constexpr size_t kMaxListeners = 4;
+  void AddWarningListener(WarningListener listener, void *context) {
+    if (listener_count_ < kMaxListeners)
+      listeners_[listener_count_++] = {listener, context};
+  }
   void Begin(TimeHelper *time);
-  void SetWarningListener(WarningListener listener) { listener_ = listener; }
   void Log(const char *source, LogLevel level, uint16_t code,
            const char *message, const char *supplementary = nullptr);
 
@@ -56,8 +62,15 @@ class LoggingHelper {
   void Unlock();
   void UpdateLed();
   TimeHelper *time_ = nullptr;
-  WarningListener listener_ = nullptr;
+  void Notify(const Warning &w, bool is_new);
+  struct Listener {
+    WarningListener fn;
+    void *context;
+  };
+  Listener listeners_[kMaxListeners] = {};
+  size_t listener_count_ = 0;
   void *mutex_ = nullptr;
+  WarningListener listener_ = nullptr;
   Warning warnings_[kMaxWarnings];
   size_t count_ = 0;
 };

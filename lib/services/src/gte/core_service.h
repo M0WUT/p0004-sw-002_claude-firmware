@@ -14,6 +14,7 @@ class CoreService : public BaseService {
 
  protected:
   void Initialise() override {}
+  void Tick() override;  // a debug heartbeat (free heap, active Warnings)
   void GetStatus(StatusList *list) override {
     list->Text("version", "Version", VERSION_STRING);
     list->Text("built", "Built", BUILD_TIMESTAMP);
