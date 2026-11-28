@@ -297,21 +297,26 @@ def test_legend_hides_on_application_screen(lcd):
     (firmware time), each press restarts that time, the first press after it hides
     only shows it again, and the next press works normally."""
     uart = lcd()
+    # The legend may already have hidden (5 s after the carousel started), so
+    # make sure it shows, then count presses from there.
+    if not read_state().legend_visible:
+        press(2)  # only wakes it
+    base = app_key_lines(uart, "Test page A", 2)
     press(2)
     time.sleep(3)
     press(2)  # restarts the 5 s
     st = wait_state(lambda s: not s.legend_visible, 8, "the legend hiding")
     hidden_after = st.legend_changed_ms - st.last_key_ms
     assert 4800 <= hidden_after <= 5200, f"hid {hidden_after} ms after the last press"
-    assert app_key_lines(uart, "Test page A", 2) == 2
+    assert app_key_lines(uart, "Test page A", 2) == base + 2
     press(2)  # only shows the legend
     st = read_state()
     assert st.legend_visible and st.title == "Test page A"
     time.sleep(0.3)
-    assert app_key_lines(uart, "Test page A", 2) == 2, "the waking press acted"
+    assert app_key_lines(uart, "Test page A", 2) == base + 2, "the waking press acted"
     press(2)
     time.sleep(0.3)
-    assert app_key_lines(uart, "Test page A", 2) == 3
+    assert app_key_lines(uart, "Test page A", 2) == base + 3
     wait_state(lambda s: not s.legend_visible, 8, "the legend hiding again")
     press(1)  # Next while hidden: only wakes
     assert read_state().title == "Test page A"
