@@ -24,20 +24,25 @@ from conftest import (
     reset_with,
 )
 from lcd import (
+    AMBER,
     BACKGROUND,
     FACTORY_RESET,
     FATAL,
     OP_BACKLIGHT,
     OP_FATAL_IN_FLUSH,
+    OP_FATAL_BLOCKABLE,
     OP_STORM,
     ORANGE,
     PROMPT,
     RED,
+    RESTART_BLOCK_ADDR,
+    RESTART_BLOCKED,
     STARTUP,
     WHITE,
     goto_page,
     hold_sampling,
     mailbox,
+    mailbox_nowait,
     press,
     presses,
     read_state,
@@ -46,6 +51,7 @@ from lcd import (
     snapshot,
     wait_page,
     wait_state,
+    write_word,
 )
 
 pytestmark = pytest.mark.hardware
@@ -362,12 +368,7 @@ FATALS = {
 }
 
 
-@pytest.mark.parametrize("context", list(FATALS))
-def test_fatal_error_screen(context, run_scenario):
-    """In every context the whole screen shows the code, message and supplementary
-    text, with no legend and no popup, and the backlight stays on. Key presses
-    change nothing, and 10 s later it is still showing."""
-    how, code, message, supp = FATALS[context]
+def raise_fatal(run_scenario, how: str) -> None:
     if how == "flush":
         run_scenario("normal")
         wait_page()
@@ -378,19 +379,82 @@ def test_fatal_error_screen(context, run_scenario):
             run_scenario(how)  # stops before the Application logs its scenario
     else:
         run_scenario(how)
+
+
+@pytest.mark.parametrize("context", list(FATALS))
+def test_fatal_error_screen(context, run_scenario):
+    """In every context the whole screen shows the code, message and supplementary
+    text, with no popup, and the backlight stays on. The legend shows only Soft Key
+    4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress
+    rises, then goes back to 0), change nothing; 10 s later it is still showing."""
+    how, code, message, supp = FATALS[context]
+    raise_fatal(run_scenario, how)
     st = wait_state(lambda s: s.screen == FATAL, 15, "the Fatal Error screen")
     assert st.fatal[0] == f"Fatal Error {code}"
     assert st.fatal[1] == message
     if supp is not None:
         assert st.fatal[2] == supp
-    assert not st.legend_visible and st.popup_code == 0
+    assert st.popup_code == 0
+    assert st.legend_visible
+    assert st.legend == ["", "", "", "Restart"]
+    assert st.legend_hold == ["", "", "", "hold 3 s"]
     assert backlight_duty() > 0, "backlight off on the Fatal Error screen"
     first = snapshot(f"fatal_{context}")
     assert first.count(RED, 0, 0, 320, 40) > 20, "no red code line"
-    assert first.count(ORANGE, 0, 148, 320, 170) == 0, "a legend is drawn"
+    # y 148 is the legend's orange top edge; the labels sit below it
+    assert first.count(ORANGE, 0, 149, 240, 170) == 0, "Soft Keys 1-3 labelled"
+    assert first.count(ORANGE, 240, 149, 320, 170) > 10, "no Restart label"
     presses([1, 2, 3, 4])
+    s1, s2 = hold_sampling(4, 1000, [700, 1300])
+    assert 10 <= s1.hold_progress < 40 and s1.held_key == 4, s1.hold_progress
+    assert s2.hold_progress == 0 and s2.held_key == 0 and s2.screen == FATAL
     time.sleep(10)
     later = snapshot(f"fatal_{context}_later")
     assert later.data == first.data, "the Fatal Error screen changed"
     assert read_state().screen == FATAL
     assert backlight_duty() > 0
+
+
+@pytest.mark.parametrize("context", ["running", "config-load"])
+def test_fatal_restart(context, run_scenario, uart):
+    """Holding Soft Key 4 for 3 s restarts the board (progress rises while held):
+    it boots again after a software reset and reports the Fatal Error. Works both
+    while running and in the boot code before the scheduler starts."""
+    how, code, message, _ = FATALS[context]
+    raise_fatal(run_scenario, how)
+    wait_state(lambda s: s.screen == FATAL, 15, "the Fatal Error screen")
+    uart.clear()
+    s1, s2 = hold_sampling(4, 3500, [1500, 2500])
+    assert 40 <= s1.hold_progress < s2.hold_progress < 100
+    uart.wait_for(r"^GTE boot env=", 5)
+    uart.wait_for(r"^GTE reset reason=software", 2)
+    uart.wait_for(rf"Last Fatal Error: {code} {re.escape(message)}", 5)
+
+
+def test_fatal_restart_blocked(run_scenario, uart):
+    """A Service can block the restart while a condition holds (the Thermal Service
+    will, above the warning temperature, #52). Blocked: the cell reads "Blocked",
+    the screen gives the reason, and a 4 s hold doesn't restart. Once the condition
+    clears, the cell reads "Restart" within about 1 s and a 3 s hold restarts."""
+    run_scenario("normal")
+    wait_page()
+    write_word(RESTART_BLOCK_ADDR, RESTART_BLOCKED)
+    mailbox_nowait(OP_FATAL_BLOCKABLE)
+    st = wait_state(lambda s: s.screen == FATAL, 5, "the Fatal Error screen")
+    assert st.fatal[0] == "Fatal Error 1451"
+    st = wait_state(lambda s: s.legend[3] == "Blocked", 2, "Blocked")
+    assert st.status_text == "Restart blocked: Test condition present"
+    snap = snapshot("fatal_restart_blocked")
+    assert snap.count(AMBER, 0, 100, 320, 148) > 10, "no blocked reason drawn"
+    uart.clear()
+    (held,) = hold_sampling(4, 4000, [2000])
+    assert held.hold_progress == 0, "progress shown while blocked"
+    time.sleep(1)
+    assert "GTE boot" not in uart.text, "restarted while blocked"
+    assert read_state().screen == FATAL
+    write_word(RESTART_BLOCK_ADDR, 0)
+    st = wait_state(lambda s: s.legend[3] == "Restart", 2.5, "Restart again")
+    assert st.status_text == ""
+    hold_sampling(4, 3500, [3600])
+    uart.wait_for(r"^GTE reset reason=software", 5)
+    uart.wait_for(r"Last Fatal Error: 1451 ", 5)

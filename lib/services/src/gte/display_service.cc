@@ -211,42 +211,66 @@ void DrawText(const TextLine &l, uint16_t bg, uint16_t *strip, int sy, int sh) {
   }
 }
 
-void FatalScreen(const char *source, const ErrorCode &code,
-                 const char *supplementary) {
-  (void)source;
-  tft().AbortForFatal();
+// What the Fatal Error screen shows, kept so the bottom band (the blocked
+// reason and the Restart key's legend cell) can be redrawn on its own.
+struct FatalView {
+  TextLine lines[12];
+  size_t count = 0;
+  char reason[64] = "";
+  const char *label = "Restart";
+  uint32_t percent = 0;
+};
+FatalView g_fatal;
+
+constexpr int kFatalReasonY = 124;  // the "Restart blocked: ..." line
+constexpr int kFatalLegendY = Tft::kHeight - 22;
+constexpr int kFatalCellX = 3 * 80;  // Soft Key 4's cell
+
+void FillRect(uint16_t *strip, int sy, int sh, int x0, int y0, int x1, int y1,
+              uint16_t colour) {
+  for (int y = y0 > sy ? y0 : sy; y < y1 && y < sy + sh; y++)
+    for (int x = x0; x < x1; x++) strip[(y - sy) * Tft::kWidth + x] = colour;
+}
+
+// Draw rows [y0, y1) of the Fatal Error screen, in strips, polled.
+void FatalRender(int y0, int y1) {
   const uint16_t bg = To565(lv_color_hex(0x1A0000));
   const uint16_t red = To565(ColourRed());
-  const uint16_t white = 0xFFFF;
-  const uint16_t dim = To565(lv_palette_main(LV_PALETTE_GREY));
+  const uint16_t orange = To565(ColourOrange());
+  const uint16_t legend_bg = To565(lv_color_hex(0x161616));
+  const uint16_t grey = To565(lv_palette_main(LV_PALETTE_GREY));
+  const uint16_t amber = To565(ColourAmber());
+  const bool held = g_fatal.percent > 0;
+  const uint16_t cell_bg = held ? orange : legend_bg;
 
-  UiState &s = ui_state();
-  UiStateBegin();
-  s.screen = UiScreen::kFatal;
-  snprintf(s.fatal[0], sizeof(s.fatal[0]), "Fatal Error %u", code.code);
-  UiCopy(s.fatal[1], sizeof(s.fatal[1]), code.message);
-  UiCopy(s.fatal[2], sizeof(s.fatal[2]), supplementary);
-  s.legend_visible = 0;
-  s.popup_code = 0;
-  s.held_key = 0;
-  s.hold_progress = 0;
-  UiStateEnd();
-
-  TextLine lines[12];
-  size_t n = 0;
-  lines[n++] = {&lv_font_montserrat_16, red, 12, 10, s.fatal[0],
-                strlen(s.fatal[0])};
-  n += Wrap(&lv_font_montserrat_16, white, 12, 36, 296, code.message, lines + n,
-            6);
-  if (supplementary && *supplementary)
-    n += Wrap(&lv_font_montserrat_14, dim, 12,
-              lines[n - 1].y + 2 * lv_font_montserrat_16.line_height, 296,
-              supplementary, lines + n, 12 - n);
+  TextLine extra[3];
+  size_t n_extra = 0;
+  if (*g_fatal.reason)
+    extra[n_extra++] = {
+        &lv_font_montserrat_14, amber,          12,
+        kFatalReasonY,          g_fatal.reason, strlen(g_fatal.reason)};
+  const lv_font_t *f14 = &lv_font_montserrat_14;
+  const int lw = TextWidth(f14, g_fatal.label, strlen(g_fatal.label));
+  extra[n_extra++] = {f14,
+                      held ? bg : orange,
+                      static_cast<int16_t>(kFatalCellX + (80 - lw) / 2),
+                      kFatalLegendY,
+                      g_fatal.label,
+                      strlen(g_fatal.label)};
+  static const char kHold[] = "hold 3 s";
+  const lv_font_t *f10 = &lv_font_montserrat_10;
+  const int hw = TextWidth(f10, kHold, strlen(kHold));
+  extra[n_extra++] = {f10,
+                      held ? bg : grey,
+                      static_cast<int16_t>(kFatalCellX + (80 - hw) / 2),
+                      kFatalLegendY + 11,
+                      kHold,
+                      strlen(kHold)};
 
   uint16_t *strip = reinterpret_cast<uint16_t *>(g_buf1);
-  for (int sy = 0; sy < Tft::kHeight; sy += kBufferLines) {
-    const int sh = sy + static_cast<int>(kBufferLines) > Tft::kHeight
-                       ? Tft::kHeight - sy
+  for (int sy = y0; sy < y1; sy += kBufferLines) {
+    const int sh = sy + static_cast<int>(kBufferLines) > y1
+                       ? y1 - sy
                        : static_cast<int>(kBufferLines);
     for (int y = 0; y < sh; y++) {
       for (int x = 0; x < Tft::kWidth; x++) {
@@ -256,7 +280,26 @@ void FatalScreen(const char *source, const ErrorCode &code,
         strip[y * Tft::kWidth + x] = border ? red : bg;
       }
     }
-    for (size_t i = 0; i < n; i++) DrawText(lines[i], bg, strip, sy, sh);
+    for (size_t i = 0; i < g_fatal.count; i++)
+      if (g_fatal.lines[i].y + g_fatal.lines[i].font->line_height <=
+          (*g_fatal.reason ? kFatalReasonY : kFatalLegendY))
+        DrawText(g_fatal.lines[i], bg, strip, sy, sh);
+    // The legend: only Soft Key 4's cell is labelled.
+    FillRect(strip, sy, sh, 0, kFatalLegendY, Tft::kWidth, Tft::kHeight,
+             legend_bg);
+    FillRect(strip, sy, sh, 0, kFatalLegendY, Tft::kWidth, kFatalLegendY + 1,
+             orange);
+    FillRect(strip, sy, sh, kFatalCellX, kFatalLegendY + 1, Tft::kWidth,
+             Tft::kHeight, cell_bg);
+    FillRect(strip, sy, sh, kFatalCellX, kFatalLegendY + 1, kFatalCellX + 1,
+             Tft::kHeight, To565(lv_color_hex(0x2A2A2A)));
+    if (held)
+      FillRect(strip, sy, sh, kFatalCellX, Tft::kHeight - 2,
+               kFatalCellX + 80 * static_cast<int>(g_fatal.percent) / 100,
+               Tft::kHeight, 0xFFFF);
+    for (size_t i = 0; i < n_extra; i++)
+      DrawText(extra[i], i + 1 == n_extra || i + 2 == n_extra ? cell_bg : bg,
+               strip, sy, sh);
     // To big-endian, as the panel (and the shadow) take it.
     for (int i = 0; i < sh * Tft::kWidth; i++)
       strip[i] = static_cast<uint16_t>((strip[i] >> 8) | (strip[i] << 8));
@@ -265,20 +308,76 @@ void FatalScreen(const char *source, const ErrorCode &code,
            strip, sh * Tft::kWidth * 2);
 #endif
     const uint16_t x1 = kGapX, x2 = kGapX + Tft::kWidth - 1;
-    const uint16_t y1 = kGapY + sy, y2 = kGapY + sy + sh - 1;
+    const uint16_t ya = kGapY + sy, yb = kGapY + sy + sh - 1;
     const uint8_t caset[] = {0x2A}, raset[] = {0x2B}, ramwr[] = {0x2C};
     const uint8_t cols[] = {
         static_cast<uint8_t>(x1 >> 8), static_cast<uint8_t>(x1),
         static_cast<uint8_t>(x2 >> 8), static_cast<uint8_t>(x2)};
     const uint8_t rows[] = {
-        static_cast<uint8_t>(y1 >> 8), static_cast<uint8_t>(y1),
-        static_cast<uint8_t>(y2 >> 8), static_cast<uint8_t>(y2)};
+        static_cast<uint8_t>(ya >> 8), static_cast<uint8_t>(ya),
+        static_cast<uint8_t>(yb >> 8), static_cast<uint8_t>(yb)};
     tft().Command(caset, 1, cols, 4);
     tft().Command(raset, 1, rows, 4);
     tft().Pixels(ramwr, 1, reinterpret_cast<uint8_t *>(strip),
                  sh * Tft::kWidth * 2, false);
   }
+}
+
+void FatalDraw(const char *source, const ErrorCode &code,
+               const char *supplementary) {
+  (void)source;
+  tft().AbortForFatal();
+  UiState &s = ui_state();
+  UiStateBegin();
+  s.screen = UiScreen::kFatal;
+  snprintf(s.fatal[0], sizeof(s.fatal[0]), "Fatal Error %u", code.code);
+  UiCopy(s.fatal[1], sizeof(s.fatal[1]), code.message);
+  UiCopy(s.fatal[2], sizeof(s.fatal[2]), supplementary);
+  s.legend_visible = 1;
+  for (int i = 0; i < 4; i++) {
+    UiCopy(s.legend[i], sizeof(s.legend[i]), i == 3 ? "Restart" : "");
+    UiCopy(s.legend_hold[i], sizeof(s.legend_hold[i]),
+           i == 3 ? "hold 3 s" : "");
+  }
+  s.status_text[0] = 0;
+  s.popup_code = 0;
+  s.held_key = 0;
+  s.hold_progress = 0;
+  UiStateEnd();
+
+  const uint16_t white = 0xFFFF;
+  const uint16_t dim = To565(lv_palette_main(LV_PALETTE_GREY));
+  size_t n = 0;
+  TextLine *lines = g_fatal.lines;
+  lines[n++] = {&lv_font_montserrat_16, To565(ColourRed()), 12, 10, s.fatal[0],
+                strlen(s.fatal[0])};
+  n += Wrap(&lv_font_montserrat_16, white, 12, 36, 296, code.message, lines + n,
+            6);
+  if (supplementary && *supplementary)
+    n += Wrap(&lv_font_montserrat_14, dim, 12,
+              lines[n - 1].y + 2 * lv_font_montserrat_16.line_height, 296,
+              supplementary, lines + n, 12 - n);
+  g_fatal.count = n;
+  FatalRender(0, Tft::kHeight);
   if (!tft().backlight()) tft().SetBacklight(100);
+}
+
+void FatalUpdate(const char *label, uint32_t percent, const char *reason) {
+  g_fatal.label = label;
+  g_fatal.percent = percent;
+  if (*reason)
+    snprintf(g_fatal.reason, sizeof(g_fatal.reason), "Restart blocked: %s",
+             reason);
+  else
+    g_fatal.reason[0] = 0;
+  FatalRender(kFatalReasonY - 2, Tft::kHeight);
+  UiState &s = ui_state();
+  UiStateBegin();
+  UiCopy(s.legend[3], sizeof(s.legend[3]), label);
+  UiCopy(s.status_text, sizeof(s.status_text), g_fatal.reason);
+  s.held_key = percent ? 4 : 0;
+  s.hold_progress = percent;
+  UiStateEnd();
 }
 
 lv_obj_t *NewScreen() {
@@ -319,7 +418,10 @@ void DisplayService::Begin() {
                           nullptr);
   lv_display_add_event_cb(display_, OnDisplayEvent, LV_EVENT_FLUSH_START,
                           nullptr);
-  SetFatalScreenHook(FatalScreen);
+  FatalScreen fatal;
+  fatal.draw = FatalDraw;
+  fatal.update = FatalUpdate;
+  SetFatalScreen(fatal);
 
   // sw-001's startup screen: magic numbers, as its layout never changes.
   startup_ = NewScreen();

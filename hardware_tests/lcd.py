@@ -66,6 +66,12 @@ OP_STORM = 9  # two tasks change Status Values at ~1 kHz for arg0 ms
 OP_FATAL_IN_FLUSH = 10  # Fatal Error from inside the next DMA flush
 OP_BACKLIGHT = 11  # DISPLAY's "backlight" Config Parameter = arg0 (via SetConfig)
 OP_RAISE_MANY = 12  # Warnings 1..arg0
+OP_FATAL_BLOCKABLE = 13  # Fatal Error 1451, whose restart the test can block
+
+# While this word holds RESTART_BLOCKED, the test Application's restart check for
+# Fatal Error 1451 refuses (reason "Test condition present").
+RESTART_BLOCK_ADDR = 0x2001FFEC
+RESTART_BLOCKED = 0x424C4B31  # "BLK1"
 
 
 def rgb565(rgb: int) -> int:
@@ -327,6 +333,19 @@ def mailbox(op: int, arg0: int = 0, arg1: int = 0, timeout: float = 3) -> int:
             return int(m.group(2), 0)  # arg1 holds the done time
         time.sleep(0.05)
     pytest.fail(f"test mailbox op {op} not taken within {timeout} s")
+
+
+def mailbox_nowait(op: int, arg0: int = 0, arg1: int = 0) -> None:
+    """Post a mailbox operation that never completes (a Fatal Error)."""
+    cmd = (MAILBOX_MAGIC << 16) | op
+    openocd(
+        f"init; mww {MAILBOX_ADDR:#x} {arg0:#x}; mww {MAILBOX_ADDR + 4:#x} {arg1:#x}; "
+        f"mww {MAILBOX_ADDR + 8:#x} {cmd:#x}; shutdown"
+    )
+
+
+def write_word(addr: int, value: int) -> None:
+    openocd(f"init; mww {addr:#x} {value:#x}; shutdown")
 
 
 # ------------------------------------------------------------------ snapshots

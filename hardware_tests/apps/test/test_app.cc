@@ -49,6 +49,8 @@ GTE_ERROR_CODE(kTestWarning7, 1407, kWarning, "Test warning 7");
 GTE_ERROR_CODE(kTestWarning8, 1408, kWarning, "Test warning 8");
 GTE_ERROR_CODE(kTestWarning9, 1409, kWarning, "Test warning 9");
 GTE_ERROR_CODE(kTestFatal, 1450, kFatal, "Test fatal error");
+GTE_ERROR_CODE(kTestFatalBlockable, 1451, kFatal,
+               "Test fatal error (restart can be blocked)");
 static_assert(CodeBelongsTo(kTestWarning1.code, ServiceId::kApplicationTest),
               "codes are 1401-1499");
 
@@ -88,9 +90,21 @@ enum MailboxOp : uint16_t {
   kOpSetCount = 8,  // "count" = arg0, set from TEST_AUX's task
   kOpStorm = 9,     // arg0 ms of ~1 kHz Status Value changes from two tasks
   kOpFatalInFlush = 10,
-  kOpBacklight = 11,  // DISPLAY's "backlight" = arg0
-  kOpRaiseMany = 12,  // Warnings 1..arg0
+  kOpBacklight = 11,       // DISPLAY's "backlight" = arg0
+  kOpRaiseMany = 12,       // Warnings 1..arg0
+  kOpFatalBlockable = 13,  // Fatal Error 1451 (see RestartAllowed)
 };
+
+// Fatal Error 1451's restart check (issue #50): refused while pytest holds
+// "BLK1" in kRestartBlockAddr, as the Thermal Service will refuse while the
+// board is above its warning temperature (#52). Polled: interrupts are masked.
+static volatile uint32_t *const kRestartBlockAddr =
+    reinterpret_cast<volatile uint32_t *>(0x2001FFEC);
+static bool RestartAllowed(char *reason, size_t size) {
+  if (*kRestartBlockAddr != 0x424C4B31) return true;
+  snprintf(reason, size, "Test condition present");
+  return false;
+}
 
 static void MailboxDone() {
   kMailboxAddr[1] = millis();
@@ -376,6 +390,11 @@ class TestApp : public ApplicationService {
 
  protected:
   void Initialise() override {
+    // DTCM survives a reset: drop anything left from before it (a Fatal
+    // Error op never completes, and would otherwise run again).
+    kMailboxAddr[2] = 0;
+    *kRestartBlockAddr = 0;
+    gte::SetRestartCheck(kTestFatalBlockable.code, RestartAllowed);
     g_scenario = TakeScenario();
     LogInfof("Test scenario %u", g_scenario);
     if (g_scenario == kSlowStart) delay(6000);  // hold the startup screen
@@ -556,7 +575,11 @@ class TestApp : public ApplicationService {
         g_counter = static_cast<int32_t>(a0);
         break;
       case kOpFatal:
+        kMailboxAddr[2] = 0;  // taken: a Fatal Error never returns
         FatalError(kTestFatal, "mailbox");
+      case kOpFatalBlockable:
+        kMailboxAddr[2] = 0;
+        FatalError(kTestFatalBlockable, "blockable");
       case kOpSetCount:
         kMailboxAddr[2] = 0x5445FFFF;  // busy: TEST_AUX finishes it
         g_set_count = static_cast<int32_t>(a0);
