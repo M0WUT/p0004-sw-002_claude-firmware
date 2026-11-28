@@ -81,7 +81,7 @@ One of the four buttons below the LCD, whose meaning on the current screen is sh
 _Avoid_: hard key, arrow key, up/down/left/right button
 
 **Soft Key Legend**:
-The on-screen labels over the bottom of the page showing what each Soft Key does. It is always visible, except on the Application's own screens, where it hides after 5 s without a press.
+The on-screen labels over the bottom of the page showing what each Soft Key does. It is always visible, except on Application pages, where it hides after 5 s without a press; the first press after that only shows it again.
 _Avoid_: button bar, hint bar, menu bar
 
 **Factory Reset**:
@@ -109,6 +109,10 @@ _Avoid_: module, task, driver
 **Application Service**:
 The one Service per Instrument that handles that Instrument's own behaviour, including registering the sensors on its Instrument Board.
 _Avoid_: Instrument Service, custom service, instrument-specific service
+
+**Application page**:
+One of the Application's own LCD screens, showing whatever the Instrument needs (a voltage reading, say). An Application registers any number, including none; they come first in the page carousel, before one page per Service and the Warnings page. Not the Application Service's page, which lists its Config Parameters and Status Values like any other Service's.
+_Avoid_: Home screen, Application screen
 
 **Helper**:
 Shared infrastructure used by every Service (logging, time, EEPROM access, the Service registry). A Helper is not a Service and has no Config Parameters.

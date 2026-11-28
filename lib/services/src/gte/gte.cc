@@ -10,12 +10,14 @@
 #include "gte/config_storage.h"
 #include "gte/core_errors.h"
 #include "gte/core_service.h"
+#include "gte/display_service.h"
 #include "gte/fatal.h"
 #include "gte/i2c_bus.h"
 #include "gte/logging_helper.h"
 #include "gte/service_helper.h"
 #include "gte/soft_keys.h"
 #include "gte/time_helper.h"
+#include "gte/ui_service.h"
 #include "gte/watchdog.h"
 
 namespace gte {
@@ -37,6 +39,9 @@ ConfigStorage &storage() { return g_storage; }
 SoftKeys &keys() { return g_keys; }
 
 void PromptReinitialise(const char *source, const char *message) {
+  // Boot code only (before the scheduler), so it may draw on the LCD.
+  constexpr uint32_t kHoldMs = 3000;
+  display().BootPrompt(message, 4, "Confirm", kHoldMs);
   uint32_t last = 0;
   bool first = true;
   for (;;) {
@@ -45,11 +50,15 @@ void PromptReinitialise(const char *source, const char *message) {
       last = millis();
       g_log.Log(source, LogLevel::kError, 0, message);
     }
-    if (g_keys.IsDown(4) && g_keys.HeldFor(1u << 3, 3000)) {
+    if (g_keys.IsDown(4) && g_keys.HeldFor(1u << 3, kHoldMs, [](uint32_t held) {
+          display().BootHold(1u << 3, held, kHoldMs);
+        })) {
       g_log.Log(source, LogLevel::kInfo, 0,
                 "Soft Key 4 held for 3 s: re-initialising");
+      display().BootEndPrompt();
       return;
     }
+    display().BootHold(0, 0, kHoldMs);  // released early: no progress
     delay(20);
   }
 }
@@ -62,11 +71,17 @@ static void CheckFactoryReset() {
   g_log.Log(
       "CORE", LogLevel::kInfo, 0,
       "Soft Keys 1+4 held at power-on: keep holding for 5 s to Factory Reset");
-  if (!g_keys.HeldFor(keys14, 5000)) {
+  display().BootFactoryReset(5000);
+  if (!g_keys.HeldFor(keys14, 5000, [](uint32_t held) {
+        display().BootHold((1u << 0) | (1u << 3), held, 5000);
+      })) {
     g_log.Log("CORE", LogLevel::kInfo, 0,
               "Factory Reset cancelled (keys released)");
+    display().BootEndPrompt();
+    display().BootLine("Factory Reset cancelled");
     return;
   }
+  display().BootLine("Factory Reset done; restarting");
   g_storage.Format();
   g_storage.ClearRecord();
   g_log.Log("CORE", LogLevel::kInfo, 0, "Factory Reset done; restarting");
@@ -183,6 +198,7 @@ void Start() {
 
   g_log.Begin(&g_time);
   g_keys.Begin();
+  display().Begin();  // first, so everything after can show on the LCD
   g_i2c.Begin();
   g_storage.Begin(&g_i2c);
   uint8_t mac[6];
@@ -198,6 +214,8 @@ void Start() {
   ReportLastReset();
 
   g_services.RegisterService(&g_core);
+  g_services.RegisterService(&display());
+  g_services.RegisterService(&ui());
   ServiceList extra = GteExtraServices();
   for (size_t i = 0; i < extra.count; i++)
     g_services.RegisterService(extra.items[i]);
@@ -211,13 +229,19 @@ void Start() {
     HelperLog("ServiceHelper", LogLevel::kInfo, "No Application");
   }
 
-  g_services.InitialiseAll();
+  g_services.InitialiseAll([](BaseService *s) {
+    char line[48];
+    snprintf(line, sizeof(line), "Starting %s service...", s->DisplayName());
+    display().BootLine(line);
+  });
   if (app) {
     if (!app->ValidateInstrumentBoard())
       Fatal("CORE", errors::kInstrumentBoardRejected, app->name());
     HelperLog("ServiceHelper", LogLevel::kInfo,
               "Instrument Board accepted by the Application");
   }
+  display().BootLine("Initialisation complete");
+  ui().StartCarousel(app);  // no deliberate delay: straight to the first page
   g_keys.StartTask();
   g_services.Start();
 }

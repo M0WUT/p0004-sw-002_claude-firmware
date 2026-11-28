@@ -8,6 +8,12 @@
 
 namespace gte {
 
+// The LCD's Fatal Error screen (the Display Service registers it). It runs
+// once, with interrupts masked, before the loop starts.
+using FatalScreenHook = void (*)(const char *source, const ErrorCode &code,
+                                 const char *supplementary);
+void SetFatalScreenHook(FatalScreenHook hook);
+
 [[noreturn]] void Fatal(const char *source, const ErrorCode &code,
                         const char *supplementary = nullptr);
 

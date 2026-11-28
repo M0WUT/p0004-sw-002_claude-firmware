@@ -31,7 +31,12 @@ struct Warning {
 
 class LoggingHelper {
  public:
+  // Told about each new Warning (not updates of an active one), from the
+  // raising task, outside the lock. The UI uses it for its popups.
+  using WarningListener = void (*)(const Warning &w);
+
   void Begin(TimeHelper *time);
+  void SetWarningListener(WarningListener listener) { listener_ = listener; }
   void Log(const char *source, LogLevel level, uint16_t code,
            const char *message, const char *supplementary = nullptr);
 
@@ -51,6 +56,7 @@ class LoggingHelper {
   void Unlock();
   void UpdateLed();
   TimeHelper *time_ = nullptr;
+  WarningListener listener_ = nullptr;
   void *mutex_ = nullptr;
   Warning warnings_[kMaxWarnings];
   size_t count_ = 0;

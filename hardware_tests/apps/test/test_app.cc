@@ -6,6 +6,12 @@
 // TEST_CONFIG_VERSION (1 by default) selects the config structs, so the
 // migration tests can build version 2 (with 1->2 steps) and version 3 (with
 // only the 2->3 step for APPLICATION_TEST).
+//
+// For the LCD tests (issue #50) it has two Application pages, a "Counter"
+// Status Value, and a test mailbox that pytest writes over SWD (see
+// hardware_tests/lcd.py): kMailboxAddr holds arg0, arg1 and the command
+// (0x5445 << 16 | op). The Application polls it in Tick() and clears the
+// command when done, leaving the done time (firmware ms) in arg1.
 #include <Arduino.h>
 #include <STM32FreeRTOS.h>
 
@@ -14,6 +20,8 @@
 
 #include "gte/application_service.h"
 #include "gte/config_storage.h"
+#include "gte/display_service.h"
+#include "gte/fatal.h"
 #include "gte/gte.h"
 #include "gte/logging_helper.h"
 #include "gte/service_helper.h"
@@ -59,8 +67,103 @@ enum Scenario : uint16_t {
   kLogLevels = 6,
   kSetValues = 7,
   kEepromFull = 8,
-  kNoApp = 9
+  kNoApp = 9,
+  kNoPages = 10,   // no Application pages
+  kSlowStart = 11  // Initialise() takes 6 s: the startup screen stays up
 };
+
+// The test mailbox (issue #50).
+static volatile uint32_t *const kMailboxAddr =
+    reinterpret_cast<volatile uint32_t *>(0x2001FFE0);
+enum MailboxOp : uint16_t {
+  kOpRaise = 1,  // arg0 = Warning 1-9; arg1 = 0 "mailbox", 1 "updated"
+  kOpClear = 2,
+  kOpRaiseThree = 3,
+  kOpSticky = 4,  // Warning 4, whose condition stays present
+  kOpUnstick = 5,
+  kOpCounter = 6,
+  kOpFatal = 7,
+  kOpSetCount = 8,  // "count" = arg0, set from TEST_AUX's task
+  kOpStorm = 9,     // arg0 ms of ~1 kHz Status Value changes from two tasks
+  kOpFatalInFlush = 10,
+  kOpBacklight = 11,  // DISPLAY's "backlight" = arg0
+  kOpRaiseMany = 12,  // Warnings 1..arg0
+};
+
+static void MailboxDone() {
+  kMailboxAddr[1] = millis();
+  kMailboxAddr[2] = 0;
+}
+
+static volatile int32_t g_counter = 0;
+static volatile uint32_t g_storm[2] = {0, 0};
+static volatile bool g_sticky = false;
+static volatile int32_t g_set_count = -1;  // for TEST_AUX to apply
+
+static void StormTask(void *arg) {
+  const uint32_t which = reinterpret_cast<uint32_t>(arg) & 1;
+  const uint32_t ms = reinterpret_cast<uint32_t>(arg) >> 1;
+  const uint32_t start = millis();
+  while (millis() - start < ms) {
+    g_storm[which] = g_storm[which] + 1;
+    vTaskDelay(1);
+  }
+  if (which == 1) {
+    vTaskDelay(pdMS_TO_TICKS(20));  // let the other one finish too
+    char msg[64];
+    snprintf(msg, sizeof(msg), "Storm done a=%" PRIu32 " b=%" PRIu32,
+             g_storm[0], g_storm[1]);
+    log().Log("APPLICATION_TEST", gte::LogLevel::kInfo, 0, msg);
+  }
+  vTaskDelete(nullptr);
+}
+
+static void FatalInFlush() {
+  gte::Fatal("APPLICATION_TEST", kTestFatal, "during a flush");
+}
+
+// The Application pages: a counter, and Soft Keys that log.
+class TestPage : public gte::ApplicationPage {
+ public:
+  TestPage(const char *title, const char *k2, const char *k3, const char *k4)
+      : title_(title), keys_{k2, k3, k4} {}
+  const char *Title() const override { return title_; }
+  void Create(lv_obj_t *screen) override {
+    lv_obj_t *t = lv_label_create(screen);
+    lv_obj_set_style_text_color(t, gte::ColourOrange(), LV_PART_MAIN);
+    lv_label_set_text(t, title_);
+    lv_obj_set_pos(t, 6, 3);
+    value_ = lv_label_create(screen);
+    lv_obj_set_style_text_color(value_, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_text_font(value_, &lv_font_montserrat_16, LV_PART_MAIN);
+    lv_obj_set_pos(value_, 6, 40);
+    Refresh();
+  }
+  void Refresh() override {
+    if (shown_ == g_counter && value_text_set_) return;
+    shown_ = g_counter;
+    value_text_set_ = true;
+    lv_label_set_text_fmt(value_, "Counter %" PRId32, shown_);
+  }
+  const char *KeyLabel(int key) const override { return keys_[key - 2]; }
+  void OnKey(int key) override {
+    char msg[64];
+    snprintf(msg, sizeof(msg), "App page %s: Soft Key %d", title_, key);
+    log().Log("APPLICATION_TEST", gte::LogLevel::kInfo, 0, msg);
+    if (keys_[key - 2] && !strcmp(keys_[key - 2], "Count+"))
+      g_counter = g_counter + 1;
+  }
+
+ private:
+  const char *title_;
+  const char *keys_[3];
+  lv_obj_t *value_ = nullptr;
+  int32_t shown_ = 0;
+  bool value_text_set_ = false;
+};
+
+static TestPage g_page_a("Test page A", "Log", "Count+", nullptr);
+static TestPage g_page_b("Test page B", "Hello", nullptr, "Mark");
 
 #ifndef TEST_CONFIG_VERSION
 #define TEST_CONFIG_VERSION 1
@@ -146,6 +249,7 @@ constexpr uint8_t kAuxVersion = 1;
 class TestAux : public BaseService {
  public:
   TestAux() : BaseService(ServiceId::kTestAux, TaskSettings{250, 1024, 2}) {}
+  const char *DisplayName() const override { return "Test Aux"; }
 
  protected:
   void Initialise() override { LogInfo("Aux initialise"); }
@@ -177,6 +281,13 @@ class TestAux : public BaseService {
 
   void Tick() override {
     n_++;
+    if (g_set_count >= 0) {  // a Config Parameter set by another task
+      char v[12];
+      snprintf(v, sizeof(v), "%" PRId32, g_set_count);
+      g_set_count = -1;
+      services().Get(ServiceId::kApplicationTest)->SetConfig("count", v);
+      MailboxDone();
+    }
     LogDebugf("aux debug %" PRIu32, n_);
     LogInfof("aux tick %" PRIu32, n_);
     if (g_scenario == kHang && n_ == 4) {
@@ -204,6 +315,7 @@ class TestAux : public BaseService {
 class TestBig : public BaseService {
  public:
   TestBig() : BaseService(ServiceId::kTestBig, TaskSettings{1000, 512, 2}) {}
+  const char *DisplayName() const override { return "Test Big"; }
 
  protected:
   void Initialise() override {}
@@ -247,15 +359,24 @@ class TestApp : public ApplicationService {
       : ApplicationService(ServiceId::kApplicationTest,
                            TaskSettings{100, 2048, 2}) {}
 
+  const char *DisplayName() const override { return "Test Application"; }
+
   bool ValidateInstrumentBoard() override {
     LogInfo("validate_instrument_board called");
     return true;
+  }
+
+  void DeclarePages(gte::PageList *pages) override {
+    if (g_scenario == kNoPages) return;
+    pages->Add(&g_page_a);
+    pages->Add(&g_page_b);
   }
 
  protected:
   void Initialise() override {
     g_scenario = TakeScenario();
     LogInfof("Test scenario %u", g_scenario);
+    if (g_scenario == kSlowStart) delay(6000);  // hold the startup screen
   }
 
   void DeclareConfig(ConfigList *l) override {
@@ -325,10 +446,15 @@ class TestApp : public ApplicationService {
     s->Number("temperature", "Temperature", 23.5f, 1, "°C");
     s->Boolean("ready", "Ready", true);
     s->Text("label", "Label", "TEST");
+    s->Integer("counter", "Counter", g_counter);
+    s->Integer("stormA", "Storm A", g_storm[0]);
+    s->Integer("stormB", "Storm B", g_storm[1]);
   }
 
   void Tick() override {
     n_++;
+    Mailbox();
+    if (g_sticky && !Active(kTestWarning4.code)) Warn(kTestWarning4, "sticky");
     LogInfof("tick %" PRIu32, n_);
     switch (g_scenario) {
       case kNormal:
@@ -381,6 +507,74 @@ class TestApp : public ApplicationService {
   }
 
  private:
+  static bool Active(uint16_t code) {
+    gte::Warning w[gte::kMaxWarnings];
+    size_t n = log().Warnings(w, gte::kMaxWarnings);
+    for (size_t i = 0; i < n; i++)
+      if (w[i].code == code) return true;
+    return false;
+  }
+
+  void Mailbox() {
+    const uint32_t cmd = kMailboxAddr[2];
+    if ((cmd >> 16) != 0x5445) return;
+    const uint32_t a0 = kMailboxAddr[0], a1 = kMailboxAddr[1];
+    const uint32_t n = a0 >= 1 && a0 <= 9 ? a0 : 1;
+    switch (cmd & 0xFFFF) {
+      case kOpRaise:
+        Warn(*kWarnings[n - 1], a1 ? "updated" : "mailbox");
+        break;
+      case kOpClear:
+        ClearWarning(*kWarnings[n - 1]);
+        break;
+      case kOpRaiseThree:
+        for (int i = 0; i < 3; i++) Warn(*kWarnings[i], "mailbox");
+        break;
+      case kOpRaiseMany:
+        for (uint32_t i = 0; i < n && i < 8; i++)
+          Warn(*kWarnings[i], "mailbox");
+        break;
+      case kOpSticky:
+        g_sticky = true;
+        Warn(kTestWarning4, "sticky");
+        break;
+      case kOpUnstick:
+        g_sticky = false;
+        ClearWarning(kTestWarning4);
+        break;
+      case kOpCounter:
+        g_counter = static_cast<int32_t>(a0);
+        break;
+      case kOpFatal:
+        FatalError(kTestFatal, "mailbox");
+      case kOpSetCount:
+        kMailboxAddr[2] = 0x5445FFFF;  // busy: TEST_AUX finishes it
+        g_set_count = static_cast<int32_t>(a0);
+        return;
+      case kOpStorm:
+        g_storm[0] = g_storm[1] = 0;
+        for (uint32_t i = 0; i < 2; i++)
+          xTaskCreate(StormTask, "storm", 512,
+                      reinterpret_cast<void *>((a0 << 1) | i), 2, nullptr);
+        break;
+      case kOpFatalInFlush:
+        gte::display().ArmFatalInFlush(FatalInFlush);
+        break;
+      case kOpBacklight: {
+        char v[12];
+        snprintf(v, sizeof(v), "%" PRIu32, a0);
+        ConfigResult r =
+            services().Get(ServiceId::kDisplay)->SetConfig("backlight", v);
+        LogInfof("backlight -> %" PRIu32 ": %s", a0,
+                 r.ok ? "accepted" : "refused");
+        break;
+      }
+      default:
+        break;
+    }
+    MailboxDone();
+  }
+
   void ExerciseConfigAndStatus() {
     SetConfig("count", "105");  // out of range
     SetConfig("count", "12");   // off step

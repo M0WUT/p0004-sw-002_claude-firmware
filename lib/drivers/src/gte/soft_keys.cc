@@ -27,11 +27,12 @@ uint8_t SoftKeys::Mask() {
 }
 
 bool SoftKeys::HeldFor(uint8_t keys, uint32_t hold_ms,
-                       void (*while_waiting)()) {
+                       void (*while_waiting)(uint32_t held_ms)) {
   uint32_t start = millis();
   while ((Mask() & keys) == keys) {
-    if (millis() - start >= hold_ms) return true;
-    if (while_waiting) while_waiting();
+    uint32_t held = millis() - start;
+    if (held >= hold_ms) return true;
+    if (while_waiting) while_waiting(held);
     delay(20);
   }
   return false;

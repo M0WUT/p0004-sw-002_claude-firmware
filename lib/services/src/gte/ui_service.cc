@@ -1,0 +1,651 @@
+#include "gte/ui_service.h"
+
+#include <Arduino.h>
+#include <STM32FreeRTOS.h>
+#include <queue.h>
+
+#include <cstdio>
+#include <cstring>
+
+#include "gte/application_service.h"
+#include "gte/display_service.h"
+#include "gte/gte.h"
+#include "gte/service_helper.h"
+#include "gte/soft_keys.h"
+#include "gte/tft.h"
+
+namespace gte {
+
+static UiService g_ui;
+UiService &ui() { return g_ui; }
+
+namespace {
+
+constexpr int kTitleH = 22, kRowH = 18, kLegendH = 22, kCellW = 80;
+constexpr uint32_t kRefreshMs = 200;     // Service and Warnings page values
+constexpr uint32_t kAppRefreshMs = 100;  // Application pages' Refresh()
+constexpr uint32_t kDebounceMs = 10;
+const char kSecretShown[] = "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2";
+
+lv_obj_t *Plain(lv_obj_t *parent) {
+  lv_obj_t *o = lv_obj_create(parent);
+  lv_obj_remove_style_all(o);
+  lv_obj_set_scrollable(o, false);
+  return o;
+}
+
+lv_obj_t *Label(lv_obj_t *parent, lv_color_t colour, const lv_font_t *font) {
+  lv_obj_t *l = lv_label_create(parent);
+  lv_obj_set_style_text_color(l, colour, LV_PART_MAIN);
+  lv_obj_set_style_text_font(l, font, LV_PART_MAIN);
+  lv_label_set_text(l, "");
+  return l;
+}
+
+void SetText(lv_obj_t *label, const char *text) {
+  if (strcmp(lv_label_get_text(label), text) != 0)
+    lv_label_set_text(label, text);
+}
+
+void Show(lv_obj_t *o, bool show) { lv_obj_set_hidden(o, !show); }
+
+void LogAction(const char *name) {
+  UiStateBegin();
+  UiAction(name);
+  UiStateEnd();
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- widgets
+
+void UiService::CreateWidgets() {
+  popup_queue_ = xQueueCreate(8, sizeof(Popup));
+  log().SetWarningListener(OnWarning);
+
+  list_ = lv_obj_create(nullptr);
+  lv_obj_set_style_bg_color(list_, ColourBackground(), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(list_, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_scrollable(list_, false);
+  title_ = Label(list_, ColourOrange(), &lv_font_montserrat_14);
+  lv_label_set_long_mode(title_, LV_LABEL_LONG_MODE_DOTS);
+  lv_obj_set_size(title_, 230, kRowH - 2);
+  lv_obj_set_pos(title_, 6, 3);
+  for (int i = 0; i < kVisibleRows; i++) {
+    lv_obj_t *b = Plain(list_);
+    lv_obj_set_size(b, Tft::kWidth, kRowH);
+    lv_obj_set_pos(b, 0, kTitleH + kRowH * i);
+    lv_obj_set_style_bg_color(b, ColourOrange(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, LV_PART_MAIN);
+    row_box_[i] = b;
+    row_label_[i] = Label(b, lv_color_white(), &lv_font_montserrat_14);
+    lv_label_set_long_mode(row_label_[i], LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(row_label_[i], 140, kRowH - 2);
+    lv_obj_align(row_label_[i], LV_ALIGN_LEFT_MID, 6, 0);
+    row_value_[i] = Label(b, lv_color_white(), &lv_font_montserrat_14);
+    lv_label_set_long_mode(row_value_[i], LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(row_value_[i], 166, kRowH - 2);
+    lv_obj_set_style_text_align(row_value_[i], LV_TEXT_ALIGN_RIGHT,
+                                LV_PART_MAIN);
+    lv_obj_align(row_value_[i], LV_ALIGN_RIGHT_MID, -6, 0);
+  }
+  empty_ = Label(list_, lv_color_white(), &lv_font_montserrat_14);
+  lv_obj_align(empty_, LV_ALIGN_TOP_MID, 0, 60);
+  Show(empty_, false);
+
+  // The Soft Key Legend: four 80 px cells, cell n over key n, floating over
+  // the page on the top layer.
+  legend_ = Plain(lv_layer_top());
+  lv_obj_set_size(legend_, Tft::kWidth, kLegendH);
+  lv_obj_align(legend_, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+  lv_obj_set_style_bg_color(legend_, lv_color_hex(0x161616), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(legend_, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_color(legend_, ColourOrange(), LV_PART_MAIN);
+  lv_obj_set_style_border_width(legend_, 1, LV_PART_MAIN);
+  lv_obj_set_style_border_side(legend_, LV_BORDER_SIDE_TOP, LV_PART_MAIN);
+  for (int i = 0; i < 4; i++) {
+    lv_obj_t *c = Plain(legend_);
+    lv_obj_set_size(c, kCellW, kLegendH - 1);
+    lv_obj_set_pos(c, kCellW * i, 1);
+    lv_obj_set_style_bg_color(c, ColourOrange(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(c, LV_OPA_TRANSP, LV_PART_MAIN);
+    if (i) {
+      lv_obj_set_style_border_color(c, lv_color_hex(0x2A2A2A), LV_PART_MAIN);
+      lv_obj_set_style_border_width(c, 1, LV_PART_MAIN);
+      lv_obj_set_style_border_side(c, LV_BORDER_SIDE_LEFT, LV_PART_MAIN);
+    }
+    cell_[i] = c;
+    cell_label_[i] = Label(c, ColourOrange(), &lv_font_montserrat_14);
+    lv_obj_align(cell_label_[i], LV_ALIGN_CENTER, 0, 0);
+    cell_hold_[i] =
+        Label(c, lv_palette_main(LV_PALETTE_GREY), &lv_font_montserrat_10);
+    lv_obj_align(cell_hold_[i], LV_ALIGN_BOTTOM_MID, 0, 1);
+    Show(cell_hold_[i], false);
+    cell_bar_[i] = Plain(c);
+    lv_obj_set_size(cell_bar_[i], 0, 2);
+    lv_obj_align(cell_bar_[i], LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    lv_obj_set_style_bg_color(cell_bar_[i], lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(cell_bar_[i], LV_OPA_COVER, LV_PART_MAIN);
+    Show(cell_bar_[i], false);
+  }
+  Show(legend_, false);
+
+  popup_ = Plain(lv_layer_top());
+  lv_obj_set_size(popup_, 292, 84);
+  lv_obj_set_pos(popup_, 14, 30);
+  lv_obj_set_style_bg_color(popup_, lv_color_hex(0x121212), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(popup_, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_color(popup_, ColourAmber(), LV_PART_MAIN);
+  lv_obj_set_style_border_width(popup_, 1, LV_PART_MAIN);
+  lv_obj_set_style_radius(popup_, 4, LV_PART_MAIN);
+  const lv_color_t colours[3] = {ColourAmber(), lv_color_white(),
+                                 lv_palette_main(LV_PALETTE_GREY)};
+  for (int i = 0; i < 3; i++) {
+    popup_text_[i] = Label(popup_, colours[i], &lv_font_montserrat_14);
+    lv_label_set_long_mode(popup_text_[i], LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(popup_text_[i], 272, kRowH - 2);
+    lv_obj_set_pos(popup_text_[i], 10, 8 + 22 * i);
+  }
+  Show(popup_, false);
+
+  indicator_ = Label(lv_layer_top(), ColourAmber(), &lv_font_montserrat_14);
+  lv_obj_align(indicator_, LV_ALIGN_TOP_RIGHT, -6, 3);
+  Show(indicator_, false);
+}
+
+void UiService::SetLegend(const char *const labels[4],
+                          const char *const holds[4]) {
+  UiState &s = ui_state();
+  UiStateBegin();
+  for (int i = 0; i < 4; i++) {
+    const char *l = labels[i] ? labels[i] : "";
+    const char *h = holds[i] ? holds[i] : "";
+    SetText(cell_label_[i], l);
+    SetText(cell_hold_[i], h);
+    Show(cell_hold_[i], *h);
+    lv_obj_align(cell_label_[i], *h ? LV_ALIGN_TOP_MID : LV_ALIGN_CENTER, 0, 0);
+    UiCopy(s.legend[i], sizeof(s.legend[i]), l);
+    UiCopy(s.legend_hold[i], sizeof(s.legend_hold[i]), h);
+  }
+  UiStateEnd();
+}
+
+void UiService::SetLegendVisible(bool visible) {
+  if (visible == legend_visible_ && legend_changed_ms_) return;
+  legend_visible_ = visible;
+  legend_changed_ms_ = millis();
+  Show(legend_, visible);
+  UiState &s = ui_state();
+  UiStateBegin();
+  s.legend_visible = visible;
+  s.legend_changed_ms = legend_changed_ms_;
+  UiStateEnd();
+}
+
+void UiService::ShowHold(uint8_t keys, uint32_t percent) {
+  if (keys == hold_keys_shown_ && percent == hold_percent_shown_) return;
+  hold_keys_shown_ = keys;
+  hold_percent_shown_ = percent;
+  int first = 0;
+  for (int i = 0; i < 4; i++) {
+    const bool held = keys & (1u << i);
+    if (held && !first) first = i + 1;
+    lv_obj_set_style_bg_opa(cell_[i], held ? LV_OPA_COVER : LV_OPA_TRANSP,
+                            LV_PART_MAIN);
+    lv_obj_set_style_text_color(cell_label_[i],
+                                held ? ColourBackground() : ColourOrange(),
+                                LV_PART_MAIN);
+    const bool bar = held && percent > 0;
+    Show(cell_bar_[i], bar);
+    if (bar) lv_obj_set_width(cell_bar_[i], kCellW * percent / 100);
+  }
+  UiState &s = ui_state();
+  UiStateBegin();
+  s.held_key = first;
+  s.hold_progress = percent;
+  UiStateEnd();
+}
+
+// --------------------------------------------------------------- carousel
+
+void UiService::StartCarousel(ApplicationService *app) {
+  page_count_ = 0;
+  if (app) {
+    PageList pl;
+    app->DeclarePages(&pl);
+    for (size_t i = 0; i < pl.count() && page_count_ < kMaxPages - 1; i++)
+      pages_[page_count_++] = {UiPageKind::kApplication, app, pl[i], nullptr};
+  }
+  for (size_t i = 0; i < services().count() && page_count_ < kMaxPages - 1; i++)
+    pages_[page_count_++] = {UiPageKind::kService, services().At(i), nullptr,
+                             nullptr};
+  pages_[page_count_++] = {UiPageKind::kWarnings, nullptr, nullptr, nullptr};
+  current_ = 0;
+  raw_ = stable_ = keys().Mask();
+  wait_release_ = stable_ != 0;
+  last_key_ms_ = millis();
+  bindings_shown_ = false;  // the boot prompts used the legend
+  started_ = true;
+  ShowPage(true);
+  SetLegendVisible(true);
+  PublishState();
+}
+
+void UiService::ShowPage(bool page_changed) {
+  Page &p = pages_[current_];
+  if (page_changed) {
+    mode_ = UiMode::kBrowse;
+    scroll_ = 0;
+    selected_ = 0;
+    page_changed_ms_ = millis();
+    page_changes_++;
+  }
+  if (p.kind == UiPageKind::kApplication) {
+    if (!p.screen) {
+      p.screen = lv_obj_create(nullptr);
+      lv_obj_set_style_bg_color(p.screen, ColourBackground(), LV_PART_MAIN);
+      lv_obj_set_style_bg_opa(p.screen, LV_OPA_COVER, LV_PART_MAIN);
+      lv_obj_set_scrollable(p.screen, false);
+      p.app->Create(p.screen);
+    }
+    if (lv_screen_active() != p.screen) lv_screen_load(p.screen);
+  } else {
+    SetText(title_, p.kind == UiPageKind::kWarnings ? "Warnings"
+                                                    : p.service->DisplayName());
+    if (lv_screen_active() != list_) lv_screen_load(list_);
+  }
+  BuildRows();
+  DrawRows();
+  UpdateBindings();
+  dirty_ = true;
+}
+
+void UiService::BuildRows() {
+  static ConfigList config;
+  static StatusList status;
+  char rows[kUiRows][48];
+  uint16_t codes[kUiRows] = {};
+  int n = 0;
+  const Page &p = page();
+  status_text_[0] = 0;
+  if (p.kind == UiPageKind::kService) {
+    config = ConfigList();
+    status = StatusList();
+    p.service->Config(&config);
+    p.service->Status(&status);
+    char v[kConfigValueText + 8];
+    for (size_t i = 0; i < config.count() && n < static_cast<int>(kUiRows);
+         i++) {
+      const ConfigParam &c = config[i];
+      if (c.secret)
+        snprintf(v, sizeof(v), "%s", kSecretShown);
+      else
+        c.Display(v, sizeof(v));
+      snprintf(rows[n++], sizeof(rows[0]), "%s\t%s", c.label, v);
+    }
+    for (size_t i = 0; i < status.count() && n < static_cast<int>(kUiRows);
+         i++) {
+      status[i].Display(v, sizeof(v));
+      snprintf(rows[n++], sizeof(rows[0]), "%s\t%s", status[i].label, v);
+    }
+  } else if (p.kind == UiPageKind::kWarnings) {
+    Warning w[kMaxWarnings];
+    const size_t count = log().Warnings(w, kMaxWarnings);
+    for (size_t i = 0; i < count; i++) {
+      const uint32_t t = static_cast<uint32_t>(w[i].time_ms / 1000);
+      snprintf(rows[n], sizeof(rows[0]), "%u %s%s%s\t%02u:%02u:%02u", w[i].code,
+               w[i].message, *w[i].supplementary ? ": " : "",
+               w[i].supplementary, static_cast<unsigned>(t / 3600 % 100),
+               static_cast<unsigned>(t / 60 % 60),
+               static_cast<unsigned>(t % 60));
+      codes[n++] = w[i].code;
+    }
+    if (!count)
+      snprintf(status_text_, sizeof(status_text_), "No active warnings");
+  }
+  bool changed = n != row_count_;
+  for (int i = 0; i < n && !changed; i++)
+    changed = strcmp(rows[i], row_text_[i]) != 0;
+  if (changed) {
+    for (int i = 0; i < n; i++) memcpy(row_text_[i], rows[i], sizeof(rows[0]));
+    memcpy(row_codes_, codes, sizeof(codes));
+    row_count_ = n;
+    rows_changed_ms_ = millis();
+    dirty_ = true;
+  }
+  const int max_scroll =
+      row_count_ > kVisibleRows ? row_count_ - kVisibleRows : 0;
+  if (scroll_ > max_scroll) scroll_ = max_scroll;
+  if (mode_ == UiMode::kSelect) {
+    if (!row_count_) {
+      mode_ = UiMode::kBrowse;
+    } else {
+      if (selected_ >= row_count_) selected_ = row_count_ - 1;
+      if (selected_ < scroll_) scroll_ = selected_;
+      if (selected_ >= scroll_ + kVisibleRows)
+        scroll_ = selected_ - kVisibleRows + 1;
+    }
+  }
+}
+
+void UiService::DrawRows() {
+  if (app_page()) return;
+  for (int i = 0; i < kVisibleRows; i++) {
+    const int r = scroll_ + i;
+    if (r >= row_count_) {
+      Show(row_box_[i], false);
+      continue;
+    }
+    Show(row_box_[i], true);
+    char label[48];
+    snprintf(label, sizeof(label), "%s", row_text_[r]);
+    char *tab = strchr(label, '\t');
+    const char *value = "";
+    if (tab) {
+      *tab = 0;
+      value = tab + 1;
+    }
+    SetText(row_label_[i], label);
+    SetText(row_value_[i], value);
+    const bool sel = mode_ == UiMode::kSelect && r == selected_;
+    lv_obj_set_style_bg_opa(row_box_[i], sel ? LV_OPA_COVER : LV_OPA_TRANSP,
+                            LV_PART_MAIN);
+    const lv_color_t fg = sel ? ColourBackground() : lv_color_white();
+    lv_obj_set_style_text_color(row_label_[i], fg, LV_PART_MAIN);
+    lv_obj_set_style_text_color(row_value_[i], fg, LV_PART_MAIN);
+  }
+  SetText(empty_, status_text_);
+  Show(empty_, *status_text_);
+}
+
+void UiService::UpdateBindings() {
+  Binding b[4];
+  const Page &p = page();
+  const bool long_page = row_count_ > kVisibleRows;
+  if (p.kind == UiPageKind::kApplication) {
+    b[0] = {"Next", "", Action::kNext};
+    for (int k = 2; k <= 4; k++) {
+      const char *l = p.app->KeyLabel(k);
+      if (l && *l) b[k - 1] = {l, "", Action::kAppKey};
+    }
+  } else if (mode_ == UiMode::kBrowse) {
+    b[0] = {"Next", "", Action::kNext};
+    if (long_page) {
+      b[1] = {LV_SYMBOL_UP, "", Action::kScrollUp};
+      b[2] = {LV_SYMBOL_DOWN, "", Action::kScrollDown};
+    }
+    if (row_count_ > 0) b[3] = {"Edit", "", Action::kEdit};
+  } else {
+    b[0] = {LV_SYMBOL_UP, "", Action::kSelectUp};
+    b[1] = {LV_SYMBOL_DOWN, "", Action::kSelectDown};
+    if (p.kind == UiPageKind::kWarnings) {
+      b[2] = {"Clear", "", Action::kClear};
+      b[3] = {"Clear all", "hold 2 s: Back", Action::kClearAll, Action::kBack,
+              kEditorHoldMs};
+    } else {
+      // Edit stays blank until the on-device editors exist (#51, #57).
+      b[3] = {"Back", "", Action::kBack};
+    }
+  }
+  bool same = true;
+  for (int i = 0; i < 4 && same; i++)
+    same = !strcmp(b[i].label, bindings_[i].label) &&
+           !strcmp(b[i].hold_label, bindings_[i].hold_label) &&
+           b[i].click == bindings_[i].click && b[i].hold == bindings_[i].hold;
+  for (int i = 0; i < 4; i++) bindings_[i] = b[i];
+  if (same && bindings_shown_) return;
+  bindings_shown_ = true;
+  const char *labels[4], *holds[4];
+  for (int i = 0; i < 4; i++) {
+    labels[i] = b[i].label;
+    holds[i] = b[i].hold_label;
+  }
+  SetLegend(labels, holds);
+}
+
+void UiService::Run(Action a, int key) {
+  const int max_scroll =
+      row_count_ > kVisibleRows ? row_count_ - kVisibleRows : 0;
+  switch (a) {
+    case Action::kNone:
+      return;
+    case Action::kNext:
+      current_ = (current_ + 1) % page_count_;
+      LogAction("next");
+      ShowPage(true);
+      return;
+    case Action::kScrollUp:
+      if (scroll_ > 0) scroll_--;
+      LogAction("up");
+      break;
+    case Action::kScrollDown:
+      if (scroll_ < max_scroll) scroll_++;
+      LogAction("down");
+      break;
+    case Action::kEdit:
+      if (!row_count_) return;
+      mode_ = UiMode::kSelect;
+      selected_ = scroll_;
+      LogAction("edit");
+      break;
+    case Action::kSelectUp:
+      if (selected_ > 0) selected_--;
+      if (selected_ < scroll_) scroll_ = selected_;
+      LogAction("up");
+      break;
+    case Action::kSelectDown:
+      if (selected_ < row_count_ - 1) selected_++;
+      if (selected_ >= scroll_ + kVisibleRows)
+        scroll_ = selected_ - kVisibleRows + 1;
+      LogAction("down");
+      break;
+    case Action::kBack:
+      mode_ = UiMode::kBrowse;
+      LogAction("back");
+      break;
+    case Action::kClear:
+      if (selected_ < row_count_) log().ClearWarning(row_codes_[selected_]);
+      LogAction("clear");
+      break;
+    case Action::kClearAll:
+      log().ClearAllWarnings();
+      mode_ = UiMode::kBrowse;
+      LogAction("clear_all");
+      break;
+    case Action::kAppKey:
+      page().app->OnKey(key);
+      LogAction("app_key");
+      break;
+  }
+  BuildRows();
+  DrawRows();
+  UpdateBindings();
+  dirty_ = true;
+}
+
+// ------------------------------------------------------------------ keys
+
+void UiService::Keys(uint32_t now) {
+  const uint8_t m = keys().Mask();
+  if (m != raw_) {
+    raw_ = m;
+    raw_since_ = now;
+  }
+  if (raw_ != stable_ && now - raw_since_ >= kDebounceMs) {
+    const uint8_t prev = stable_;
+    stable_ = raw_;
+    if (wait_release_) {
+      if (!stable_) wait_release_ = false;
+      return;
+    }
+    if (!active_) {
+      const uint8_t down = stable_ & ~prev;
+      for (int k = 1; k <= 4 && down; k++) {
+        if (!(down & (1u << (k - 1)))) continue;
+        active_ = k;
+        active_binding_ = bindings_[k - 1];
+        down_ms_ = last_key_ms_ = now;
+        hold_fired_ = wake_only_ = false;
+        hold_progress_ = 0;
+        dirty_ = true;
+        if (app_page() && !legend_visible_) {
+          wake_only_ = true;  // the first press after hiding only shows it
+          SetLegendVisible(true);
+          LogAction("wake");
+        } else if (active_binding_.hold == Action::kNone) {
+          Run(active_binding_.click, k);
+        }
+        break;
+      }
+    } else if (!(stable_ & (1u << (active_ - 1)))) {
+      last_key_ms_ = now;
+      if (!wake_only_ && active_binding_.hold != Action::kNone && !hold_fired_)
+        Run(active_binding_.click, active_);
+      active_ = 0;
+      hold_progress_ = 0;
+      dirty_ = true;
+    }
+  }
+  if (active_ && !wake_only_ && active_binding_.hold != Action::kNone &&
+      !hold_fired_) {
+    const uint32_t held = now - down_ms_;
+    hold_progress_ = held * 100 / active_binding_.hold_ms;
+    if (hold_progress_ > 99) hold_progress_ = 99;
+    if (held >= active_binding_.hold_ms) {
+      hold_fired_ = true;
+      hold_progress_ = 0;
+      Run(active_binding_.hold, active_);
+    }
+  }
+  ShowHold(active_ ? 1u << (active_ - 1) : 0, hold_progress_);
+}
+
+// ---------------------------------------------------------------- popups
+
+void UiService::OnWarning(const Warning &w) {
+  UiService &u = ui();
+  if (!u.popup_queue_) return;
+  Popup p;
+  p.code = w.code;
+  p.message = w.message;
+  snprintf(p.supplementary, sizeof(p.supplementary), "%s", w.supplementary);
+  xQueueSend(static_cast<QueueHandle_t>(u.popup_queue_), &p, 0);
+}
+
+void UiService::Popups(uint32_t now) {
+  Popup p;
+  while (xQueueReceive(static_cast<QueueHandle_t>(popup_queue_), &p, 0) ==
+         pdTRUE) {
+    if (waiting_count_ < sizeof(waiting_) / sizeof(waiting_[0]))
+      waiting_[waiting_count_++] = p;
+    dirty_ = true;
+  }
+  UiState &s = ui_state();
+  if (popup_up_ && now - popup_shown_ms_ >= kPopupMs) {
+    popup_up_ = false;
+    Show(popup_, false);
+    UiStateBegin();
+    if (s.popup_log_count)
+      s.popup_log[(s.popup_log_count - 1) % kUiPopupLog].hidden_ms = now;
+    UiStateEnd();
+    dirty_ = true;
+  }
+  if (!popup_up_ && waiting_count_) {
+    current_popup_ = waiting_[0];
+    memmove(&waiting_[0], &waiting_[1], sizeof(Popup) * (waiting_count_ - 1));
+    waiting_count_--;
+    char code[24];
+    snprintf(code, sizeof(code), "Warning %u", current_popup_.code);
+    SetText(popup_text_[0], code);
+    SetText(popup_text_[1], current_popup_.message);
+    SetText(popup_text_[2], current_popup_.supplementary);
+    Show(popup_, true);
+    popup_up_ = true;
+    popup_shown_ms_ = now;
+    UiStateBegin();
+    if (s.popup_log_count == kUiPopupLog) {
+      memmove(&s.popup_log[0], &s.popup_log[1],
+              sizeof(UiPopupLog) * (kUiPopupLog - 1));
+      s.popup_log_count--;
+    }
+    s.popup_log[s.popup_log_count++] = {current_popup_.code, now, 0};
+    UiCopy(s.popup[0], sizeof(s.popup[0]), code);
+    UiCopy(s.popup[1], sizeof(s.popup[1]), current_popup_.message);
+    UiCopy(s.popup[2], sizeof(s.popup[2]), current_popup_.supplementary);
+    UiStateEnd();
+    dirty_ = true;
+  }
+}
+
+void UiService::Indicators() {
+  const uint32_t n = log().WarningCount();
+  if (n == indicator_count_) return;
+  indicator_count_ = n;
+  char t[16];
+  snprintf(t, sizeof(t), LV_SYMBOL_WARNING " %u", static_cast<unsigned>(n));
+  SetText(indicator_, t);
+  Show(indicator_, n > 0);
+  dirty_ = true;
+}
+
+// ------------------------------------------------------------------ poll
+
+void UiService::PublishState() {
+  if (!dirty_) return;
+  dirty_ = false;
+  UiState &s = ui_state();
+  const Page &p = page();
+  UiStateBegin();
+  s.screen = UiScreen::kPage;
+  s.page_index = current_;
+  s.page_count = page_count_;
+  s.page_kind = p.kind;
+  s.page_changed_ms = page_changed_ms_;
+  s.page_changes = page_changes_;
+  s.mode = mode_;
+  s.selected = selected_;
+  s.scroll = scroll_;
+  s.row_count = row_count_;
+  s.visible_rows = kVisibleRows;
+  s.last_key_ms = last_key_ms_;
+  s.popup_code = popup_up_ ? current_popup_.code : 0;
+  s.popup_shown_ms = popup_shown_ms_;
+  s.popup_queue = waiting_count_;
+  s.warning_indicator = indicator_count_;
+  s.rows_changed_ms = rows_changed_ms_;
+  UiCopy(s.title, sizeof(s.title),
+         p.kind == UiPageKind::kApplication ? p.app->Title()
+         : p.kind == UiPageKind::kWarnings  ? "Warnings"
+                                            : p.service->DisplayName());
+  UiCopy(s.status_text, sizeof(s.status_text), status_text_);
+  for (int i = 0; i < row_count_; i++)
+    memcpy(s.rows[i], row_text_[i], sizeof(s.rows[0]));
+  UiStateEnd();
+}
+
+void UiService::Poll() {
+  if (!started_) return;
+  const uint32_t now = millis();
+  Popups(now);
+  Keys(now);
+  if (app_page() && legend_visible_ && !active_ &&
+      now - last_key_ms_ >= kLegendHideMs) {
+    SetLegendVisible(false);
+    dirty_ = true;
+  }
+  if (now - last_refresh_ms_ >= kRefreshMs) {
+    last_refresh_ms_ = now;
+    BuildRows();
+    if (dirty_) DrawRows();
+    UpdateBindings();
+    Indicators();
+  }
+  if (app_page() && now - last_app_refresh_ms_ >= kAppRefreshMs) {
+    last_app_refresh_ms_ = now;
+    page().app->Refresh();
+  }
+  PublishState();
+  ui_state().now_ms = now;
+}
+
+}  // namespace gte

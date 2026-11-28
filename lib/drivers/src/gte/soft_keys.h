@@ -16,9 +16,10 @@ class SoftKeys {
   uint8_t Mask();  // bit n-1 set while Soft Key n is down
   bool IsDown(int key) { return Mask() & (1u << (key - 1)); }
   // Wait while `keys` (a mask) stay down; true once held for hold_ms, false if
-  // released first.
+  // released first. `while_waiting` gets the time held so far (the LCD shows
+  // it as progress).
   bool HeldFor(uint8_t keys, uint32_t hold_ms,
-               void (*while_waiting)() = nullptr);
+               void (*while_waiting)(uint32_t held_ms) = nullptr);
   void StartTask();  // logs presses and releases (INFO)
 
  private:

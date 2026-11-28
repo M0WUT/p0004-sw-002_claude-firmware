@@ -43,7 +43,11 @@ class BaseService {
   virtual ~BaseService() = default;
 
   ServiceId id() const { return id_; }
+  // The upper-case name SCPI, the log and Error Codes use (e.g. "USB_DEVICE").
   const char *name() const { return ServiceName(id_); }
+  // The friendly name people see on the LCD (e.g. "USB Device"), as sw-001's
+  // get_name(). Defaults to name().
+  virtual const char *DisplayName() const { return name(); }
   const TaskSettings &task_settings() const { return task_; }
   LogLevel log_level() const { return static_cast<LogLevel>(log_level_); }
 

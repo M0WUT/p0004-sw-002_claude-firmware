@@ -260,6 +260,7 @@ def test_python_style():
 # by the library) and vendored TinyUSB.
 THIRD_PARTY_CPP = (
     "include/STM32FreeRTOSConfig.h",
+    "include/lv_conf.h",  # LVGL 9.6.0's template, with our settings
     "tinyusb",
     "bringup/",
 )

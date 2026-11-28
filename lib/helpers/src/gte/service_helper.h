@@ -13,7 +13,9 @@ class ServiceHelper {
   static constexpr size_t kMaxServices = 24;
 
   void RegisterService(BaseService *s);
-  void InitialiseAll();
+  // Initialise every Service in registration order; `before` (if given) runs
+  // first for each (the startup screen's "Starting ... service..." line).
+  void InitialiseAll(void (*before)(BaseService *) = nullptr);
   [[noreturn]] void
   Start();  // creates the tasks, starts the watchdog and the scheduler
 

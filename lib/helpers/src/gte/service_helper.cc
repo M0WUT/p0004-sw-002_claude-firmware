@@ -16,8 +16,11 @@ void ServiceHelper::RegisterService(BaseService *s) {
   }
 }
 
-void ServiceHelper::InitialiseAll() {
-  for (size_t i = 0; i < count_; i++) services_[i]->RunInitialise();
+void ServiceHelper::InitialiseAll(void (*before)(BaseService *)) {
+  for (size_t i = 0; i < count_; i++) {
+    if (before) before(services_[i]);
+    services_[i]->RunInitialise();
+  }
 }
 
 BaseService *ServiceHelper::Get(ServiceId id) {

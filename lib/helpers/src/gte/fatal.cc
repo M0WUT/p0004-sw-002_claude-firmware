@@ -13,6 +13,9 @@
 
 namespace gte {
 
+static FatalScreenHook g_screen_hook = nullptr;
+void SetFatalScreenHook(FatalScreenHook hook) { g_screen_hook = hook; }
+
 static void UartPut(const char *s) {
   while (*s) {
     while (!(USART2->ISR & USART_ISR_TXE_TXFNF)) {
@@ -65,8 +68,13 @@ void Fatal(const char *source, const ErrorCode &code,
   UartPut("\r\n\x1b[31m");
   UartPut(line);
   UartPut("\x1b[0m\r\n");
-  // A display hook (the LCD's Fatal Error screen) is added by the Display
-  // Service.
+  if (g_screen_hook) {
+    FatalScreenHook hook = g_screen_hook;
+    g_screen_hook = nullptr;  // a Fatal Error inside the hook doesn't recurse
+    Watchdog::Feed();
+    hook(source, code, supplementary);
+    Watchdog::Feed();
+  }
 
   bool on = true;
   for (uint32_t n = 0;; n++) {

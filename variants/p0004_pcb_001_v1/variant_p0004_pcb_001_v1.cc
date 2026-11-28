@@ -3,7 +3,9 @@
 // 25 MHz HSE crystal -> PLL1: /M5 = 5 MHz, xN192 = 960 MHz VCO (wide range),
 //   P /2 = 480 MHz SYSCLK (VOS0), Q /20 = 48 MHz for USB, SDMMC and QSPI.
 // PLL2 and PLL3 (25 MHz /15 x96 /2 = 80 MHz) clock the ADC, UARTs, SPIs and
-// I2C. Overrides the weak SystemClock_Config() in the STM32duino core.
+// I2C, except SPI4/5: they run from APB2 (120 MHz), so the TFT on SPI4 gets
+// 60 MHz (/2), just under the ST7789's 62.5 MHz (issue #50). Overrides the
+// weak SystemClock_Config() in the STM32duino core.
 #include <pins_arduino.h>
 #include <variant_p0004_pcb_001_v1.h>
 
@@ -84,7 +86,7 @@ void SystemClock_Config(void) {
   periph.I2c123ClockSelection = RCC_I2C123CLKSOURCE_PLL3;
   periph.I2c4ClockSelection = RCC_I2C4CLKSOURCE_PLL3;
   periph.Spi123ClockSelection = RCC_SPI123CLKSOURCE_PLL2;
-  periph.Spi45ClockSelection = RCC_SPI45CLKSOURCE_PLL2;
+  periph.Spi45ClockSelection = RCC_SPI45CLKSOURCE_D2PCLK2;
   periph.Spi6ClockSelection = RCC_SPI6CLKSOURCE_PLL2;
   if (HAL_RCCEx_PeriphCLKConfig(&periph) != HAL_OK) {
     Error_Handler();

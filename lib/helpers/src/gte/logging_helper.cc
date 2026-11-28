@@ -107,7 +107,9 @@ void LoggingHelper::RaiseWarning(const char *source, const ErrorCode &code,
            supplementary ? supplementary : "");
   w.time_ms = time_->NowMs();
   UpdateLed();
+  const Warning copy = w;
   Unlock();
+  if (listener_) listener_(copy);
 }
 
 bool LoggingHelper::ClearWarning(uint16_t code) {
