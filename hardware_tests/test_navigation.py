@@ -47,7 +47,14 @@ from test_framework import led
 pytestmark = pytest.mark.hardware
 
 APP_PAGES = ["Test page A", "Test page B"]
-SERVICES = ["Core", "Display", "User Interface", "Test Aux", "Test Application"]
+SERVICES = [
+    "Core",
+    "Display",
+    "User Interface",
+    "OSS Licences",
+    "Test Aux",
+    "Test Application",
+]
 CAROUSEL = APP_PAGES + SERVICES + ["Warnings"]
 
 
@@ -81,7 +88,7 @@ def test_page_order(lcd):
         press(1)
         st = read_state()
         seen.append((st.title, st.page_kind))
-    kinds = [APP_PAGE] * 2 + [SERVICE_PAGE] * 5 + [WARNINGS_PAGE]
+    kinds = [APP_PAGE] * 2 + [SERVICE_PAGE] * len(SERVICES) + [WARNINGS_PAGE]
     assert seen == list(zip(CAROUSEL + CAROUSEL[:1], kinds + kinds[:1]))
 
 
@@ -241,7 +248,7 @@ def test_no_app_pages(lcd, scenario):
     st = read_state()
     assert (st.page_index, st.title, st.page_kind) == (0, "Core", SERVICE_PAGE)
     pages = (
-        ["Core", "Display", "User Interface", "Warnings"]
+        ["Core", "Display", "User Interface", "OSS Licences", "Warnings"]
         if scenario == "no_app"
         else SERVICES + ["Warnings"]
     )

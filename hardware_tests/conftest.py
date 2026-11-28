@@ -218,8 +218,9 @@ SCENARIOS = {
     "set_values": 7,
     "eeprom_full": 8,
     "no_app": 9,
-    "no_pages": 10,  # the test Application registers no Application pages
-    "slow_start": 11,  # the test Application's Initialise takes 6 s (startup screen)
+    "print_status": 20,  # every Service's Status Values (#55)
+    "no_pages": 21,  # the test Application registers no Application pages (#50)
+    "slow_start": 22,  # the test Application's Initialise takes 6 s (#50)
 }
 
 

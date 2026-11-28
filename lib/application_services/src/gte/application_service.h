@@ -4,6 +4,7 @@
 
 #include "gte/application_page.h"
 #include "gte/base_service.h"
+#include "gte/status.h"
 
 namespace gte {
 
@@ -20,6 +21,11 @@ class ApplicationService : public BaseService {
   // (issue #50). None is fine: the carousel then starts at the first Service
   // page. Called once, after every Service is initialised.
   virtual void DeclarePages(PageList *pages) { (void)pages; }
+
+  // Add a row to the OSS_LICENCES Service for each open source library the
+  // Application links that Core doesn't (issue #55), with StaticText:
+  // id, "<name> <version>", "<SPDX id> (https://spdx.org/licenses/<id>.html)".
+  virtual void Acknowledge(StatusList *list) { (void)list; }
 };
 
 }  // namespace gte
