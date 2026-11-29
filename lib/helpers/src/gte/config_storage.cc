@@ -86,7 +86,7 @@ void ConfigStorage::Unlock() {
 }
 
 void ConfigStorage::Begin(I2CBus *bus) {
-  g_chip = new Eeprom24AA256UID(bus, Eeprom24AA256UID::kAddress);
+  g_chip = new Eeprom24AA256UID(bus);
   if (!g_chip->Detect()) Fatal("ConfigStorage", errors::kEepromNotDetected);
 #ifdef DEBUG_EEPROM
   chip_ = false;
@@ -96,7 +96,7 @@ void ConfigStorage::Begin(I2CBus *bus) {
             "DEBUG_EEPROM: config is in RAM only, lost at every reset");
 #else
   chip_ = true;
-  if (!g_chip->ReadBytes(0, g_img, kImageSize))
+  if (!g_chip->ReadMemory(0, g_img, kImageSize))
     Fatal("ConfigStorage", errors::kI2cReadFailed, "config EEPROM");
 #endif
 }
@@ -123,7 +123,7 @@ void ConfigStorage::Put(uint16_t addr, const uint8_t *src, size_t len) {
     size_t j = i;
     while (j < len && g_img[addr + j] != src[j]) j++;
     if (chip_ &&
-        !g_chip->WriteBytes(static_cast<uint16_t>(addr + i), src + i, j - i))
+        !g_chip->WriteMemory(static_cast<uint16_t>(addr + i), src + i, j - i))
       Fatal("ConfigStorage", errors::kI2cWriteFailed, "config EEPROM");
     memcpy(g_img + addr + i, src + i, j - i);
     i = j;

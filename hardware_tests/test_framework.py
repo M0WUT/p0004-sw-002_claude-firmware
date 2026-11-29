@@ -134,12 +134,14 @@ def test_tick_periods(run_scenario):
 
 
 def test_application_base(run_scenario):
-    """The Application derives from ApplicationService and its
-    validate_instrument_board() is called."""
+    """The Application derives from ApplicationService and is registered. With no
+    Instrument Board fitted there is nothing to validate, so its
+    validate_instrument_board() is not called (issue #45)."""
     u = run_scenario("normal", env=TEST_RAM_ENV)
     u.wait_for(r"\[ServiceHelper\].*\tApplication: APPLICATION_TEST$", 3)
-    u.wait_for(r"\[APPLICATION_TEST\].*\tvalidate_instrument_board called$", 3)
-    u.wait_for(r"Instrument Board accepted by the Application$", 3)
+    u.wait_for(r"starting the scheduler$", 5)
+    assert "validate_instrument_board called" not in u.text
+    assert "Instrument Board accepted" not in u.text
 
 
 # ------------------------------------------------------------------ Config Parameters

@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "generated/version.h"
+#include "gte/board_helper.h"
 #include "gte/config_storage.h"
 #include "gte/core_errors.h"
 #include "gte/core_service.h"
@@ -32,7 +33,10 @@ static ServiceHelper g_services;
 static Watchdog g_watchdog;
 static CoreService g_core;
 static OssLicencesService g_oss_licences;
-static I2CBus g_i2c(GTE_PIN_I2C_INT_SDA, GTE_PIN_I2C_INT_SCL);
+static I2CBus g_i2c("I2C4", GTE_PIN_I2C_INT_SDA, GTE_PIN_I2C_INT_SCL);
+static I2CBus g_i2c_cn7("I2C1", GTE_PIN_I2C_CN7_SDA, GTE_PIN_I2C_CN7_SCL);
+static I2CBus g_i2c_cn8("I2C2", GTE_PIN_I2C_CN8_SDA, GTE_PIN_I2C_CN8_SCL);
+static BoardHelper g_boards;
 static ConfigStorage g_storage;
 static SoftKeys g_keys;
 static UsbDeviceService g_usb_device;
@@ -47,6 +51,10 @@ ConfigStorage &storage() { return g_storage; }
 SoftKeys &keys() { return g_keys; }
 UsbDeviceService &usb_device() { return g_usb_device; }
 ScpiService &scpi() { return g_scpi; }
+BoardHelper &boards() { return g_boards; }
+I2CBus &i2c_internal() { return g_i2c; }
+I2CBus &i2c_cn7() { return g_i2c_cn7; }
+I2CBus &i2c_cn8() { return g_i2c_cn8; }
 ApplicationService *application() { return g_app; }
 
 const char *InstrumentName() {
@@ -250,6 +258,8 @@ void Start() {
   g_keys.Begin();
   display().Begin();  // first, so everything after can show on the LCD
   g_i2c.Begin();
+  g_i2c_cn7.Begin();
+  g_i2c_cn8.Begin();
   g_storage.Begin(&g_i2c);
   uint8_t mac[6];
   if (g_storage.ReadMac(mac)) {
@@ -258,6 +268,8 @@ void Start() {
              mac[2], mac[3], mac[4], mac[5]);
     g_log.Log("CORE", LogLevel::kInfo, 0, m);
     network().SetMac(mac);
+  } else {
+    Fatal("ConfigStorage", errors::kI2cReadFailed, "MAC");
   }
   CheckFactoryReset();
   GteTestBeforeConfig();
@@ -286,12 +298,17 @@ void Start() {
     HelperLog("ServiceHelper", LogLevel::kInfo, "No Application");
   }
 
+  g_boards.Begin(&g_i2c);
+  if (app)
+    g_boards.CheckAccepted(app->instrument_name(), app->AcceptedIoBoards(),
+                           app->AcceptedInstrumentBoards());
+
   g_services.InitialiseAll([](BaseService *s) {
     char line[48];
     snprintf(line, sizeof(line), "Starting %s service...", s->DisplayName());
     display().BootLine(line);
   });
-  if (app) {
+  if (app && g_boards.instrument_board().fitted) {
     if (!app->ValidateInstrumentBoard())
       Fatal("CORE", errors::kInstrumentBoardRejected, app->name());
     HelperLog("ServiceHelper", LogLevel::kInfo,

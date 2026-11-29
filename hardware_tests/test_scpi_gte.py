@@ -24,9 +24,9 @@ def test_service_catalog(scpi):
 
 
 def test_parameter_catalog(scpi):
-    """The worked example ("CORE" has "logLevel"), the test Application's full list,
-    and -224 for an unknown Service."""
-    assert scpi.query('SYST:GTE:PAR:CAT? "CORE"') == '"logLevel"'
+    """The worked example (CORE has "logLevel" and "powerOnCount"), the test
+    Application's full list, and -224 for an unknown Service."""
+    assert scpi.query('SYST:GTE:PAR:CAT? "CORE"') == '"logLevel","powerOnCount"'
     assert scpi.query(f"SYST:GTE:PAR:CAT? {APP}") == (
         '"logLevel","count","gain","enabled","name","mode","password",'
         '"channels","address"'
@@ -164,7 +164,10 @@ def test_status_values(scpi):
     q += [f'SYST:GTE:STAT? {APP},"{v}"' for v in ("ready", "label")]
     assert scpi.query(";".join(q)) == '1288490188;23.5;1;"TEST"'
     assert scpi.query('SYST:GTE:STAT:CAT? "CORE"') == (
-        '"version","built","environment"'
+        '"version","built","environment","lcdBoard","ioBoard","ioBoardRevision",'
+        '"ioBoardSerial","ioBoardFirmware","instrumentBoard",'
+        '"instrumentBoardRevision","instrumentBoardSerial","i2cInternal","i2cCn7",'
+        '"i2cCn8"'
     )
     assert scpi.query('SYST:GTE:STAT:CAT? "UI"') == '""'
     scpi.write(f'SYST:GTE:STAT? {APP},"nope"')

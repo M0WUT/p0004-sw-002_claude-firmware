@@ -6,14 +6,14 @@ namespace gte {
 
 bool Eeprom24AA256UID::Detect() {
   uint8_t id[2];
-  return ReadBytes(0x7FFA, id, 2) && id[0] == 0x29 && id[1] == 0x48;
+  return ReadMemory(0x7FFA, id, 2) && id[0] == 0x29 && id[1] == 0x48;
 }
 
-bool Eeprom24AA256UID::ReadBytes(uint16_t addr, uint8_t *data, size_t len) {
+bool Eeprom24AA256UID::ReadMemory(uint16_t addr, uint8_t *data, size_t len) {
   while (len) {
     size_t n = len > 64 ? 64 : len;  // sequential reads may cross pages; 64
                                      // keeps transfers short
-    if (!Read(addr, 2, data, n)) return false;
+    if (ReadBytes(addr, data, n) < 0) return false;
     addr += n;
     data += n;
     len -= n;
@@ -25,19 +25,19 @@ bool Eeprom24AA256UID::WaitWriteCycle() {
   // tWC is 5 ms max; the chip NACKs its address until the write is done.
   uint32_t start = millis();
   do {
-    if (Acked()) return true;
+    if (Probe()) return true;
   } while (millis() - start < 20);
   return false;
 }
 
-bool Eeprom24AA256UID::WriteBytes(uint16_t addr, const uint8_t *data,
-                                  size_t len) {
+bool Eeprom24AA256UID::WriteMemory(uint16_t addr, const uint8_t *data,
+                                   size_t len) {
   while (len) {
     size_t room =
         kPage -
         (addr % kPage);  // never cross a page: the chip would wrap within it
     size_t n = len < room ? len : room;
-    if (!Write(addr, 2, data, n) || !WaitWriteCycle()) return false;
+    if (!WriteBytes(addr, data, n) || !WaitWriteCycle()) return false;
     addr += n;
     data += n;
     len -= n;

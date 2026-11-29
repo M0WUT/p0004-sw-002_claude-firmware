@@ -9,6 +9,9 @@
 // research/lcd-board-pinout note.
 #pragma once
 
+// This LCD Board, as CORE reports it
+#define GTE_LCD_BOARD "P0004-PCB-001 v1"
+
 // Debug UART: USART2, TX PD5 / RX PD6, to CN3 and the STLINK-V3 VCP. This is
 // Serial.
 #define SERIAL_UART_INSTANCE 2
@@ -51,6 +54,11 @@
 
 // ---- Not in pinout.h: from the research/lcd-board-pinout note
 // ------------------------------
+// User I2C connectors: CN7 is I2C1, CN8 is I2C2
+#define GTE_PIN_I2C_CN7_SCL PB6
+#define GTE_PIN_I2C_CN7_SDA PB7
+#define GTE_PIN_I2C_CN8_SCL PB10
+#define GTE_PIN_I2C_CN8_SDA PB11
 #define GTE_PIN_W5500_INT PC7
 #define GTE_PIN_IO_BOARD_ALERT \
   PD11  // TMP102 ~ALERT and the IO Expander interrupt

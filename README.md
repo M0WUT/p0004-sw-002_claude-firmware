@@ -29,6 +29,8 @@ Run the suite by hand with `flock -w 900 /tmp/gte-bench.lock hardware_tests/.ven
 
 From the SCPI build on, tests drive the firmware over SCPI on the LCD Board's USB device port, so the bench also needs a USB cable from the IO Board connector (D+/D-/GND) to this PC. In a VM, add a USB filter for `CAFE:4004`.
 
+No IO Board or Instrument Board exists yet, so tests that need one are expected to fail (xfail). Once the bench has them, `--require-io-board` and `--require-instrument-board` make those tests count.
+
 The network tests also need an isolated Ethernet link to the LCD Board, with this PC at 10.42.0.1/24 as its DHCP server (dnsmasq, systemd unit `usb-dhcp`). They skip if the PC has no such address. To cover everything, that server should also offer 10.42.0.1 as DNS, resolve `ntp.gte.test` to it, and give 2-minute leases. Two tests take the NetworkManager profile `usb-dhcp-server` down for a while, so DHCP goes unanswered. The test Application starts with NTP off, because the bench has no internet.
 
 ## Code style

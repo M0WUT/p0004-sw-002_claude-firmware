@@ -48,6 +48,12 @@ def pytest_addoption(parser):
         action="store_true",
         help="also run tests that need a person (e.g. pressing the Soft Keys)",
     )
+    for kind in ("io", "instrument"):
+        parser.addoption(
+            f"--require-{kind}-board",
+            action="store_true",
+            help=f"fail, rather than expect to fail, tests that need an {kind} Board",
+        )
     parser.addoption(
         "--no-flash",
         action="store_true",
@@ -58,11 +64,19 @@ def pytest_addoption(parser):
 def pytest_configure(config):
     config.addinivalue_line("markers", "hardware: needs the LCD Board on the STLINK-V3")
     config.addinivalue_line("markers", "manual: needs a person; run with --manual")
-    meta().setdefault("io_board", "not fitted")
-    meta().setdefault("instrument_board", "not fitted")
+    config.addinivalue_line(
+        "markers", "needs_boards(*kinds): needs real Boards (io, instrument) fitted"
+    )
 
 
 def pytest_collection_modifyitems(config, items):
+    for item in items:
+        marker = item.get_closest_marker("needs_boards")
+        kinds = marker.args if marker else ()
+        missing = [k for k in kinds if not config.getoption(f"--require-{k}-board")]
+        if missing:
+            why = f"no {' or '.join(missing)} Board to test with yet (issue #61)"
+            item.add_marker(pytest.mark.xfail(reason=why, raises=pytest.fail.Exception))
     if config.getoption("--manual"):
         return
     skip = pytest.mark.skip(reason="needs a person: run with --manual")
@@ -207,6 +221,8 @@ TEST_ENV = ENV + "-test"  # real EEPROM
 TEST_RAM_ENV = ENV + "-test-ram"  # DEBUG_EEPROM: config in RAM, lost at reset
 TEST_V2_ENV = ENV + "-test-v2"
 TEST_V3GAP_ENV = ENV + "-test-v3gap"
+# The Applications that accept only some Boards (hardware_tests/apps/boards)
+BOARDS_ENVS = {k: f"{ENV}-test-{k}" for k in ("io", "instrument", "both")}
 KEYS_OVERRIDE_ADDR = 0x2001FFF4
 CONFIG_ACTION_ADDR = 0x2001FFF8
 CONFIG_ACTIONS = {"fresh": 1, "blank": 2, "corrupt_table": 3, "corrupt_aux": 4}
@@ -656,6 +672,10 @@ def scpi_board(request, uart):
             if s.query('SYST:GTE:PAR? "NETWORK","useNtp"') == "1":
                 s.write('SYST:GTE:PAR "NETWORK","useNtp",OFF')
                 time.sleep(0.2)
+        if "io_board" not in meta():
+            meta()["io_board"] = s.status("CORE", "ioBoard").strip('"')
+            board = s.status("CORE", "instrumentBoard").strip('"')
+            meta()["instrument_board"] = board
         s.write("*CLS")
         if unlock:
             s.ok(f'DIAG:UNL "{DIAG_KEY}"')

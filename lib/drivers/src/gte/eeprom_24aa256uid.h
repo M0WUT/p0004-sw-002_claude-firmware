@@ -13,11 +13,11 @@ class Eeprom24AA256UID : public I2CDevice {
   static constexpr size_t kPage = 64;
   static constexpr uint16_t kMacAddr = 0x7F7A;
 
-  using I2CDevice::I2CDevice;
+  explicit Eeprom24AA256UID(I2CBus *bus) : I2CDevice(bus, kAddress, 2) {}
   bool Detect();  // manufacturer 0x29, device 0x48
-  bool ReadBytes(uint16_t addr, uint8_t *data, size_t len);
-  bool WriteBytes(uint16_t addr, const uint8_t *data, size_t len);
-  bool ReadMac(uint8_t mac[6]) { return ReadBytes(kMacAddr, mac, 6); }
+  bool ReadMemory(uint16_t addr, uint8_t *data, size_t len);
+  bool WriteMemory(uint16_t addr, const uint8_t *data, size_t len);
+  bool ReadMac(uint8_t mac[6]) { return ReadMemory(kMacAddr, mac, 6); }
 
   // For the fatal loop only: interrupts are masked, so this drives I2C4's
   // registers directly with loop-count timeouts. One page at most; no wait for

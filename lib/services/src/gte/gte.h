@@ -21,6 +21,8 @@ class ConfigStorage;
 class SoftKeys;
 class UsbDeviceService;
 class ScpiService;
+class I2CBus;
+class BoardHelper;
 
 TimeHelper &time();
 LoggingHelper &log();
@@ -30,6 +32,10 @@ ConfigStorage &storage();
 SoftKeys &keys();
 UsbDeviceService &usb_device();
 ScpiService &scpi();
+BoardHelper &boards();
+I2CBus &i2c_internal();  // I2C4: EEPROM, TMP102, IO Board, Instrument Board
+I2CBus &i2c_cn7();       // I2C1, user connector CN7
+I2CBus &i2c_cn8();       // I2C2, user connector CN8
 
 // The Application Service, or nullptr when Core runs on its own.
 ApplicationService *application();

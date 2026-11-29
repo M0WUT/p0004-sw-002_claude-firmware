@@ -8,7 +8,7 @@ Copied from sw-001 (`docs/eeprom.md`) for GTE Core, with two corrections: the **
 |---|---|
 | `0x0000`-`0x5FBF` | Config area: the allocation table and Service config blocks |
 | `0x5FC0`-`0x5FFF` | One page: the last Fatal Error / watchdog reset record (`"FR"`, kind, code, source, text, CRC8) |
-| `0x6000`-`0x7FFF` | Not used, clear of the chip's factory area (ID at `0x7FFA`, EUI-48 MAC at `0x7F7A`) |
+| `0x6000`-`0x7FFF` | Not used (the hardware tests write and restore `0x6000`), clear of the chip's factory area (ID at `0x7FFA`, EUI-48 MAC at `0x7F7A`) |
 
 Each Service's block data starts with a base header (format `1`, then the Service's Log level), followed by the Service's own config struct.
 GTE software consists of a number of running "services" that perform the operations of the device. It also consists of a number of "helpers" that perform functionality required by all services e.g. access to the EEPROM / debug UART / error handling etc.

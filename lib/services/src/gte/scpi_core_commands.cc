@@ -830,7 +830,7 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * response: Comma-separated quoted Config Parameter ids
    * errors: -224
    * group: Generic settings and status
-   * example: SYST:GTE:PAR:CAT? "CORE" | "logLevel" | The CORE Service has one Config Parameter, logLevel (its Log level).
+   * example: SYST:GTE:PAR:CAT? "CORE" | "logLevel","powerOnCount" | The CORE Service has two Config Parameters: logLevel (its Log level) and powerOnCount.
    */
   r->Register("SYSTem:GTE:PARameter:CATalog?", ParameterCatalog, scpi);
 
@@ -872,7 +872,7 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * param: service | string | Service name
    * errors: -224
    * group: Generic settings and status
-   * example: SYST:GTE:PAR:DEF "CORE" | Resets every Config Parameter of the CORE Service to its default, so its Log level returns to INFO.
+   * example: SYST:GTE:PAR:DEF "CORE" | Resets every Config Parameter of the CORE Service to its default, so its Log level returns to INFO and its power-on count to 0.
    */
   r->Register("SYSTem:GTE:PARameter:DEFault", ParameterDefaults, scpi);
 
@@ -920,7 +920,7 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * response: Comma-separated quoted labels ("" if the Service has none)
    * errors: -113
    * group: Generic settings and status
-   * example: SYST:GTE:CORE:PAR:LAB? | "Log level" | The CORE Service has one Config Parameter, shown as Log level.
+   * example: SYST:GTE:CORE:PAR:LAB? | "Log level","Power-on count" | The CORE Service has two Config Parameters, shown as Log level and Power-on count.
    */
   // Registered for each Service by RegisterServiceLabelCommands().
 

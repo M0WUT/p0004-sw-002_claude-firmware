@@ -4,6 +4,7 @@
 
 #include "gte/application_page.h"
 #include "gte/base_service.h"
+#include "gte/board_helper.h"
 #include "gte/status.h"
 
 namespace gte {
@@ -17,9 +18,16 @@ class ApplicationService : public BaseService {
   virtual const char *instrument_name() const = 0;
   virtual const char *instrument_version() const = 0;
 
-  // Called at startup after Core has checked the Instrument Board's model
-  // against the Application's list (issue #36). Override to add
-  // Instrument-specific checks; false is a Fatal Error.
+  // The Boards this Application accepts (issue #36). Empty, the default: it
+  // needs none, and any that is fitted is used as normal. Otherwise a Board
+  // that matches an entry must be fitted, or startup is a Fatal Error.
+  virtual IoBoardList AcceptedIoBoards() const { return {}; }
+  virtual InstrumentBoardList AcceptedInstrumentBoards() const { return {}; }
+
+  // Called at startup, if an Instrument Board is fitted, after Core has checked
+  // its model against the Application's list and every Service has initialised
+  // (issues #36, #45). Override to add Instrument-specific checks; false is a
+  // Fatal Error.
   virtual bool ValidateInstrumentBoard() { return true; }
 
   // The Application's own LCD pages, first in the carousel in the order added

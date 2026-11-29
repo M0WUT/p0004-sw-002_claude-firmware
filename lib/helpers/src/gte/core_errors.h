@@ -12,6 +12,15 @@ GTE_ERROR_CODE(kEepromFull, 20, kFatal, "Config EEPROM full");
 GTE_ERROR_CODE(kConfigMigrationMissing, 21, kFatal,
                "No config migration (hold Soft Keys 1+4 for 5 s at power-on to "
                "Factory Reset)");
+GTE_ERROR_CODE(kBoardIdentityInvalid, 30, kFatal, "Board Identity invalid");
+GTE_ERROR_CODE(kIoBoardUnknown, 31, kFatal,
+               "IO Board not known to this firmware");
+GTE_ERROR_CODE(kIoBoardNotAccepted, 32, kFatal, "IO Board not accepted");
+GTE_ERROR_CODE(kInstrumentBoardNotAccepted, 33, kFatal,
+               "Instrument Board not accepted");
+GTE_ERROR_CODE(kIoExpanderWrongId, 34, kFatal, "IO Expander ID wrong");
+GTE_ERROR_CODE(kIoExpanderProtocol, 35, kFatal,
+               "IO Expander protocol version wrong");
 
 // CORE Service
 GTE_ERROR_CODE(kTooManyWarnings, 101, kFatal, "More than 8 Warnings active");

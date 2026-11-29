@@ -27,6 +27,7 @@
 #include "gte/display_service.h"
 #include "gte/fatal.h"
 #include "gte/gte.h"
+#include "gte/i2c_bus.h"
 #include "gte/logging_helper.h"
 #include "gte/scpi.h"
 #include "gte/scpi_service.h"
@@ -635,6 +636,145 @@ void UptimeQuery(gte::ScpiCall *c) {
 
 void Nothing(gte::ScpiCall *c) { (void)c; }
 
+// TEST:BUS: the I2C driver, on a device named by <bus>,<address>,<register
+// address bytes>,<register>.
+gte::I2CBus *Bus(gte::ScpiCall *c) {
+  int32_t n;
+  if (!c->IntegerParam(0, 1, 4, &n)) return nullptr;
+  switch (n) {
+    case 1:
+      return &gte::i2c_cn7();
+    case 2:
+      return &gte::i2c_cn8();
+    case 4:
+      return &gte::i2c_internal();
+    default:
+      c->Error(gte::scpi_errors::kDataOutOfRange, "Buses 1, 2 and 4");
+      return nullptr;
+  }
+}
+
+struct BusTarget {
+  gte::I2CBus *bus = nullptr;
+  int32_t address = 0, reg_bytes = 0, reg = 0;
+  gte::I2CDevice device() const {
+    return gte::I2CDevice(bus, static_cast<uint8_t>(address),
+                          static_cast<uint8_t>(reg_bytes));
+  }
+};
+
+bool Target(gte::ScpiCall *c, size_t params, BusTarget *t) {
+  return c->ExpectParams(params) && (t->bus = Bus(c)) != nullptr &&
+         c->IntegerParam(1, 0, 127, &t->address) &&
+         c->IntegerParam(2, 1, 2, &t->reg_bytes) &&
+         c->IntegerParam(3, 0, 0xFFFF, &t->reg);
+}
+
+void BusProbe(gte::ScpiCall *c) {
+  int32_t address;
+  if (!c->ExpectParams(2)) return;
+  gte::I2CBus *bus = Bus(c);
+  if (bus && c->IntegerParam(1, 0, 127, &address))
+    c->out()->print(bus->Probe(static_cast<uint8_t>(address)) ? "1" : "0");
+}
+
+void BusData(gte::ScpiCall *c) {
+  BusTarget t;
+  int32_t len;
+  uint8_t data[32];
+  if (!Target(c, 5, &t) || !c->IntegerParam(4, 1, sizeof(data), &len)) return;
+  const int got = t.device().ReadBytes(static_cast<uint16_t>(t.reg), data,
+                                       static_cast<size_t>(len));
+  if (got < 0) {
+    c->out()->print(got);
+    return;
+  }
+  for (int i = 0; i < got; i++) {
+    char hex[3];
+    snprintf(hex, sizeof(hex), "%02X", data[i]);
+    c->out()->print(hex);
+  }
+}
+
+void BusByteQuery(gte::ScpiCall *c) {
+  BusTarget t;
+  if (Target(c, 4, &t))
+    c->out()->print(t.device().Read8(static_cast<uint16_t>(t.reg)));
+}
+
+void BusByteSet(gte::ScpiCall *c) {
+  BusTarget t;
+  int32_t v;
+  if (Target(c, 5, &t) && c->IntegerParam(4, 0, 0xFF, &v))
+    t.device().Write8(static_cast<uint16_t>(t.reg), static_cast<uint8_t>(v));
+}
+
+bool OrderParam(gte::ScpiCall *c, size_t i, gte::ByteOrder *order) {
+  int32_t v;
+  if (!c->IntegerParam(i, 0, 1, &v)) return false;
+  *order = v ? gte::ByteOrder::kLsbFirst : gte::ByteOrder::kMsbFirst;
+  return true;
+}
+
+void BusWordQuery(gte::ScpiCall *c) {
+  BusTarget t;
+  gte::ByteOrder order;
+  if (Target(c, 5, &t) && OrderParam(c, 4, &order))
+    c->out()->print(t.device().Read16(static_cast<uint16_t>(t.reg), order));
+}
+
+void BusWordSet(gte::ScpiCall *c) {
+  BusTarget t;
+  gte::ByteOrder order;
+  int32_t v;
+  if (Target(c, 6, &t) && OrderParam(c, 4, &order) &&
+      c->IntegerParam(5, 0, 0xFFFF, &v))
+    t.device().Write16(static_cast<uint16_t>(t.reg), static_cast<uint16_t>(v),
+                       order);
+}
+
+// Reads the TMP102's limits (power-on values 0x4B00, 0x5000) all the time.
+volatile bool g_bus_stress = false;
+volatile uint32_t g_bus_reads = 0, g_bus_wrong = 0;
+
+void BusStressTask(void *arg) {
+  const uint32_t ms = reinterpret_cast<uint32_t>(arg), start = millis();
+  gte::I2CDevice tmp102(&gte::i2c_internal(), 0x48);
+  while (millis() - start < ms) {
+    for (uint8_t reg = 2; reg <= 3; reg++) {
+      uint8_t d[2] = {};
+      const bool ok = tmp102.ReadBytes(reg, d, 2) == 2 &&
+                      d[0] == (reg == 2 ? 0x4B : 0x50) && d[1] == 0;
+      g_bus_reads = g_bus_reads + 1;
+      if (!ok) g_bus_wrong = g_bus_wrong + 1;
+    }
+    vTaskDelay(1);
+  }
+  g_bus_stress = false;
+  vTaskDelete(nullptr);
+}
+
+void BusStressStart(gte::ScpiCall *c) {
+  int32_t ms;
+  if (!c->ExpectParams(1) || !c->IntegerParam(0, 1, 600000, &ms)) return;
+  if (g_bus_stress) {
+    c->Error(gte::scpi_errors::kSettingsConflict, "Already running");
+    return;
+  }
+  g_bus_reads = g_bus_wrong = 0;
+  g_bus_stress = true;
+  xTaskCreate(BusStressTask, "bus", 512, reinterpret_cast<void *>(ms), 2,
+              nullptr);
+}
+
+void BusStressQuery(gte::ScpiCall *c) {
+  if (!c->ExpectParams(0)) return;
+  c->out()->print(g_bus_stress ? "1," : "0,");
+  c->out()->print(g_bus_reads);
+  c->out()->print(",");
+  c->out()->print(g_bus_wrong);
+}
+
 }  // namespace
 
 void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
@@ -835,6 +975,89 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
    * group: Test Application
    */
   r->Register("TEST:UPTime?", UptimeQuery);
+
+  /** @scpi
+   * command: TEST:BUS:PROBe
+   * form: query
+   * syntax: TEST:BUS:PROBe? <bus>,<address>
+   * brief: Whether a device ACKs its address on an I2C bus.
+   * param: bus | integer | 1 = CN7, 2 = CN8, 4 = internal
+   * param: address | integer 0-127 | 7-bit address
+   * response: 1 or 0
+   * group: Test Application
+   */
+  r->Register("TEST:BUS:PROBe?", BusProbe);
+
+  /** @scpi
+   * command: TEST:BUS:DATA
+   * form: query
+   * syntax: TEST:BUS:DATA? <bus>,<address>,<reg bytes>,<reg>,<length>
+   * brief: Read bytes from a device.
+   * param: length | integer 1-32 | How many
+   * response: Hex digits, or -1 if the read failed
+   * group: Test Application
+   */
+  r->Register("TEST:BUS:DATA?", BusData);
+
+  /** @scpi
+   * command: TEST:BUS:BYTE
+   * form: query
+   * syntax: TEST:BUS:BYTE? <bus>,<address>,<reg bytes>,<reg>
+   * brief: Read an 8-bit register (a failure is a Fatal Error).
+   * response: Integer
+   * group: Test Application
+   */
+  r->Register("TEST:BUS:BYTE?", BusByteQuery);
+
+  /** @scpi
+   * command: TEST:BUS:BYTE
+   * form: set
+   * syntax: TEST:BUS:BYTE <bus>,<address>,<reg bytes>,<reg>,<value>
+   * brief: Write an 8-bit register (a failure is a Fatal Error).
+   * group: Test Application
+   */
+  r->Register("TEST:BUS:BYTE", BusByteSet);
+
+  /** @scpi
+   * command: TEST:BUS:WORD
+   * form: query
+   * syntax: TEST:BUS:WORD? <bus>,<address>,<reg bytes>,<reg>,<order>
+   * brief: Read a 16-bit register (a failure is a Fatal Error).
+   * param: order | integer 0-1 | 0 = MSB first, 1 = LSB first
+   * response: Integer
+   * group: Test Application
+   */
+  r->Register("TEST:BUS:WORD?", BusWordQuery);
+
+  /** @scpi
+   * command: TEST:BUS:WORD
+   * form: set
+   * syntax: TEST:BUS:WORD <bus>,<address>,<reg bytes>,<reg>,<order>,<value>
+   * brief: Write a 16-bit register (a failure is a Fatal Error).
+   * param: order | integer 0-1 | 0 = MSB first, 1 = LSB first
+   * group: Test Application
+   */
+  r->Register("TEST:BUS:WORD", BusWordSet);
+
+  /** @scpi
+   * command: TEST:BUS:STRess
+   * form: set
+   * syntax: TEST:BUS:STRess <ms>
+   * brief: Read the TMP102's limits all the time, from a task of its own.
+   * param: ms | integer 1-600000 | How long
+   * errors: -221
+   * group: Test Application
+   */
+  r->Register("TEST:BUS:STRess", BusStressStart);
+
+  /** @scpi
+   * command: TEST:BUS:STRess
+   * form: query
+   * brief: How TEST:BUS:STRess is going.
+   * response: Running (1 or 0), reads, wrong or failed reads
+   * group: Test Application
+   */
+  r->Register("TEST:BUS:STRess?", BusStressQuery);
 
   if (g_scenario == kScpiTableFull) {
     // Far more than the table holds: the first that doesn't fit is a Fatal

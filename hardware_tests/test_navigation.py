@@ -133,9 +133,14 @@ def test_service_page_rows(lcd):
         ("Version", "version"),
         ("Environment", "environment"),
         ("Built", "built"),
+        ("LCD Board", "lcdBoard"),
+        ("IO Board", "ioBoard"),
+        ("Instrument Board", "instrumentBoard"),
+        ("Internal I2C", "i2cInternal"),
     ):
         assert f'"{core.row(label)}"' == s.status("CORE", status)
     assert re.fullmatch(r"\d{4}-\d\d-\d\d.*", core.row("Built"))
+    assert core.row("Power-on count") == s.parameter("CORE", "powerOnCount")
 
 
 def test_page_values_live(lcd):
