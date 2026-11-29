@@ -287,7 +287,7 @@ void StorageService::RegisterScpiCommands(ScpiRegistry *r) {
    * response: IDLE, RUNNING, OK or FAILED, then the percentage done
    * errors: -224
    * group: Storage
-   * example: SYST:GTE:STOR:FORM? SD | RUNNING,42
+   * example: SYST:GTE:STOR:FORM? SD | RUNNING,42 | The SD card is being formatted and is 42 % done.
    */
   r->Register("SYSTem:GTE:STORage:FORMat?", FormatQuery);
 

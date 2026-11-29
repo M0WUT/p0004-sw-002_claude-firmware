@@ -93,6 +93,15 @@ def test_application_commands_documented(scpi_diag):
     assert not doc - reg, f"documented but not registered: {sorted(doc - reg)}"
 
 
+def test_example_shape():
+    """Every example is "command | explanation", or "query | response | explanation" for
+    a query, as the SCPI manual generator insists (no board needed)."""
+    for b in blocks(core_sources() + app_sources()):
+        for e in b.get("example", []):
+            parts = [p.strip() for p in e.split("|")]
+            assert len(parts) == (3 if "?" in parts[0] else 2) and all(parts), e
+
+
 def test_worked_examples_accepted(scpi_board):
     """Every example in Core's blocks runs without a command (-1xx) error. Values
     aren't compared: they describe another Instrument."""
