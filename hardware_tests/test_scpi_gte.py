@@ -17,7 +17,8 @@ def par(s, name: str, extra: str = "") -> str:
 def test_service_catalog(scpi):
     """Exactly the registered Services, quoted, upper case, in ServiceId order."""
     assert scpi.query("SYST:GTE:CAT?") == (
-        '"CORE","USB_DEVICE","SCPI","APPLICATION_TEST","TEST_AUX","OSS_LICENCES"'
+        '"CORE","DISPLAY","UI","USB_DEVICE","SCPI","APPLICATION_TEST","TEST_AUX",'
+        '"OSS_LICENCES"'
     )
 
 
@@ -154,12 +155,15 @@ def test_status_values(scpi):
     """STAT:CAT? and the exact values (integer bytes, float, 1/0, quoted text); an
     unknown id gives -224."""
     assert scpi.query(f"SYST:GTE:STAT:CAT? {APP}") == (
-        '"dataUsed","temperature","ready","label"'
+        '"dataUsed","temperature","ready","label","counter","stormA","stormB"'
     )
     q = [f'SYST:GTE:STAT? {APP},"{v}"' for v in ("dataUsed", "temperature")]
     q += [f'SYST:GTE:STAT? {APP},"{v}"' for v in ("ready", "label")]
     assert scpi.query(";".join(q)) == '1288490188;23.5;1;"TEST"'
-    assert scpi.query('SYST:GTE:STAT:CAT? "CORE"') == '""'
+    assert scpi.query('SYST:GTE:STAT:CAT? "CORE"') == (
+        '"version","built","environment"'
+    )
+    assert scpi.query('SYST:GTE:STAT:CAT? "UI"') == '""'
     scpi.write(f'SYST:GTE:STAT? {APP},"nope"')
     assert scpi.no_reply()
     scpi.expect_error(-224)
