@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from conftest import BOOT_RE, openocd
+from conftest import BOOT_RE, disturb_cycle_counter, openocd
 
 pytestmark = pytest.mark.hardware
 
@@ -187,7 +187,7 @@ def test_status_values(run_scenario):
     """Typed Status Values carry id, label, unit and display hint, with the exact value
     kept."""
     u = run_scenario("normal")
-    u.wait_for(r"Status label \(Label\)", 5)
+    u.wait_for(r"Status label \(Label\).*\n", 5)  # \n: only a complete line
     msgs = [m for _, _, src, _, _, m in log_lines(u) if src == "APPLICATION_TEST"]
     assert "Status dataUsed (Data used): 1.2 GiB [exact 1288490188]" in msgs
     assert "Status temperature (Temperature): 23.5 °C [exact 23.5]" in msgs
@@ -374,6 +374,19 @@ def test_fatal_error(run_scenario):
     assert gaps and all(
         0.75 < g < 1.25 for g in gaps
     ), f"red toggles every {gaps} s, expected 1 s (0.5 Hz)"
+
+
+def test_fatal_clock_ignores_debugger(run_scenario):
+    """A debugger that moves, resets and stops the cycle counter doesn't change the
+    Fatal Error loop's timing: the UART line still repeats every 2 s."""
+    u = run_scenario("fatal")
+    u.wait_for(r"^FATAL .*\tTest fatal error: boom$", 10)
+    steps = "; ".join([disturb_cycle_counter(1000)] * 12)
+    openocd(f"init; {steps}; shutdown")
+    assert not u.lines_matching(BOOT_RE)[1:], "the board rebooted"
+    repeats = u.lines_matching(r"^FATAL .*\tTest fatal error: boom$")
+    gaps = [b[0] - a[0] for a, b in zip(repeats, repeats[1:])]
+    assert len(gaps) >= 5 and all(1.8 < g < 2.2 for g in gaps), f"repeat gaps {gaps}"
 
 
 def test_stack_overflow_fatal(run_scenario):

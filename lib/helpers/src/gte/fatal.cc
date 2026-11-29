@@ -52,24 +52,39 @@ static void UartPut(const char *s) {
   }
 }
 
+// The Fatal Error loop's clock: TIM7, free-running in 0.1 ms ticks. Interrupts
+// are masked, so millis() has stopped, and a debugger connecting can reset or
+// stop the DWT cycle counter. TIM7 has no pins; the 32-bit TIM2 and TIM5 are
+// kept free for Applications. Its 16 bits wrap every 6.5 s, far longer than one
+// step of the loop.
+constexpr uint32_t kTicksPerMs = 10;
+
+static void StartClock() {
+  __HAL_RCC_TIM7_CLK_ENABLE();
+  __HAL_RCC_TIM7_FORCE_RESET();
+  __HAL_RCC_TIM7_RELEASE_RESET();
+  // Stopped, like the watchdog, while a debugger halts the core: otherwise the
+  // whole halt would count towards a Restart hold.
+  DBGMCU->APB1LFZ1 |= DBGMCU_APB1LFZ1_DBG_TIM7;
+  // APB1 timers run at PCLK1, or twice that if APB1 is divided (TIMPRE = 0).
+  const bool divided =
+      (RCC->D2CFGR & RCC_D2CFGR_D2PPRE1) != RCC_D2CFGR_D2PPRE1_DIV1;
+  const uint32_t clk = HAL_RCC_GetPCLK1Freq() * (divided ? 2 : 1);
+  TIM7->PSC = clk / (kTicksPerMs * 1000) - 1;
+  TIM7->ARR = 0xFFFF;
+  TIM7->EGR = TIM_EGR_UG;  // load the prescaler
+  TIM7->CR1 = TIM_CR1_CEN;
+}
+
+static uint16_t ClockTicks() { return static_cast<uint16_t>(TIM7->CNT); }
+
+static uint16_t TicksSince(uint16_t start) {
+  return static_cast<uint16_t>(ClockTicks() - start);
+}
+
 static void WaitMs(uint32_t ms) {
-  // Interrupts are masked, so the tick interrupt doesn't run, but SysTick
-  // still counts: its COUNTFLAG sets once per 1 ms tick (and clears on read).
-  // Not the DWT cycle counter, which a debugger connecting can reset. If
-  // SysTick isn't running, fall back to counting core cycles.
-  const bool systick = SysTick->CTRL & SysTick_CTRL_ENABLE_Msk;
-  const uint32_t per_ms = SystemCoreClock / 1000;
-  (void)SysTick->CTRL;  // clear a stale COUNTFLAG
-  for (uint32_t i = 0; i < ms; i++) {
-    if (systick) {
-      while (!(SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk)) {
-      }
-    } else {
-      uint32_t start = DWT->CYCCNT;
-      while (DWT->CYCCNT - start < per_ms) {
-      }
-    }
-    if (i % 100 == 0) Watchdog::Feed();
+  const uint16_t start = ClockTicks();
+  while (TicksSince(start) < ms * kTicksPerMs) {
   }
 }
 
@@ -85,8 +100,7 @@ void Fatal(const char *source, const ErrorCode &code,
     vTaskSuspendAll();
   __disable_irq();
 
-  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
-  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+  StartClock();
 
   char ts[32];
   TimeHelper::FormatMs(time().NowMs(), ts, sizeof(ts));
@@ -111,32 +125,26 @@ void Fatal(const char *source, const ErrorCode &code,
     Watchdog::Feed();
   }
 
-  // The loop runs in 20 ms steps plus whatever drawing takes, timed with the
-  // cycle counter: the LED toggles every second, the UART line repeats every
-  // 2 s, the restart check runs every second, and Soft Key 4 is read every
-  // step. A debugger connecting can reset the cycle counter; a step that seems
-  // to go backwards counts as nothing.
+  // The loop runs in 20 ms steps plus whatever drawing takes: the LED toggles
+  // every second, the UART line repeats every 2 s, the restart check runs every
+  // second, and Soft Key 4 is read every step.
   const RestartCheck check = CheckFor(code.code);
   constexpr uint32_t kStepMs = 20;
-  const uint32_t per_ms = SystemCoreClock / 1000;
   bool led = true, allowed = true, first = true;
   char reason[48] = "";
-  uint32_t now_ms = 0, cycles = 0, last_cycle = DWT->CYCCNT;
+  uint32_t now_ms = 0, ticks = 0;
+  uint16_t last_tick = ClockTicks();
   uint32_t next_second = 0, next_uart = 2000, held_ms = 0;
   uint32_t shown_percent = 0xFFFFFFFF;
   const char *shown_label = nullptr;
   char shown_reason[48] = "";
   for (;;) {
-    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
-    const uint32_t c = DWT->CYCCNT;
-    const uint32_t step = c - last_cycle;
-    last_cycle = c;
-    uint32_t elapsed = 0;
-    if (step < 0x80000000u) {
-      cycles += step;
-      elapsed = cycles / per_ms;
-      cycles %= per_ms;
-    }
+    Watchdog::Feed();
+    const uint16_t step = TicksSince(last_tick);
+    last_tick = static_cast<uint16_t>(last_tick + step);
+    ticks += step;
+    const uint32_t elapsed = ticks / kTicksPerMs;
+    ticks %= kTicksPerMs;
     now_ms += elapsed;
     if (now_ms >= next_second) {
       next_second += 1000;

@@ -299,14 +299,13 @@ def test_legend_hides_on_application_screen(lcd):
     (firmware time), each press restarts that time, the first press after it hides
     only shows it again, and the next press works normally."""
     uart = lcd()
-    # The legend may already have hidden (5 s after the carousel started), so
-    # make sure it shows, then count presses from there.
-    if not read_state().legend_visible:
-        press(2)  # only wakes it
+    # Start with the legend hidden (5 s after the carousel started), and make the
+    # presses in one OpenOCD session, so their spacing doesn't depend on how long
+    # OpenOCD takes to start: one to wake it, then two that count, 3 s apart. The
+    # last is over 5 s after the waking press, so each must restart the 5 s.
+    wait_state(lambda s: not s.legend_visible, 8, "the legend hiding")
     base = app_key_lines(uart, "Test page A", 2)
-    press(2)
-    time.sleep(3)
-    press(2)  # restarts the 5 s
+    presses([2, 2, 2], gap_ms=3000)
     st = wait_state(lambda s: not s.legend_visible, 8, "the legend hiding")
     hidden_after = st.legend_changed_ms - st.last_key_ms
     assert 4800 <= hidden_after <= 5200, f"hid {hidden_after} ms after the last press"

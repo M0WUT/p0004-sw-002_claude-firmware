@@ -19,6 +19,7 @@ from conftest import (
     SCENARIOS,
     TEST_ENV,
     build_cached,
+    disturb_cycle_counter,
     hold_keys,
     put_on_board,
     reset_with,
@@ -432,6 +433,29 @@ def test_fatal_restart(context, run_scenario, uart):
     uart.wait_for(r"^GTE boot env=", 5)
     uart.wait_for(r"^GTE reset reason=software", 2)
     uart.wait_for(rf"Last Fatal Error: {code} {re.escape(message)}", 5)
+
+
+def test_fatal_hold_ignores_debugger(run_scenario, uart):
+    """A debugger that moves, resets and stops the cycle counter doesn't change how
+    long the Restart hold takes: a 1.5 s hold shows the progress for the real time
+    held, doesn't restart, and a 3.5 s hold afterwards does."""
+    raise_fatal(run_scenario, "fatal")
+    wait_state(lambda s: s.screen == FATAL, 15, "the Fatal Error screen")
+    uart.clear()
+    held, after = hold_sampling(
+        4,
+        1500,
+        [1200, 1800],
+        after_press=disturb_cycle_counter(1000),
+        after_press_ms=1000,
+    )
+    time.sleep(1)
+    assert "GTE boot" not in uart.text, "restarted by a 1.5 s hold"
+    assert 30 <= held.hold_progress <= 50, f"{held.hold_progress} % after 1.2 s of 3 s"
+    assert after.hold_progress == 0 and after.held_key == 0
+    s1, s2 = hold_sampling(4, 3500, [1500, 2500])
+    assert 40 <= s1.hold_progress < s2.hold_progress < 100
+    uart.wait_for(r"^GTE reset reason=software", 5)
 
 
 def test_fatal_restart_blocked(run_scenario, uart):

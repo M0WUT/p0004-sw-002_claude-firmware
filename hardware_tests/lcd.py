@@ -280,11 +280,22 @@ def presses(keys: list[int], ms: int = 120, gap_ms: int = 150) -> None:
     openocd("; ".join(cmds), timeout=60 + len(keys) * (ms + gap_ms) / 1000)
 
 
-def hold_sampling(key: int, ms: int, sample_at: list[int]) -> list[UiState]:
+def hold_sampling(
+    key: int,
+    ms: int,
+    sample_at: list[int],
+    after_press: str = "",
+    after_press_ms: int = 0,
+) -> list[UiState]:
     """Hold `key` for `ms`, dumping the state block at each time in sample_at
-    (ms from the press; times past `ms` are taken after the release)."""
+    (ms from the press; times past `ms` are taken after the release). `after_press`
+    is OpenOCD commands to run straight after the press, taking `after_press_ms`
+    (which must be no later than the first sample)."""
     cmds = ["init", f"mww {KEYS_OVERRIDE_ADDR:#x} {keys_value(1 << (key - 1)):#x}"]
     t = 0
+    if after_press:
+        cmds.append(after_press)
+        t = after_press_ms
     released = False
     files = []
     for i, at in enumerate(sorted(sample_at)):

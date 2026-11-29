@@ -237,6 +237,23 @@ def keys_value(mask: int) -> int:
     return (0x4B45 << 16) | mask if mask else 0
 
 
+# The DWT cycle counter and its enable, which a debugger may change at any time
+DWT_CYCCNT = 0xE0001004
+DEMCR = 0xE000EDFC
+DEMCR_TRCENA = 1 << 24
+
+
+def disturb_cycle_counter(ms: int) -> str:
+    """OpenOCD commands that take `ms`, doing what a debugger can do to the cycle
+    counter: move it past 2^31, reset it to 0, then stop it for half the time."""
+    return (
+        f"mww {DWT_CYCCNT:#x} 0x90000000; sleep {ms // 4}; "
+        f"mww {DWT_CYCCNT:#x} 0; sleep {ms // 4}; "
+        f"mmw {DEMCR:#x} 0 {DEMCR_TRCENA:#x}; sleep {ms - ms // 4 * 2}; "
+        f"mmw {DEMCR:#x} {DEMCR_TRCENA:#x} 0"
+    )
+
+
 def hold_keys(mask: int):
     """Simulate Soft Keys held down (bit 0 = Soft Key 1); 0 releases them."""
     openocd(f"init; mww {KEYS_OVERRIDE_ADDR:#x} {keys_value(mask):#x}; shutdown")
