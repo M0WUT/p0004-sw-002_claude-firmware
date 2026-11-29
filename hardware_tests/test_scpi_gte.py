@@ -101,6 +101,7 @@ def test_parameter_errors(scpi, name, value, code):
 
 
 def test_unknown_service(scpi):
+    """Setting a parameter of an unknown Service gives -224, naming that Service."""
     scpi.write('SYST:GTE:PAR "NOPE","count",1')
     assert scpi.expect_error(-224)[1] == "Illegal parameter value; Unknown Service NOPE"
 

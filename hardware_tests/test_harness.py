@@ -5,6 +5,7 @@ dummy
 suite (one pass, one fail, one skip, one xfail), so no board is needed.
 """
 
+import ast
 import fcntl
 import os
 import re
@@ -27,7 +28,11 @@ gte_report.META.update(firmware_version='TESTVER', board_serial='TESTSERIAL',
 """
 DUMMY_TESTS = """
 import pytest
-def test_pass(): pass
+def test_pass():
+    '''Keeps <a> | *b*
+    and c_d.
+
+    Not in the report.'''
 def test_fail(): assert False
 def test_skip(): pytest.skip('dummy')
 @pytest.mark.xfail(reason='dummy')
@@ -105,7 +110,7 @@ def touch_test_file(repo: Path):
 
 def test_report_contents(repo):
     """REPORT.md and report.xml record exactly what was tested, and every test's result
-    and time."""
+    and time, with what it checks from its docstring."""
     touch_test_file(repo)
     (repo / "docs/notes.md").write_text("unstaged edit\n")  # left unstaged on purpose
     parent = git(repo, "rev-parse", "--short=12", "HEAD").stdout.strip()
@@ -137,13 +142,16 @@ def test_report_contents(repo):
     assert "| Board serial (STM32 UID) | TESTSERIAL |" in md
     assert "| IO Board | not fitted |" in md
     assert "| Instrument Board | not fitted |" in md
-    for name, result in [
-        ("test_pass", "passed"),
-        ("test_fail", "failed"),
-        ("test_skip", "skipped"),
-        ("test_xfail", "xfailed"),
+    assert "| Test | What it checks | Result | Time |" in md
+    for name, checks, result in [
+        ("test_pass", r"Keeps &lt;a> &#124; \*b\* and c\_d.", "passed"),
+        ("test_fail", "", "failed"),
+        ("test_skip", "", "skipped"),
+        ("test_xfail", "", "xfailed"),
     ]:
-        assert f"| `hardware_tests/test_dummy.py::{name}` | {result} | " in md
+        row = f"| `hardware_tests/test_dummy.py::{name}` | {checks} | {result} | "
+        assert row in md
+    assert "Not in the report" not in md
     cases = ET.parse(out / "report.xml").getroot().iter("testcase")
     assert sorted(c.get("name", "") for c in cases) == [
         "test_fail",
@@ -248,6 +256,19 @@ def test_spikes_not_collected():
     assert r.returncode == 0, r.stdout + r.stderr
     assert "bringup" not in r.stdout
     assert "test_boot.py" in r.stdout
+
+
+def test_every_test_described():
+    """Every test has a docstring, which the report shows as what it checks."""
+    missing = [
+        f"{path.name}::{node.name}"
+        for path in sorted(HERE.glob("test_*.py"))
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.FunctionDef)
+        and node.name.startswith("test_")
+        and not ast.get_docstring(node)
+    ]
+    assert not missing, f"no docstring: {missing}"
 
 
 def python_files() -> list[str]:

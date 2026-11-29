@@ -14,6 +14,7 @@ WARN_106 = "Engineering test Warning (DIAG:WARNing)"
 
 
 def test_syst_vers(scpi):
+    """SYST:VERS? gives the SCPI version the firmware follows, 1999.0."""
     assert scpi.query("SYST:VERS?") == "1999.0"
 
 

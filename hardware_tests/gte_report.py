@@ -9,10 +9,14 @@ is
 reported as "unknown". The hook also uses write_not_run() so a skipped run produces the
 same
 header in the same format.
+
+Each test's "What it checks" text is the first paragraph of its docstring.
 """
 
 import datetime
 import hashlib
+import inspect
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -27,6 +31,7 @@ _EXCLUDE = [
 
 META: dict = {}
 _results: dict = {}
+_descriptions: dict = {}
 _start = [0.0]
 
 
@@ -75,6 +80,16 @@ def _header(root: Path, result: str, duration: float | None) -> list[str]:
     ]
 
 
+def describe(doc: str | None) -> str:
+    """A docstring's first paragraph, as one line of literal text for a Markdown table
+    cell."""
+    text = " ".join(inspect.cleandoc(doc or "").split("\n\n")[0].split())
+    # Entities, as not every Markdown renderer accepts backslash escapes for these.
+    for char, entity in (("&", "&amp;"), ("<", "&lt;"), ("|", "&#124;")):
+        text = text.replace(char, entity)
+    return re.sub(r"([\\`*_\[\]])", r"\\\1", text)
+
+
 def write_not_run(report_dir: Path, root: Path, reason: str) -> Path:
     lines = _header(root, f"not run: {reason}", None)
     p = Path(report_dir) / REPORT_NAME
@@ -91,6 +106,11 @@ def pytest_addoption(parser):
 def pytest_sessionstart(session):
     _start[0] = time.time()
     _results.clear()
+    _descriptions.clear()
+
+
+def pytest_itemcollected(item):
+    _descriptions[item.nodeid] = describe(item.obj.__doc__)
 
 
 def pytest_runtest_logreport(report):
@@ -121,8 +141,12 @@ def pytest_sessionfinish(session, exitstatus):
     root = Path(str(session.config.rootpath))
     top = _git(root, "rev-parse", "--show-toplevel")
     lines = _header(Path(top) if top else root, summary, time.time() - _start[0])
-    lines += ["", "## Tests", "", "| Test | Result | Time |", "|---|---|---|"]
+    lines += ["", "## Tests", ""]
+    lines += ["| Test | What it checks | Result | Time |", "|---|---|---|---|"]
     for nodeid, r in _results.items():
-        lines.append(f'| `{nodeid}` | {r["outcome"]} | {r["duration"]:.2f} s |')
+        lines.append(
+            f"| `{nodeid}` | {_descriptions.get(nodeid, '')} "
+            f'| {r["outcome"]} | {r["duration"]:.2f} s |'
+        )
     Path(out).mkdir(parents=True, exist_ok=True)
     (Path(out) / REPORT_NAME).write_text("\n".join(lines) + "\n")
