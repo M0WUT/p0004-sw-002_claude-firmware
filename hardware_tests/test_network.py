@@ -195,6 +195,14 @@ def test_address_parameters_validated(net):
         refused("subnetMask", mask)
     for ip in ("0.0.0.0", "255.255.255.255", "224.0.0.1", "127.0.0.1"):
         refused("staticIp", ip)
+    # The subnet's own broadcast and network addresses, whichever is set second.
+    for ip in ("192.168.1.255", "192.168.1.0"):
+        refused("staticIp", ip)
+    net.set("subnetMask", '"255.255.0.0"')
+    net.set("staticIp", '"192.168.1.255"')  # an ordinary host in a /16
+    refused("subnetMask", "255.255.255.0")
+    refused("staticIp", "192.168.255.255")
+    refused("staticIp", "192.168.0.0")
     for server in ("", "has space", "host:0", "host:70000", "host:x", ":123"):
         refused("ntpServer", server)
 

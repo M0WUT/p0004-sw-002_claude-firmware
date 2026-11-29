@@ -49,6 +49,17 @@ bool IsMask(const uint8_t m[4]) {
   return v && (~v & (~v + 1)) == 0 && ~v >= 3;
 }
 
+// Neither the subnet's own address nor its broadcast address.
+bool IsHostIn(const uint8_t ip[4], const uint8_t mask[4]) {
+  bool zeros = true, ones = true;
+  for (int i = 0; i < 4; i++) {
+    const uint8_t host = static_cast<uint8_t>(~mask[i]);
+    zeros = zeros && (ip[i] & host) == 0;
+    ones = ones && (ip[i] & host) == host;
+  }
+  return !zeros && !ones;
+}
+
 // 1-31 letters, digits and hyphens, with no hyphen at either end.
 bool IsHostname(const char *s) {
   const size_t n = strlen(s);
@@ -510,9 +521,15 @@ bool NetworkService::ValidateConfigField(const char *id, const ConfigValue &v,
     if (!IsHostname(v.text))
       why = "Letters, digits and hyphens, not starting or ending in one";
   } else if (!strcmp(id, "staticIp")) {
-    if (!IsUnicast(v.ip)) why = "Not an address an Instrument can have";
+    if (!IsUnicast(v.ip))
+      why = "Not an address an Instrument can have";
+    else if (!IsHostIn(v.ip, config_.subnet_mask))
+      why = "Network or broadcast address with the subnet mask set";
   } else if (!strcmp(id, "subnetMask")) {
-    if (!IsMask(v.ip)) why = "Not a subnet mask";
+    if (!IsMask(v.ip))
+      why = "Not a subnet mask";
+    else if (!IsHostIn(config_.static_ip, v.ip))
+      why = "Makes the static IP a network or broadcast address";
   } else if (!strcmp(id, "gateway") || !strcmp(id, "dnsAddress")) {
     if (!IsZero(v.ip) && !IsUnicast(v.ip))
       why = "Not an address an Instrument can have (0.0.0.0 for none)";
