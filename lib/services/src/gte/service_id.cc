@@ -42,4 +42,43 @@ const char *ServiceName(ServiceId id) {
   return "?";
 }
 
+const char *ServiceKeyword(ServiceId id) {
+  switch (id) {
+    case ServiceId::kCore:
+      return "CORE";
+    case ServiceId::kNetwork:
+      return "NETWork";
+    case ServiceId::kWeb:
+      return "WEB";
+    case ServiceId::kDisplay:
+      return "DISPlay";
+    case ServiceId::kUi:
+      return "UI";
+    case ServiceId::kThermal:
+      return "THERmal";
+    case ServiceId::kPower:
+      return "POWer";
+    case ServiceId::kStorage:
+      return "STORage";
+    case ServiceId::kUsbDevice:
+      return "USBDevice";
+    case ServiceId::kUsbHost:
+      return "USBHost";
+    case ServiceId::kScpi:
+      return "SCPI";
+    case ServiceId::kHomeAssistant:
+      return "HOMEassistant";
+    case ServiceId::kApplicationExample:
+    case ServiceId::kApplicationTest:
+      return "APPLication";
+    case ServiceId::kTestAux:
+      return "AUXiliary";
+    case ServiceId::kTestBig:
+      return "BIG";
+    case ServiceId::kOssLicences:
+      return "OSSlicences";
+  }
+  return "?";
+}
+
 }  // namespace gte

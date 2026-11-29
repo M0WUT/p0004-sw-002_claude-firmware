@@ -1,6 +1,7 @@
 """The generic tree SYSTem:GTE (issue #44): Services, Config Parameters and Status
 Values over SCPI, through the same checks as every other interface."""
 
+import re
 import time
 
 import pytest
@@ -76,28 +77,30 @@ def test_parameter_set(scpi, uart):
 
 
 @pytest.mark.parametrize(
-    "name, value, code",
+    "name, value, code, info",
     [
-        ("count", "105", -222),  # out of range
-        ("count", "12", -224),  # off the step of 5
-        ("gain", "9.0", -221),  # the Service's own rule (Enabled is ON)
-        ("count", "abc", -104),  # wrong type
-        ("count", '"20"', -104),  # a number must not be quoted
-        ("name", "GTE2", -104),  # text must be quoted
-        ("name", '"' + "x" * 17 + '"', -222),  # text too long (16 max)
-        ("mode", "BOGUS", -224),  # not an allowed name
-        ("mode", "MIN", -224),  # MIN on a non-numeric parameter
-        ("nope", "1", -224),  # unknown parameter
+        ("count", "105", -222, "Out of range 0 to 100"),
+        ("count", "12", -224, "Must be a multiple of 5 from 0"),
+        # the Service's own rule (Enabled is ON)
+        ("gain", "9.0", -221, "Gain above 8 dB needs Enabled OFF"),
+        ("count", "abc", -104, None),  # wrong type
+        ("count", '"20"', -104, None),  # a number must not be quoted
+        ("name", "GTE2", -104, None),  # text must be quoted
+        ("name", '"' + "x" * 17 + '"', -222, None),  # text too long (16 max)
+        ("mode", "BOGUS", -224, None),  # not an allowed name
+        ("mode", "MIN", -224, None),  # MIN on a non-numeric parameter
+        ("nope", "1", -224, None),  # unknown parameter
     ],
 )
-def test_parameter_errors(scpi, name, value, code):
-    """Each failure adds the agreed error (open question 7) and changes nothing."""
+def test_parameter_errors(scpi, name, value, code, info):
+    """Each failure adds the agreed error (open question 7), with the reason where one
+    is given, and changes nothing."""
     before = scpi.query(f"SYST:GTE:PAR:CAT? {APP}")
     values = {p.strip('"'): par(scpi, p.strip('"')) for p in before.split(",")[:6]}
     scpi.write(f'SYST:GTE:PAR {APP},"{name}",{value}')
     err = scpi.expect_error(code)
-    if code == -221:
-        assert err[1] == "Settings conflict; Gain above 8 dB needs Enabled OFF"
+    if info:
+        assert err[1].endswith(f"; {info}"), err
     assert {p: par(scpi, p) for p in values} == values
 
 
@@ -167,6 +170,69 @@ def test_status_values(scpi):
     scpi.write(f'SYST:GTE:STAT? {APP},"nope"')
     assert scpi.no_reply()
     scpi.expect_error(-224)
+
+
+# Service name -> its keyword in SYST:GTE:<service>:...:LABel? (long form, short form)
+KEYWORDS = {
+    "CORE": ("CORE", "CORE"),
+    "NETWORK": ("NETWork", "NETW"),
+    "DISPLAY": ("DISPlay", "DISP"),
+    "UI": ("UI", "UI"),
+    "USB_DEVICE": ("USBDevice", "USBD"),
+    "SCPI": ("SCPI", "SCPI"),
+    "APPLICATION_TEST": ("APPLication", "APPL"),
+    "TEST_AUX": ("AUXiliary", "AUX"),
+    "OSS_LICENCES": ("OSSlicences", "OSS"),
+}
+
+
+def quoted(reply: str) -> list[str]:
+    return re.findall(r'"([^"]*)"', reply)
+
+
+@pytest.mark.parametrize("tree", ["STAT", "PAR"])
+def test_labels_per_service(scpi, tree):
+    """SYST:GTE:<service>:STAT:LAB? and :PAR:LAB? list that Service's labels, one per
+    id in CATalog?'s order, by short and long keyword ("" when it has none)."""
+    services = quoted(scpi.query("SYST:GTE:CAT?"))
+    assert services == list(KEYWORDS)
+    for service, (long_form, short_form) in KEYWORDS.items():
+        reply = scpi.query(f"SYST:GTE:{short_form}:{tree}:LAB?")
+        assert scpi.query(f"SYST:GTE:{long_form}:{tree}:LABel?") == reply
+        ids = scpi.query(f'SYST:GTE:{tree}:CAT? "{service}"')
+        assert len(quoted(reply)) == len(quoted(ids)), service
+    assert scpi.query("SYST:GTE:UI:STAT:LAB?") == '""'
+    want = {
+        "PAR": "Log level,Count,Gain,Enabled,Name,Mode,Password,Channels,Address",
+        "STAT": "Data used,Temperature,Ready,Label,Counter,Storm A,Storm B",
+    }
+    got = quoted(scpi.query(f"SYST:GTE:APPL:{tree}:LAB?"))
+    assert ",".join(got) == want[tree]
+
+
+@pytest.mark.parametrize("tree", ["STAT", "PAR"])
+def test_labels_all(scpi, tree):
+    """SYST:GTE:STAT:LAB? and :PAR:LAB? list every Service's labels, in
+    SYST:GTE:CAT?'s order."""
+    each = [
+        scpi.query(f"SYST:GTE:{short_form}:{tree}:LAB?")
+        for _, short_form in KEYWORDS.values()
+    ]
+    want = ",".join(r for r in each if r != '""')
+    assert scpi.query(f"SYST:GTE:{tree}:LAB?") == want
+
+
+def test_label_errors(scpi):
+    """A Service the Instrument doesn't have gives -113; a parameter gives -108."""
+    for cmd, code in (
+        ("SYST:GTE:THER:STAT:LAB?", -113),
+        ("SYST:GTE:NOPE:PAR:LAB?", -113),
+        ('SYST:GTE:STAT:LAB? "CORE"', -108),
+        ('SYST:GTE:CORE:PAR:LAB? "logLevel"', -108),
+    ):
+        scpi.write(cmd)
+        assert scpi.no_reply(0.3), cmd
+        scpi.expect_error(code)
 
 
 def test_log_level_over_scpi(scpi, uart):

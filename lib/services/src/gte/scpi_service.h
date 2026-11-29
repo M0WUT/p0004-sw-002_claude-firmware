@@ -163,5 +163,7 @@ class ScpiService : public BaseService,
 
 // Core's own commands (scpi_core_commands.cc).
 void RegisterCoreScpiCommands(ScpiRegistry *registry, ScpiService *scpi);
+// The label queries of one Service, under its keyword (ServiceKeyword()).
+void RegisterServiceLabelCommands(ScpiRegistry *registry, BaseService *service);
 
 }  // namespace gte

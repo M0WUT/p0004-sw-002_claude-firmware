@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from conftest import ENV, REPO
+from test_scpi_gte import KEYWORDS
 
 pytestmark = pytest.mark.hardware
 
@@ -51,6 +52,14 @@ def documented(paths: list[Path]) -> set[str]:
     return headers
 
 
+def for_services(headers: set[str], s) -> set[str]:
+    """A header with <service> in it is registered once for each Service there is."""
+    out: set[str] = set()
+    for name in re.findall(r'"([^"]*)"', s.query("SYST:GTE:CAT?")):
+        out |= {h.replace("<service>", KEYWORDS[name][0]) for h in headers}
+    return out
+
+
 def core_sources() -> list[Path]:
     files = [p for d in ("lib", "src") for p in (REPO / d).rglob("*") if p.is_file()]
     return [p for p in files if p.suffix in (".h", ".hpp", ".c", ".cc", ".cpp")]
@@ -70,7 +79,7 @@ def registered(s) -> set[str]:
 def test_every_command_documented(scpi_board):
     """Core firmware: the registered headers match Core's @scpi blocks, both ways."""
     s = scpi_board(env=ENV, unlock=True)
-    reg, doc = registered(s), documented(core_sources())
+    reg, doc = registered(s), for_services(documented(core_sources()), s)
     assert not reg - doc, f"registered but not documented: {sorted(reg - doc)}"
     assert not doc - reg, f"documented but not registered: {sorted(doc - reg)}"
 
@@ -79,6 +88,7 @@ def test_application_commands_documented(scpi_diag):
     """Test Application: registered = Core's blocks + the Application's blocks."""
     reg = registered(scpi_diag)
     doc = documented(core_sources()) | documented(app_sources())
+    doc = for_services(doc, scpi_diag)
     assert not reg - doc, f"registered but not documented: {sorted(reg - doc)}"
     assert not doc - reg, f"documented but not registered: {sorted(doc - reg)}"
 

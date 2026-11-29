@@ -10,23 +10,16 @@ A" and "Test page B". See lcd.py for how the tests drive and read the UI.
 
 import re
 import time
+from functools import partial
 
 import pytest
 
-from conftest import KEYS_OVERRIDE_ADDR, keys_value, openocd
+from conftest import APP, KEYS_OVERRIDE_ADDR, keys_value, openocd
 from lcd import (
     AMBER,
     APP_PAGE,
     BROWSE,
     DOWN,
-    OP_CLEAR,
-    OP_COUNTER,
-    OP_RAISE,
-    OP_RAISE_MANY,
-    OP_RAISE_THREE,
-    OP_SET_COUNT,
-    OP_STICKY,
-    OP_UNSTICK,
     SELECT,
     SERVICE_PAGE,
     UP,
@@ -34,7 +27,7 @@ from lcd import (
     WARNINGS_PAGE,
     goto_page,
     hold_sampling,
-    mailbox,
+    open_lcd,
     press,
     presses,
     read_state,
@@ -62,19 +55,15 @@ CAROUSEL = APP_PAGES + SERVICES + ["Warnings"]
 
 
 @pytest.fixture
-def lcd(run_scenario):
-    """lcd(scenario="normal", ...) -> UartCapture, once the first page shows."""
-
-    def _run(name: str = "normal", **kw):
-        uart = run_scenario(name, **kw)
-        wait_page()
-        return uart
-
-    return _run
+def lcd(scpi_board):
+    """lcd(scenario="normal", ...) -> Scpi, once the first page shows (open_lcd)."""
+    return partial(open_lcd, scpi_board)
 
 
-def app_key_lines(uart, page: str, key: int) -> int:
-    return len(uart.lines_matching(rf"App page {page}: Soft Key {key}$"))
+def app_keys(s) -> dict[str, int]:
+    """Presses that reached the Application's pages: {"A2": n, ... "B4": n}."""
+    counts = [int(n) for n in s.query("TEST:KEYS?").split(",")]
+    return dict(zip(("A2", "A3", "A4", "B2", "B3", "B4"), counts, strict=True))
 
 
 # ----------------------------------------------------------------- the carousel
@@ -99,8 +88,10 @@ def test_service_page_rows(lcd):
     """A Service page lists its Config Parameters, then its Status Values, each
     with its label and value as the generic Display() formats it; secrets show as
     dots. CORE's page carries the About values."""
-    uart = lcd()
-    uart.wait_for(r"restart required=1", 3)  # the normal scenario's config changes
+    s = lcd()
+    s.set_parameter(APP, "gain", "2.5")
+    s.set_parameter(APP, "channels", "6")
+    s.set_parameter(APP, "password", '"newsecret"')
     st = goto_page("Test Application")
     assert [r.split("\t")[0] for r in st.rows] == [
         "Log level",
@@ -138,21 +129,24 @@ def test_service_page_rows(lcd):
     for label, value in expect.items():
         assert st.row(label) == value, label
     core = goto_page("Core")
-    m = uart.wait_for(r"^GTE boot env=(\S+) version=(\S+)", 1)
-    assert core.row("Version") == m.group(2)
-    assert core.row("Environment") == m.group(1)
+    for label, status in (
+        ("Version", "version"),
+        ("Environment", "environment"),
+        ("Built", "built"),
+    ):
+        assert f'"{core.row(label)}"' == s.status("CORE", status)
     assert re.fullmatch(r"\d{4}-\d\d-\d\d.*", core.row("Built"))
 
 
 def test_page_values_live(lcd):
-    """A Status Value change, and a Config Parameter set through the generic path by
-    another task, both show on the open page within 0.5 s, with no key press."""
-    lcd()
+    """A Status Value change, and a Config Parameter set over SCPI, both show on the
+    open page within 0.5 s, with no key press."""
+    s = lcd()
     goto_page("Test Application")
-    done = mailbox(OP_COUNTER, 1234)
+    done = int(s.query("TEST:COUN 1234;UPT?"))
     st = wait_state(lambda s: s.row("Counter") == "1234", 2, "the new Counter")
     assert st.rows_changed_ms - done < 500, f"{st.rows_changed_ms - done} ms"
-    done = mailbox(OP_SET_COUNT, 35)
+    done = int(s.query(f'SYST:GTE:PAR "{APP}","count",35;:TEST:UPT?'))
     st = wait_state(lambda s: s.row("Count") == "35", 2, "the new Count")
     assert st.rows_changed_ms - done < 500, f"{st.rows_changed_ms - done} ms"
     assert st.title == "Test Application", "the page changed"
@@ -225,24 +219,21 @@ def test_select_mode(lcd):
 def test_application_pages(lcd):
     """Each Application page has Next plus its own Soft Keys 2-4; a labelled key
     reaches the Application, an unlabelled one does nothing."""
-    uart = lcd()
+    s = lcd()
     st = read_state()
     assert st.title == "Test page A"
     assert st.legend == ["Next", "Log", "Count+", ""]
     presses([2, 3, 4])
     time.sleep(0.3)
-    assert app_key_lines(uart, "Test page A", 2) == 1
-    assert app_key_lines(uart, "Test page A", 3) == 1
-    assert app_key_lines(uart, "Test page A", 4) == 0
+    keys = app_keys(s)
+    assert (keys["A2"], keys["A3"], keys["A4"]) == (1, 1, 0)
     press(1)
     st = read_state()
     assert st.title == "Test page B"
     assert st.legend == ["Next", "Hello", "", "Mark"]
     presses([2, 3, 4])
     time.sleep(0.3)
-    assert app_key_lines(uart, "Test page B", 2) == 1
-    assert app_key_lines(uart, "Test page B", 3) == 0
-    assert app_key_lines(uart, "Test page B", 4) == 1
+    assert app_keys(s) == {**keys, "B2": 1, "B3": 0, "B4": 1}
 
 
 @pytest.mark.parametrize("scenario", ["no_app", "no_pages"])
@@ -298,26 +289,26 @@ def test_legend_hides_on_application_screen(lcd):
     """On an Application page the legend hides 5.0 s +-0.2 s after the last press
     (firmware time), each press restarts that time, the first press after it hides
     only shows it again, and the next press works normally."""
-    uart = lcd()
+    s = lcd()
     # Start with the legend hidden (5 s after the carousel started), and make the
     # presses in one OpenOCD session, so their spacing doesn't depend on how long
     # OpenOCD takes to start: one to wake it, then two that count, 3 s apart. The
     # last is over 5 s after the waking press, so each must restart the 5 s.
     wait_state(lambda s: not s.legend_visible, 8, "the legend hiding")
-    base = app_key_lines(uart, "Test page A", 2)
+    base = app_keys(s)["A2"]
     presses([2, 2, 2], gap_ms=3000)
     st = wait_state(lambda s: not s.legend_visible, 8, "the legend hiding")
     hidden_after = st.legend_changed_ms - st.last_key_ms
     assert 4800 <= hidden_after <= 5200, f"hid {hidden_after} ms after the last press"
-    assert app_key_lines(uart, "Test page A", 2) == base + 2
+    assert app_keys(s)["A2"] == base + 2
     press(2)  # only shows the legend
     st = read_state()
     assert st.legend_visible and st.title == "Test page A"
     time.sleep(0.3)
-    assert app_key_lines(uart, "Test page A", 2) == base + 2, "the waking press acted"
+    assert app_keys(s)["A2"] == base + 2, "the waking press acted"
     press(2)
     time.sleep(0.3)
-    assert app_key_lines(uart, "Test page A", 2) == base + 3
+    assert app_keys(s)["A2"] == base + 3
     wait_state(lambda s: not s.legend_visible, 8, "the legend hiding again")
     press(1)  # Next while hidden: only wakes
     assert read_state().title == "Test page A"
@@ -345,8 +336,8 @@ def test_hold_fires_once(lcd):
     """On Warnings -> Edit, Clear all shows "hold 2 s: Back". While it's held the
     progress rises and its cell is highlighted; at 2 s Back happens once, and the
     release doesn't also run Clear all."""
-    lcd()
-    mailbox(OP_RAISE, 1)
+    s = lcd()
+    s.warn(1)
     goto_page("Warnings")
     press(4)  # Edit
     st = read_state()
@@ -369,11 +360,11 @@ def test_warning_popup(lcd):
     """A new Warning pops up over the page within 0.2 s with "Warning <code>", the
     message and the supplementary text, goes 2.0 s +-0.2 s later, and the page
     underneath hasn't changed."""
-    lcd()
+    s = lcd()
     before = goto_page("Core")
-    done = mailbox(OP_RAISE, 1)
+    done = s.warn(1)
     st = wait_state(lambda s: s.popup_code == 1401, 1, "the popup")
-    assert st.popup == ["Warning 1401", "Test warning 1", "mailbox"]
+    assert st.popup == ["Warning 1401", "Test warning 1", "bench"]
     assert st.popup_shown_ms - done < 200
     st = wait_state(lambda s: s.popup_code == 0, 4, "the popup going")
     code, shown, gone = st.popup_log[-1]
@@ -384,9 +375,9 @@ def test_warning_popup(lcd):
 def test_warning_popups_queue(lcd):
     """Three Warnings raised together show one after another, 2 s each, in the
     order raised."""
-    lcd()
+    s = lcd()
     goto_page("Core")
-    mailbox(OP_RAISE_THREE)
+    s.warn(1, 2, 3)
     st = wait_state(lambda s: len(s.popup_log) >= 3 and s.popup_code == 0, 9, "3")
     log = st.popup_log[-3:]
     assert [c for c, _, _ in log] == [1401, 1402, 1403]
@@ -399,10 +390,10 @@ def test_warning_popups_queue(lcd):
 def test_warning_update_no_popup(lcd):
     """Raising an active code again updates its row on the Warnings page but shows
     no new popup."""
-    lcd()
-    mailbox(OP_RAISE, 1)
+    s = lcd()
+    s.warn(1)
     st = wait_state(lambda s: len(s.popup_log) == 1 and s.popup_code == 0, 4, "1")
-    mailbox(OP_RAISE, 1, 1)  # supplementary "updated"
+    s.warn(1, text="updated")
     time.sleep(1)
     st = goto_page("Warnings")
     assert len(st.popup_log) == 1, "a second popup for the same code"
@@ -412,18 +403,18 @@ def test_warning_update_no_popup(lcd):
 def test_warning_indicator(lcd):
     """The Warning count at the top right appears only while Warnings are active,
     and shows how many."""
-    lcd()
+    s = lcd()
     goto_page("Core")
     st = read_state()
     assert st.warning_indicator == 0
     assert snapshot("indicator_none").count(AMBER, 240, 0, 320, 20) == 0
-    mailbox(OP_RAISE, 1)
-    mailbox(OP_RAISE, 2)
+    s.warn(1)
+    s.warn(2)
     st = wait_state(lambda s: s.popup_code == 0 and len(s.popup_log) == 2, 6, "2")
     assert st.warning_indicator == 2
     assert snapshot("indicator_two").count(AMBER, 240, 0, 320, 20) > 10
-    mailbox(OP_CLEAR, 1)
-    mailbox(OP_CLEAR, 2)
+    s.ok("TEST:WARN:CLE 1")
+    s.ok("TEST:WARN:CLE 2")
     st = wait_state(lambda s: s.warning_indicator == 0, 1, "the count going")
     assert snapshot("indicator_cleared").count(AMBER, 240, 0, 320, 20) == 0
     assert WARNING_SIGN  # the sign drawn is Montserrat's LV_SYMBOL_WARNING
@@ -433,27 +424,27 @@ def test_warnings_page_list(lcd):
     """The Warnings page lists the active Warnings (code, message, supplementary
     text, time since boot), shows "No active warnings" when there are none, offers
     Edit only when the list isn't empty, and scrolls when long."""
-    lcd()
+    s = lcd()
     st = goto_page("Warnings")
     assert st.row_count == 0 and st.status_text == "No active warnings"
     assert st.legend == ["Next", "", "", ""]
-    mailbox(OP_RAISE, 1)
+    s.warn(1)
     st = wait_state(lambda s: s.row_count == 1, 1, "the new row")
-    assert re.fullmatch(r"1401 Test warning 1: mailbox\t\d\d:\d\d:\d\d", st.rows[0])
+    assert re.fullmatch(r"1401 Test warning 1: bench\t\d\d:\d\d:\d\d", st.rows[0])
     assert st.legend == ["Next", "", "", "Edit"]
-    mailbox(OP_RAISE_MANY, 8)
+    s.warn(*range(1, 9))
     st = wait_state(lambda s: s.row_count == 8, 1, "eight rows")
     assert st.row_count > st.visible_rows
     assert st.legend == ["Next", UP, DOWN, "Edit"]
     assert [r.split(" ")[0] for r in st.rows] == [str(1400 + i) for i in range(1, 9)]
 
 
-def test_warnings_clear_one(lcd):
+def test_warnings_clear_one(lcd, uart):
     """Edit -> UP DOWN -> Clear removes the selected Warning (the UART logs it, the
     LED goes off after the last) and keeps a valid selection; clearing the last one
     returns to the Warnings page."""
-    uart = lcd()
-    mailbox(OP_RAISE_THREE)
+    s = lcd()
+    s.warn(1, 2, 3)
     goto_page("Warnings")
     presses([4, 2])  # Edit, DOWN: the second Warning
     st = read_state()
@@ -468,32 +459,36 @@ def test_warnings_clear_one(lcd):
     uart.wait_for(r"\t1403\tWarning cleared", 2)
     st = read_state()
     assert st.mode == BROWSE and st.row_count == 0
+    assert not s.warnings_active()
     assert led() == (False, False, False), "LED still on with no Warnings"
 
 
-def test_warnings_clear_all(lcd):
+def test_warnings_clear_all(lcd, uart):
     """Clear all clears every Warning; held for 2 s it is Back instead, and clears
     nothing."""
-    uart = lcd()
-    mailbox(OP_RAISE_THREE)
+    s = lcd()
+    s.warn(1, 2, 3)
     goto_page("Warnings")
     press(4)
     hold_sampling(4, 2500, [2700])
     st = read_state()
     assert st.mode == BROWSE and st.row_count == 3, "the hold cleared Warnings"
+    assert s.warnings_active()
     press(4)
     press(4, ms=150)  # Clear all
     for code in (1401, 1402, 1403):
         uart.wait_for(rf"\t{code}\tWarning cleared", 2)
     st = read_state()
     assert st.row_count == 0 and st.mode == BROWSE
+    assert not s.warnings_active()
 
 
 def test_cleared_condition_reraised(lcd):
     """When a cleared Warning's condition is still present, its Service raises it
     again: it pops up again and is back in the list."""
-    lcd()
-    mailbox(OP_STICKY)
+    s = lcd()
+    s.write("TEST:WARN:STIC 1")
+    assert s.errors() == [(1404, "Test warning 4: sticky")]
     st = wait_state(lambda s: s.popup_code == 0 and len(s.popup_log) == 1, 4, "1")
     goto_page("Warnings")
     presses([4, 3])  # Edit, Clear
@@ -501,7 +496,9 @@ def test_cleared_condition_reraised(lcd):
     assert st.popup_log[-1][0] == 1404
     st = wait_state(lambda s: s.row_count == 1, 1, "the row again")
     assert st.rows[0].startswith("1404 ")
-    mailbox(OP_UNSTICK)
+    assert s.errors() == [(1404, "Test warning 4: sticky")], "not raised again"
+    s.ok("TEST:WARN:STIC 0")
+    assert not s.warnings_active()
 
 
 # ---------------------------------------------------------------------- manual
@@ -527,7 +524,7 @@ def wait_real_key(timeout: float = 120) -> int:
 
 
 @pytest.mark.manual
-def test_manual_display_looks_right(run_scenario):
+def test_manual_display_looks_right(run_scenario, scpi_attach):
     """A person checks how it looks: the startup screen, a Service page, a Warning
     popup and the Fatal Error screen. At each one, press Soft Key 1 if it looks
     right, Soft Key 4 if not. Look for: both logos, colours, legible text, legend
@@ -540,10 +537,12 @@ def test_manual_display_looks_right(run_scenario):
     goto_page("Test Application")
     print("A Service page: rows, title, legend over the keys")
     verdicts["page"] = wait_real_key()
-    mailbox(OP_RAISE, 1)
+    s = scpi_attach()
+    s.warn(1)
     print("A Warning popup (2 s)")
     verdicts["popup"] = wait_real_key()
-    run_scenario("fatal")
+    s.check_queue_at_end = False
+    s.write("TEST:FAT")
     wait_state(lambda s: s.screen == 5, 15, "the Fatal Error screen")
     print("The Fatal Error screen")
     verdicts["fatal"] = wait_real_key()

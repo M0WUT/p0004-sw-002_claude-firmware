@@ -382,6 +382,10 @@ void StatusQuery(ScpiCall *c) {
   s->Status(&list);
   for (size_t k = 0; k < list.count(); k++) {
     if (strcasecmp(list[k].id, id)) continue;
+    if (list[k].static_text) {  // longer than any buffer here
+      c->PrintQuoted(list[k].static_text);
+      return;
+    }
     char value[64];
     list[k].Exact(value, sizeof(value));
     if (list[k].type == StatusType::kText)
@@ -393,6 +397,60 @@ void StatusQuery(ScpiCall *c) {
   char info[64];
   snprintf(info, sizeof(info), "Unknown Status Value %s", id);
   c->Error(scpi_errors::kIllegalParameterValue, info);
+}
+
+// One Service's labels, in the order of its ids' CATalog?. Each has its own
+// list, out of the callers' stack frames.
+__attribute__((noinline)) void PrintStatusLabels(ScpiCall *c, BaseService *s,
+                                                 bool *first) {
+  StatusList list;
+  s->Status(&list);
+  for (size_t k = 0; k < list.count(); k++) {
+    if (!*first) c->out()->print(",");
+    *first = false;
+    c->PrintQuoted(list[k].label);
+  }
+}
+
+__attribute__((noinline)) void PrintConfigLabels(ScpiCall *c, BaseService *s,
+                                                 bool *first) {
+  ConfigList list;
+  s->Config(&list);
+  for (size_t k = 0; k < list.count(); k++) {
+    if (!*first) c->out()->print(",");
+    *first = false;
+    c->PrintQuoted(list[k].label);
+  }
+}
+
+using LabelPrinter = void (*)(ScpiCall *, BaseService *, bool *);
+
+// Every Service's labels, in Service id order (as SYSTem:GTE:CATalog?).
+void PrintAllLabels(ScpiCall *c, LabelPrinter print) {
+  if (!c->ExpectParams(0)) return;
+  ServiceHelper &all = services();
+  bool first = true;
+  for (int id = 0; id < 256; id++)
+    for (size_t k = 0; k < all.count(); k++)
+      if (static_cast<int>(all.At(k)->id()) == id) print(c, all.At(k), &first);
+  if (first) c->PrintQuoted("");
+}
+
+// The labels of the Service in the context.
+void PrintServiceLabels(ScpiCall *c, LabelPrinter print) {
+  if (!c->ExpectParams(0)) return;
+  bool first = true;
+  print(c, static_cast<BaseService *>(c->context()), &first);
+  if (first) c->PrintQuoted("");
+}
+
+void StatusLabels(ScpiCall *c) { PrintAllLabels(c, PrintStatusLabels); }
+void ParameterLabels(ScpiCall *c) { PrintAllLabels(c, PrintConfigLabels); }
+void ServiceStatusLabels(ScpiCall *c) {
+  PrintServiceLabels(c, PrintStatusLabels);
+}
+void ServiceParameterLabels(ScpiCall *c) {
+  PrintServiceLabels(c, PrintConfigLabels);
 }
 
 void RestartRequired(ScpiCall *c) {
@@ -844,6 +902,52 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
   r->Register("SYSTem:GTE:STATus?", StatusQuery, scpi);
 
   /** @scpi
+   * command: SYSTem:GTE:PARameter:LABel
+   * form: query
+   * brief: List every Service's Config Parameter labels.
+   * details: A label is the name shown on the display. They are in Service id order, and within a Service in the order of SYSTem:GTE:PARameter:CATalog?.
+   * response: Comma-separated quoted labels
+   * group: Generic settings and status
+   */
+  r->Register("SYSTem:GTE:PARameter:LABel?", ParameterLabels, scpi);
+
+  /** @scpi
+   * command: SYSTem:GTE:<service>:PARameter:LABel
+   * form: query
+   * brief: List one Service's Config Parameter labels.
+   * details: In the order of SYSTem:GTE:PARameter:CATalog?. The service keyword is one of CORE, NETWork, WEB, DISPlay, UI, THERmal, POWer, STORage, USBDevice, USBHost, SCPI, HOMEassistant, OSSlicences or APPLication (the Application Service); a Service the Instrument doesn't have gives -113.
+   * param: service | keyword | Service keyword (part of the header)
+   * response: Comma-separated quoted labels ("" if the Service has none)
+   * errors: -113
+   * group: Generic settings and status
+   * example: SYST:GTE:CORE:PAR:LAB? | "Log level" | The CORE Service has one Config Parameter, shown as Log level.
+   */
+  // Registered for each Service by RegisterServiceLabelCommands().
+
+  /** @scpi
+   * command: SYSTem:GTE:STATus:LABel
+   * form: query
+   * brief: List every Service's Status Value labels.
+   * details: A label is the name shown on the display. They are in Service id order, and within a Service in the order of SYSTem:GTE:STATus:CATalog?.
+   * response: Comma-separated quoted labels
+   * group: Generic settings and status
+   */
+  r->Register("SYSTem:GTE:STATus:LABel?", StatusLabels, scpi);
+
+  /** @scpi
+   * command: SYSTem:GTE:<service>:STATus:LABel
+   * form: query
+   * brief: List one Service's Status Value labels.
+   * details: In the order of SYSTem:GTE:STATus:CATalog?. The service keyword is one of CORE, NETWork, WEB, DISPlay, UI, THERmal, POWer, STORage, USBDevice, USBHost, SCPI, HOMEassistant, OSSlicences or APPLication (the Application Service); a Service the Instrument doesn't have gives -113.
+   * param: service | keyword | Service keyword (part of the header)
+   * response: Comma-separated quoted labels ("" if the Service has none)
+   * errors: -113
+   * group: Generic settings and status
+   * example: SYST:GTE:OSS:STAT:LAB? | "GTE Core firmware 1.0","Source code" | The first two labels of the OSS_LICENCES Service: the firmware and where its source is (the full list is longer).
+   */
+  // Registered for each Service by RegisterServiceLabelCommands().
+
+  /** @scpi
    * command: SYSTem:GTE:RESet:REQuired
    * form: query
    * brief: Whether a Reset-mode Config Parameter change is waiting for a restart.
@@ -962,6 +1066,15 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    */
   r->Register("DIAGnostic:COMMand:CATalog?", DiagCommandCatalog, scpi,
               kScpiProtected);
+}
+
+void RegisterServiceLabelCommands(ScpiRegistry *r, BaseService *service) {
+  char header[64];
+  const char *keyword = ServiceKeyword(service->id());
+  snprintf(header, sizeof(header), "SYSTem:GTE:%s:PARameter:LABel?", keyword);
+  r->Register(header, ServiceParameterLabels, service);
+  snprintf(header, sizeof(header), "SYSTem:GTE:%s:STATus:LABel?", keyword);
+  r->Register(header, ServiceStatusLabels, service);
 }
 
 }  // namespace gte

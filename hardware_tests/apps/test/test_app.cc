@@ -1,21 +1,21 @@
 // Test Application for the hardware suite (never shipped). Two Services
-// exercise the Service framework and config storage; pytest picks a scenario by
-// writing kScenarioAddr over SWD while the core is held in reset (DTCM is
-// unused by the linker and untouched by startup code). Issues #42 and #43.
+// exercise the Service framework and config storage (issues #42 and #43). It
+// is quiet: nothing happens on its own after startup. The tests drive it over
+// SCPI (issues #44 and #56), where it is "GTE Test" version 1.0-test with a
+// TEST command subtree. Its @scpi blocks are checked by test_scpi_docs.py and
+// kept out of the published manual (hardware_tests/.scpi-ignore).
 //
-// Over SCPI (issue #44) it is "GTE Test" version 1.0-test, with a small TEST
-// command subtree. Its @scpi blocks are checked by test_scpi_docs.py and kept
-// out of the published manual (hardware_tests/.scpi-ignore).
+// What has to be chosen before SCPI exists is written by pytest over SWD, with
+// the core held in reset (DTCM is unused by the linker and untouched by startup
+// code): a boot scenario (kScenarioAddr) and a config action
+// (kConfigActionAddr).
 //
 // TEST_CONFIG_VERSION (1 by default) selects the config structs, so the
 // migration tests can build version 2 (with 1->2 steps) and version 3 (with
 // only the 2->3 step for APPLICATION_TEST).
 //
-// For the LCD tests (issue #50) it has two Application pages, a "Counter"
-// Status Value, and a test mailbox that pytest writes over SWD (see
-// hardware_tests/lcd.py): kMailboxAddr holds arg0, arg1 and the command
-// (0x5445 << 16 | op). The Application polls it in Tick() and clears the
-// command when done, leaving the done time (firmware ms) in arg1.
+// For the LCD tests (issue #50) it has two Application pages and a "Counter"
+// Status Value.
 #include <Arduino.h>
 #include <STM32FreeRTOS.h>
 
@@ -35,7 +35,6 @@
 using gte::ApplicationService;
 using gte::BaseService;
 using gte::ConfigList;
-using gte::ConfigResult;
 using gte::ConfigValue;
 using gte::DisplayHint;
 using gte::ErrorCode;
@@ -65,42 +64,15 @@ static const ErrorCode *const kWarnings[] = {
     &kTestWarning4, &kTestWarning5, &kTestWarning6,
     &kTestWarning7, &kTestWarning8, &kTestWarning9};
 
+// Boot scenarios: what must be decided before SCPI exists.
 enum Scenario : uint16_t {
   kNormal = 0,
-  kWarningsCycle = 1,
-  kNineWarnings = 2,
-  kFatalError = 3,
-  kHang = 4,
-  kStackOverflowTask = 5,
-  kLogLevels = 6,
-  kSetValues = 7,
   kEepromFull = 8,
   kNoApp = 9,
-  kScpi = 10,  // quiet: nothing happens on its own; kept across restarts
   kScpiTableFull = 11,
   kScpiCollision = 12,
-  kPrintStatus = 20,  // every Service's Status Values (issue #55)
-  kNoPages = 21,      // no Application pages (issue #50)
-  kSlowStart = 22     // Initialise() takes 6 s: the startup screen stays up
-};
-
-// The test mailbox (issue #50).
-static volatile uint32_t *const kMailboxAddr =
-    reinterpret_cast<volatile uint32_t *>(0x2001FFE0);
-enum MailboxOp : uint16_t {
-  kOpRaise = 1,  // arg0 = Warning 1-9; arg1 = 0 "mailbox", 1 "updated"
-  kOpClear = 2,
-  kOpRaiseThree = 3,
-  kOpSticky = 4,  // Warning 4, whose condition stays present
-  kOpUnstick = 5,
-  kOpCounter = 6,
-  kOpFatal = 7,
-  kOpSetCount = 8,  // "count" = arg0, set from TEST_AUX's task
-  kOpStorm = 9,     // arg0 ms of ~1 kHz Status Value changes from two tasks
-  kOpFatalInFlush = 10,
-  kOpBacklight = 11,       // DISPLAY's "backlight" = arg0
-  kOpRaiseMany = 12,       // Warnings 1..arg0
-  kOpFatalBlockable = 13,  // Fatal Error 1451 (see RestartAllowed)
+  kNoPages = 21,   // no Application pages (issue #50)
+  kSlowStart = 22  // Initialise() takes 6 s: the startup screen stays up
 };
 
 // Fatal Error 1451's restart check (issue #50): refused while pytest holds
@@ -114,15 +86,22 @@ static bool RestartAllowed(char *reason, size_t size) {
   return false;
 }
 
-static void MailboxDone() {
-  kMailboxAddr[1] = millis();
-  kMailboxAddr[2] = 0;
-}
+// What a TEST command leaves for a Service's own task to do, so it happens
+// there rather than in the SCPI task.
+enum class Pending : uint8_t {
+  kNone,
+  kFatal,           // in APPLICATION_TEST
+  kFatalBlockable,  // in APPLICATION_TEST
+  kHang,            // in TEST_AUX
+  kStackOverflow    // in TEST_AUX
+};
+static volatile Pending g_app_pending = Pending::kNone;
+static volatile Pending g_aux_pending = Pending::kNone;
 
 static volatile int32_t g_counter = 0;
 static volatile uint32_t g_storm[2] = {0, 0};
+static volatile bool g_storm_running[2] = {false, false};
 static volatile bool g_sticky = false;
-static volatile int32_t g_set_count = -1;  // for TEST_AUX to apply
 
 static void StormTask(void *arg) {
   const uint32_t which = reinterpret_cast<uint32_t>(arg) & 1;
@@ -132,13 +111,7 @@ static void StormTask(void *arg) {
     g_storm[which] = g_storm[which] + 1;
     vTaskDelay(1);
   }
-  if (which == 1) {
-    vTaskDelay(pdMS_TO_TICKS(20));  // let the other one finish too
-    char msg[64];
-    snprintf(msg, sizeof(msg), "Storm done a=%" PRIu32 " b=%" PRIu32,
-             g_storm[0], g_storm[1]);
-    log().Log("APPLICATION_TEST", gte::LogLevel::kInfo, 0, msg);
-  }
+  g_storm_running[which] = false;
   vTaskDelete(nullptr);
 }
 
@@ -146,7 +119,7 @@ static void FatalInFlush() {
   gte::Fatal("APPLICATION_TEST", kTestFatal, "during a flush");
 }
 
-// The Application pages: a counter, and Soft Keys that log.
+// The Application pages: a counter, and Soft Keys that count their presses.
 class TestPage : public gte::ApplicationPage {
  public:
   TestPage(const char *title, const char *k2, const char *k3, const char *k4)
@@ -171,16 +144,16 @@ class TestPage : public gte::ApplicationPage {
   }
   const char *KeyLabel(int key) const override { return keys_[key - 2]; }
   void OnKey(int key) override {
-    char msg[64];
-    snprintf(msg, sizeof(msg), "App page %s: Soft Key %d", title_, key);
-    log().Log("APPLICATION_TEST", gte::LogLevel::kInfo, 0, msg);
+    presses_[key - 2] = presses_[key - 2] + 1;
     if (keys_[key - 2] && !strcmp(keys_[key - 2], "Count+"))
       g_counter = g_counter + 1;
   }
+  uint32_t presses(int key) const { return presses_[key - 2]; }
 
  private:
   const char *title_;
   const char *keys_[3];
+  volatile uint32_t presses_[3] = {};
   lv_obj_t *value_ = nullptr;
   int32_t shown_ = 0;
   bool value_text_set_ = false;
@@ -250,10 +223,8 @@ static uint16_t TakeScenario() {
   uint32_t v = *kScenarioAddr;
   const uint16_t s =
       (v >> 16) == 0x6765 ? static_cast<uint16_t>(v & 0xFFFF) : kNormal;
-  // One-shot: a later reset (e.g. by the watchdog) runs kNormal. kScpi stays,
-  // so SYST:REB and watchdog restarts come back quiet too; every test reset
-  // writes its own scenario.
-  if (s != kScpi) *kScenarioAddr = 0;
+  // One-shot: a later reset (e.g. by the watchdog) runs kNormal.
+  *kScenarioAddr = 0;
   return s;
 }
 
@@ -309,22 +280,18 @@ class TestAux : public BaseService {
 
   void Tick() override {
     n_++;
-    if (g_set_count >= 0) {  // a Config Parameter set by another task
-      char v[12];
-      snprintf(v, sizeof(v), "%" PRId32, g_set_count);
-      g_set_count = -1;
-      services().Get(ServiceId::kApplicationTest)->SetConfig("count", v);
-      MailboxDone();
-    }
     LogDebugf("aux debug %" PRIu32, n_);
     LogInfof("aux tick %" PRIu32, n_);
-    if (g_scenario == kHang && n_ == 4) {
-      LogInfo("Hanging on purpose");
-      for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
-    }
-    if (g_scenario == kStackOverflowTask && n_ == 4) {
-      LogInfo("Overflowing the stack on purpose");
-      Recurse(0);
+    switch (g_aux_pending) {
+      case Pending::kHang:
+        LogInfo("Hanging on purpose");
+        for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
+      case Pending::kStackOverflow:
+        LogInfo("Overflowing the stack on purpose");
+        Recurse(0);
+        break;
+      default:
+        break;
     }
   }
 
@@ -409,10 +376,7 @@ class TestApp : public ApplicationService {
  protected:
   void OnRemoteReset() override { LogInfo("Reset hook called (*RST)"); }
   void Initialise() override {
-    // DTCM survives a reset: drop anything left from before it (a Fatal
-    // Error op never completes, and would otherwise run again).
-    kMailboxAddr[2] = 0;
-    *kRestartBlockAddr = 0;
+    *kRestartBlockAddr = 0;  // DTCM survives a reset
     gte::SetRestartCheck(kTestFatalBlockable.code, RestartAllowed);
     g_scenario = TakeScenario();
     LogInfof("Test scenario %u", g_scenario);
@@ -499,57 +463,13 @@ class TestApp : public ApplicationService {
 
   void Tick() override {
     n_++;
-    Mailbox();
     if (g_sticky && !Active(kTestWarning4.code)) Warn(kTestWarning4, "sticky");
     LogInfof("tick %" PRIu32, n_);
-    switch (g_scenario) {
-      case kPrintStatus:
-        if (n_ == 1) PrintAllStatus();
-        break;
-      case kNormal:
-        if (n_ == 1) ExerciseConfigAndStatus();
-        break;
-      case kWarningsCycle:
-        if (n_ == 5) Warn(kTestWarning1, "first");
-        if (n_ == 10) Warn(kTestWarning1, "second");
-        if (n_ == 15) Warn(kTestWarning2, "other");
-        if (n_ == 20) ClearWarning(kTestWarning1);
-        if (n_ == 25) ClearWarning(kTestWarning2);
-        if (n_ == 5 || n_ == 10 || n_ == 15 || n_ == 20 || n_ == 25)
-          LogInfof("active warnings=%u",
-                   static_cast<unsigned>(log().WarningCount()));
-        break;
-      case kNineWarnings:
-        if (n_ >= 5 && n_ < 14)
-          Warnf(*kWarnings[n_ - 5], "number %" PRIu32, n_ - 4);
-        break;
-      case kFatalError:
-        if (n_ == 10) FatalError(kTestFatal, "boom");
-        break;
-      case kSetValues:
-        if (n_ == 1) {
-          SetConfig("count", "20");
-          SetConfig("gain", "3.0");
-          SetConfig("name", "PERSIST");
-          BaseService *aux = services().Get(ServiceId::kTestAux);
-          aux->SetConfig("rate", "9");
-          aux->SetConfig("logLevel", "WARNING");
-          LogInfo("values set");
-        }
-        break;
-      case kLogLevels:
-        if (n_ == 10)
-          services().Get(ServiceId::kCore)->SetConfig("logLevel", "DEBUG");
-        if (n_ == 20) {
-          // TEST_AUX's own confirmation is INFO, which its new level hides, so
-          // report it here.
-          ConfigResult r = services()
-                               .Get(ServiceId::kTestAux)
-                               ->SetConfig("logLevel", "WARNING");
-          LogInfof("TEST_AUX logLevel -> WARNING: %s",
-                   r.ok ? "accepted" : r.message);
-        }
-        break;
+    switch (g_app_pending) {
+      case Pending::kFatal:
+        FatalError(kTestFatal, "boom");
+      case Pending::kFatalBlockable:
+        FatalError(kTestFatalBlockable, "blockable");
       default:
         break;
     }
@@ -562,116 +482,6 @@ class TestApp : public ApplicationService {
     for (size_t i = 0; i < n; i++)
       if (w[i].code == code) return true;
     return false;
-  }
-
-  void Mailbox() {
-    const uint32_t cmd = kMailboxAddr[2];
-    if ((cmd >> 16) != 0x5445) return;
-    const uint32_t a0 = kMailboxAddr[0], a1 = kMailboxAddr[1];
-    const uint32_t n = a0 >= 1 && a0 <= 9 ? a0 : 1;
-    switch (cmd & 0xFFFF) {
-      case kOpRaise:
-        Warn(*kWarnings[n - 1], a1 ? "updated" : "mailbox");
-        break;
-      case kOpClear:
-        ClearWarning(*kWarnings[n - 1]);
-        break;
-      case kOpRaiseThree:
-        for (int i = 0; i < 3; i++) Warn(*kWarnings[i], "mailbox");
-        break;
-      case kOpRaiseMany:
-        for (uint32_t i = 0; i < n && i < 8; i++)
-          Warn(*kWarnings[i], "mailbox");
-        break;
-      case kOpSticky:
-        g_sticky = true;
-        Warn(kTestWarning4, "sticky");
-        break;
-      case kOpUnstick:
-        g_sticky = false;
-        ClearWarning(kTestWarning4);
-        break;
-      case kOpCounter:
-        g_counter = static_cast<int32_t>(a0);
-        break;
-      case kOpFatal:
-        kMailboxAddr[2] = 0;  // taken: a Fatal Error never returns
-        FatalError(kTestFatal, "mailbox");
-      case kOpFatalBlockable:
-        kMailboxAddr[2] = 0;
-        FatalError(kTestFatalBlockable, "blockable");
-      case kOpSetCount:
-        kMailboxAddr[2] = 0x5445FFFF;  // busy: TEST_AUX finishes it
-        g_set_count = static_cast<int32_t>(a0);
-        return;
-      case kOpStorm:
-        g_storm[0] = g_storm[1] = 0;
-        for (uint32_t i = 0; i < 2; i++)
-          xTaskCreate(StormTask, "storm", 512,
-                      reinterpret_cast<void *>((a0 << 1) | i), 2, nullptr);
-        break;
-      case kOpFatalInFlush:
-        gte::display().ArmFatalInFlush(FatalInFlush);
-        break;
-      case kOpBacklight: {
-        char v[12];
-        snprintf(v, sizeof(v), "%" PRIu32, a0);
-        ConfigResult r =
-            services().Get(ServiceId::kDisplay)->SetConfig("backlight", v);
-        LogInfof("backlight -> %" PRIu32 ": %s", a0,
-                 r.ok ? "accepted" : "refused");
-        break;
-      }
-      default:
-        break;
-    }
-    MailboxDone();
-  }
-
-  // Every Service's Status Values through the generic path: one line for the
-  // label, then the exact value in 80-character pieces ("Status value" then
-  // "Status more" lines), since a log line holds less than a long row.
-  void PrintAllStatus() {
-    static StatusList list;  // too big for this task's stack
-    static char value[256];
-    constexpr int kPiece = 80;
-    for (size_t s = 0; s < services().count(); s++) {
-      BaseService *service = services().At(s);
-      list = StatusList{};
-      service->Status(&list);
-      for (size_t i = 0; i < list.count(); i++) {
-        list[i].Exact(value, sizeof(value));
-        LogInfof("Status label %s %s: %s", service->name(), list[i].id,
-                 list[i].label);
-        const char *kind = "value";
-        for (const char *p = value; *p || p == value; p += kPiece) {
-          LogInfof("Status %s %s %s: %.*s", kind, service->name(), list[i].id,
-                   kPiece, p);
-          kind = "more";
-          if (strlen(p) <= static_cast<size_t>(kPiece)) break;
-        }
-      }
-    }
-    LogInfo("Status done");
-  }
-
-  void ExerciseConfigAndStatus() {
-    SetConfig("count", "105");  // out of range
-    SetConfig("count", "12");   // off step
-    SetConfig("gain", "9.0");  // refused by ValidateConfigField (Enabled is ON)
-    SetConfig("gain", "2.5");  // Live: applied, side effect runs
-    SetConfig("channels", "6");  // Reset: restart required
-    SetConfig("password", "newsecret");
-    LogInfof("restart required=%d", services().restart_required() ? 1 : 0);
-    StatusList list;
-    Status(&list);
-    for (size_t i = 0; i < list.count(); i++) {
-      char shown[64], exact[64];
-      list[i].Display(shown, sizeof(shown));
-      list[i].Exact(exact, sizeof(exact));
-      LogInfof("Status %s (%s): %s [exact %s]", list[i].id, list[i].label,
-               shown, exact);
-    }
   }
 
   AppConfig c_;
@@ -728,6 +538,99 @@ void HoldSet(gte::ScpiCall *c) {
   int32_t on;
   if (c->ExpectParams(1) && c->IntegerParam(0, 0, 1, &on))
     gte::HoldClockCorrections(on != 0);
+}
+
+// The test Warning numbered by parameter 0 (1-9), or nullptr (error added).
+const ErrorCode *TestWarning(gte::ScpiCall *c) {
+  int32_t n;
+  return c->IntegerParam(0, 1, 9, &n) ? kWarnings[n - 1] : nullptr;
+}
+
+constexpr char kSource[] = "APPLICATION_TEST";
+
+void WarningRaise(gte::ScpiCall *c) {
+  const char *text;
+  if (!c->ExpectParams(2)) return;
+  const ErrorCode *w = TestWarning(c);
+  if (w && c->StringParam(1, &text)) log().RaiseWarning(kSource, *w, text);
+}
+
+void WarningClear(gte::ScpiCall *c) {
+  if (!c->ExpectParams(1)) return;
+  const ErrorCode *w = TestWarning(c);
+  if (w) log().ClearWarning(w->code);
+}
+
+void WarningSticky(gte::ScpiCall *c) {
+  int32_t on;
+  if (!c->ExpectParams(1) || !c->IntegerParam(0, 0, 1, &on)) return;
+  g_sticky = on != 0;
+  if (on)
+    log().RaiseWarning(kSource, kTestWarning4, "sticky");
+  else
+    log().ClearWarning(kTestWarning4.code);
+}
+
+void CountSet(gte::ScpiCall *c) {
+  int32_t v;
+  if (c->ExpectParams(1) && c->IntegerParam(0, 0, 1000000, &v)) g_counter = v;
+}
+
+bool StormRunning() { return g_storm_running[0] || g_storm_running[1]; }
+
+void StressStart(gte::ScpiCall *c) {
+  int32_t ms;
+  if (!c->ExpectParams(1) || !c->IntegerParam(0, 1, 600000, &ms)) return;
+  if (StormRunning()) {
+    c->Error(gte::scpi_errors::kSettingsConflict, "Already running");
+    return;
+  }
+  for (uint32_t i = 0; i < 2; i++) {
+    g_storm[i] = 0;
+    g_storm_running[i] = true;
+    xTaskCreate(StormTask, "storm", 512,
+                reinterpret_cast<void *>((ms << 1) | i), 2, nullptr);
+  }
+}
+
+void StressQuery(gte::ScpiCall *c) {
+  if (c->ExpectParams(0)) c->out()->print(StormRunning() ? "1" : "0");
+}
+
+// The context holds which Service's task to act in, and what it does there.
+struct PendingAction {
+  volatile Pending *slot;
+  Pending action;
+};
+PendingAction g_fatal = {&g_app_pending, Pending::kFatal};
+PendingAction g_fatal_blockable = {&g_app_pending, Pending::kFatalBlockable};
+PendingAction g_hang = {&g_aux_pending, Pending::kHang};
+PendingAction g_stack = {&g_aux_pending, Pending::kStackOverflow};
+
+void SetPending(gte::ScpiCall *c) {
+  if (!c->ExpectParams(0)) return;
+  auto *p = static_cast<PendingAction *>(c->context());
+  *p->slot = p->action;
+}
+
+void FatalFlush(gte::ScpiCall *c) {
+  if (c->ExpectParams(0)) gte::display().ArmFatalInFlush(FatalInFlush);
+}
+
+void KeysQuery(gte::ScpiCall *c) {
+  if (!c->ExpectParams(0)) return;
+  bool first = true;
+  for (const TestPage *page : {&g_page_a, &g_page_b}) {
+    for (int key = 2; key <= 4; key++) {
+      if (!first) c->out()->print(",");
+      first = false;
+      c->out()->print(page->presses(key));
+    }
+  }
+}
+
+void UptimeQuery(gte::ScpiCall *c) {
+  if (c->ExpectParams(0)) c->out()->print(millis());
 }
 
 void Nothing(gte::ScpiCall *c) { (void)c; }
@@ -813,6 +716,125 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
    * group: Test Application
    */
   r->Register("TEST:HOLD", HoldSet);
+
+  /** @scpi
+   * command: TEST:WARNing
+   * form: set
+   * syntax: TEST:WARNing <n>,"<text>"
+   * brief: Raise a test Warning.
+   * param: n | integer 1-9 | Test Warning (Error Code 1400 + n)
+   * param: text | string | Supplementary text
+   * group: Test Application
+   */
+  r->Register("TEST:WARNing", WarningRaise);
+
+  /** @scpi
+   * command: TEST:WARNing:CLEar
+   * form: set
+   * syntax: TEST:WARNing:CLEar <n>
+   * brief: Clear a test Warning.
+   * param: n | integer 1-9 | Test Warning (Error Code 1400 + n)
+   * group: Test Application
+   */
+  r->Register("TEST:WARNing:CLEar", WarningClear);
+
+  /** @scpi
+   * command: TEST:WARNing:STICky
+   * form: set
+   * syntax: TEST:WARNing:STICky <0|1>
+   * brief: Raise test Warning 4 with its condition still present, so it is raised again if cleared (1), or end the condition and clear it (0).
+   * param: state | integer 0-1 | 1 raises it
+   * group: Test Application
+   */
+  r->Register("TEST:WARNing:STICky", WarningSticky);
+
+  /** @scpi
+   * command: TEST:COUNt
+   * form: set
+   * syntax: TEST:COUNt <n>
+   * brief: Set the Counter Status Value.
+   * param: n | integer | Value
+   * group: Test Application
+   */
+  r->Register("TEST:COUNt", CountSet);
+
+  /** @scpi
+   * command: TEST:STRess
+   * form: set
+   * syntax: TEST:STRess <ms>
+   * brief: Change the Storm A and Storm B Status Values at about 1 kHz, from two tasks.
+   * param: ms | integer 1-600000 | How long
+   * errors: -221
+   * group: Test Application
+   */
+  r->Register("TEST:STRess", StressStart);
+
+  /** @scpi
+   * command: TEST:STRess
+   * form: query
+   * brief: Whether TEST:STRess is still running.
+   * response: 1 or 0
+   * group: Test Application
+   */
+  r->Register("TEST:STRess?", StressQuery);
+
+  /** @scpi
+   * command: TEST:FATal
+   * form: event
+   * brief: Fatal Error 1450, in the Application's task.
+   * group: Test Application
+   */
+  r->Register("TEST:FATal", SetPending, &g_fatal);
+
+  /** @scpi
+   * command: TEST:FATal:BLOCkable
+   * form: event
+   * brief: Fatal Error 1451, whose restart the tests can block, in the Application's task.
+   * group: Test Application
+   */
+  r->Register("TEST:FATal:BLOCkable", SetPending, &g_fatal_blockable);
+
+  /** @scpi
+   * command: TEST:FATal:FLUSh
+   * form: event
+   * brief: Fatal Error 1450 during the next display flush.
+   * group: Test Application
+   */
+  r->Register("TEST:FATal:FLUSh", FatalFlush);
+
+  /** @scpi
+   * command: TEST:HANG
+   * form: event
+   * brief: Hang TEST_AUX's task, to test the watchdog.
+   * group: Test Application
+   */
+  r->Register("TEST:HANG", SetPending, &g_hang);
+
+  /** @scpi
+   * command: TEST:STACk
+   * form: event
+   * brief: Overflow TEST_AUX's stack.
+   * group: Test Application
+   */
+  r->Register("TEST:STACk", SetPending, &g_stack);
+
+  /** @scpi
+   * command: TEST:KEYS
+   * form: query
+   * brief: Soft Key presses that reached the Application pages.
+   * response: Page A keys 2, 3, 4, then page B keys 2, 3, 4
+   * group: Test Application
+   */
+  r->Register("TEST:KEYS?", KeysQuery);
+
+  /** @scpi
+   * command: TEST:UPTime
+   * form: query
+   * brief: Milliseconds since boot.
+   * response: Integer
+   * group: Test Application
+   */
+  r->Register("TEST:UPTime?", UptimeQuery);
 
   if (g_scenario == kScpiTableFull) {
     // Far more than the table holds: the first that doesn't fit is a Fatal

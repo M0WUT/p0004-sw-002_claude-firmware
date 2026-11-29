@@ -2,8 +2,7 @@
 components linked into its firmware, each with its licence and a link to the
 authoritative licence text, plus the firmware version and where its source is.
 
-Rows are read through the generic Status() path (the test Application's
-print_status scenario prints every Service's Status Values on the UART). Expected
+Rows are read over SCPI: ids, labels (which hold the versions) and values. Expected
 versions come from the pinned packages on this PC, not from the firmware, and the
 expected licences from the packages' own licence files (read when writing this
 test), so a wrong row in the firmware fails here.
@@ -14,7 +13,11 @@ import re
 import subprocess
 from pathlib import Path
 
-from conftest import ENV, REPO, TEST_ENV, build_cached
+import pytest
+
+from conftest import ENV, REPO, TEST_RAM_ENV, build_cached
+
+pytestmark = pytest.mark.hardware
 
 SERVICE = "OSS_LICENCES"
 PACKAGES = Path.home() / ".platformio/packages"
@@ -208,78 +211,67 @@ def built_parts(env: str) -> set[str]:
     return parts - NOT_CODE
 
 
-def rows_on_uart(u) -> dict[str, tuple[str, str]]:
-    """OSS_LICENCES rows printed by print_status: id -> (label, value), in order. A
-    long value arrives as a "Status value" line and then "Status more" pieces."""
-    labels: dict[str, str] = {}
-    rows: dict[str, str] = {}
-    line = re.compile(rf"\tStatus (label|value|more) {SERVICE} (\w+): (.*)$")
-    for _, m in u.lines_matching(line.pattern):
-        kind, i, text = m.groups()
-        if kind == "label":
-            labels[i] = text
-        elif kind == "value":
-            rows[i] = text
-        else:
-            rows[i] += text
-    return {i: (labels.get(i, ""), v) for i, v in rows.items()}
+def quoted(reply: str) -> list[str]:
+    return re.findall(r'"([^"]*)"', reply)
 
 
-def print_status(run_scenario):
-    u = run_scenario("print_status")
-    u.wait_for(r"\tStatus done$", 10)
-    return u
+def oss_rows(s) -> dict[str, tuple[str, str]]:
+    """OSS_LICENCES rows over SCPI: id -> (label, value), in order."""
+    ids = quoted(s.query(f'SYST:GTE:STAT:CAT? "{SERVICE}"'))
+    labels = quoted(s.query("SYST:GTE:OSS:STAT:LAB?"))
+    assert len(ids) == len(labels) == len(set(ids)), (ids, labels)
+    values = [quoted(s.status(SERVICE, i)) for i in ids]
+    assert all(len(v) == 1 for v in values), values
+    return {i: (label, v[0]) for i, label, v in zip(ids, labels, values)}
 
 
-def test_service_registered(booted, run_scenario):
-    """Core firmware (no Application) and the test Application both start
+@pytest.mark.parametrize("env", [ENV, TEST_RAM_ENV])
+def test_service_registered(scpi_board, env):
+    """Core firmware (no Application) and the test Application both have
     OSS_LICENCES."""
-    started = rf"\[{SERVICE}\]\s*\tINFO\t\tInitialising$"
-    booted.wait_for(started, 10)
-    u = run_scenario("normal")
-    u.wait_for(started, 10)
+    assert SERVICE in quoted(scpi_board(env=env).query("SYST:GTE:CAT?"))
 
 
-def test_firmware_and_source(run_scenario):
+def test_firmware_and_source(scpi):
     """The first two rows: the firmware's version (MIT) and where its source is."""
-    fw = build_cached(TEST_ENV)
-    rows = rows_on_uart(print_status(run_scenario))
+    fw = build_cached(TEST_RAM_ENV)
+    rows = oss_rows(scpi)
     assert list(rows)[:2] == ["firmware", "source"]
     assert rows["firmware"] == (f"GTE Core firmware {fw.version}", MIT)
     assert rows["source"] == ("Source code", SOURCE_URL)
 
 
-def test_core_rows(run_scenario):
+def test_core_rows(scpi):
     """Every Core row, with the version of the package actually linked and its
     licence, in order."""
-    fw = build_cached(TEST_ENV)
-    rows = rows_on_uart(print_status(run_scenario))
+    fw = build_cached(TEST_RAM_ENV)
+    rows = oss_rows(scpi)
     expected = expected_rows(fw.version)
     assert list(rows)[: len(expected)] == list(expected)
     for i, row in expected.items():
         assert rows[i] == row, f"row {i}"
 
 
-def test_every_linked_component_listed(run_scenario):
+def test_every_linked_component_listed(scpi):
     """Every framework part and library PlatformIO builds has a row, and every row is
     something that's built. Checked for the Core firmware and the test Application."""
     parts = {}
-    for env in (ENV, TEST_ENV):
+    for env in (ENV, TEST_RAM_ENV):
         build_cached(env)
         parts[env] = built_parts(env)
         unknown = parts[env] - set(BUILD_PARTS)
         assert not unknown, f"built for {env} but not acknowledged: {sorted(unknown)}"
-    wanted = set().union(*(BUILD_PARTS[p] for p in parts[TEST_ENV])) | ALWAYS
-    rows = rows_on_uart(print_status(run_scenario))
+    wanted = set().union(*(BUILD_PARTS[p] for p in parts[TEST_RAM_ENV])) | ALWAYS
+    rows = oss_rows(scpi)
     core_rows = set(rows) - {"testLibrary"}  # the Application's own row
     assert core_rows == wanted
 
 
-def test_licence_values(run_scenario):
+def test_licence_values(scpi):
     """Every value except the source URL is "<licence> (<links>)": each SPDX id is a
     known one with a link to its spdx.org page, anything else is a LicenseRef- with its
     own link. Where a package declares its licence, the row agrees."""
-    rows = rows_on_uart(print_status(run_scenario))
+    rows = oss_rows(scpi)
     for i, (_, value) in rows.items():
         if i == "source":
             continue
@@ -317,10 +309,10 @@ def test_licence_values(run_scenario):
     assert re.search(r"\*\*Printf.*\n.*\n.*\n- License: MIT", copyrights)
 
 
-def test_application_acknowledgements(run_scenario):
+def test_application_acknowledgements(scpi):
     """The test Application's own library row (added through Acknowledge()) comes
     after Core's rows."""
-    rows = rows_on_uart(print_status(run_scenario))
+    rows = oss_rows(scpi)
     ids = list(rows)
     assert ids[-1] == "testLibrary"
     assert ids.index("testLibrary") > ids.index("gccRuntime")

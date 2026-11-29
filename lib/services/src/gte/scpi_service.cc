@@ -226,6 +226,8 @@ void ScpiService::RegisterServiceCommands() {
   ServiceHelper &all = services();
   for (size_t i = 0; i < all.count(); i++)
     all.At(i)->RegisterScpiCommands(this);
+  for (size_t i = 0; i < all.count(); i++)
+    RegisterServiceLabelCommands(this, all.At(i));
   LogInfof("%u SCPI commands, %u keywords",
            static_cast<unsigned>(parser_.count()),
            static_cast<unsigned>(parser_.token_count()));

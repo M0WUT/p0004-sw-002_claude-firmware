@@ -213,21 +213,14 @@ CONFIG_ACTIONS = {"fresh": 1, "blank": 2, "corrupt_table": 3, "corrupt_aux": 4}
 CONFIG_IMAGE_SIZE = 0x6000  # config area 0x0000-0x5FBF, record page 0x5FC0
 PROMPT_RE = r"Hold Soft Key 4 for 3 s"
 SCENARIO_ADDR = 0x2001FFF0
+# Boot scenarios of the test Application: what must be decided before SCPI exists.
+# Everything else is driven over SCPI (TEST and SYST:GTE).
 SCENARIOS = {
-    "normal": 0,
-    "warnings": 1,
-    "nine_warnings": 2,
-    "fatal": 3,
-    "hang": 4,
-    "stack_overflow": 5,
-    "log_levels": 6,
-    "set_values": 7,
+    "normal": 0,  # quiet: nothing happens on its own
     "eeprom_full": 8,
     "no_app": 9,
-    "scpi": 10,
     "scpi_table_full": 11,
     "scpi_collision": 12,
-    "print_status": 20,  # every Service's Status Values (#55)
     "no_pages": 21,  # the test Application registers no Application pages (#50)
     "slow_start": 22,  # the test Application's Initialise takes 6 s (#50)
 }
@@ -472,6 +465,7 @@ CORE_PRODUCT = "GTE Core"  # Product string and *IDN? name with no Application
 TEST_PRODUCT = "GTE Test"  # the test Application's Instrument name
 TEST_VERSION = "1.0-test"  # the test Application's Instrument version
 DIAG_KEY = "GTE-ENGINEERING"
+APP = "APPLICATION_TEST"  # the test Application's Service name
 CONFIGURED_RE = r"\[USB_DEVICE\].*Configured by the Connected PC"
 SESSION_RE = r"\[SCPI\].*Session opened: USB"
 
@@ -560,6 +554,41 @@ class Scpi:
         self.write(line)
         assert self.errors() == [], f"{line!r} added errors"
 
+    def parameter(self, service: str, name: str) -> str:
+        return self.query(f'SYST:GTE:PAR? "{service}","{name}"')
+
+    def set_parameter(self, service: str, name: str, value: str):
+        self.ok(f'SYST:GTE:PAR "{service}","{name}",{value}')
+
+    def status(self, service: str, name: str) -> str:
+        return self.query(f'SYST:GTE:STAT? "{service}","{name}"')
+
+    def warnings_active(self) -> bool:
+        return bool(int(self.query("STAT:QUES:COND?")) & 512)
+
+    def warn(self, *numbers: int, text: str = "bench") -> int:
+        """Raise test Warnings (1-9) together, and check that each is queued. Returns
+        the firmware ms when they had been raised."""
+        line = ";".join(f'TEST:WARN {n},"{text}"' for n in numbers)
+        ms = int(self.query(line + ";TEST:UPT?"))
+        want = [(1400 + n, f"Test warning {n}: {text}") for n in numbers]
+        assert self.errors() == want
+        return ms
+
+    def finish(self):
+        """Close, checking first that the error queue is empty (unless
+        check_queue_at_end is False)."""
+        if not self.port.is_open:
+            return
+        left: list[tuple[int, str]] = []
+        if self.check_queue_at_end:
+            try:
+                left = self.errors()
+            except (ScpiError, serial.SerialException) as e:
+                left = [(0, f"queue not readable: {e}")]
+        self.close()
+        assert left == [], f"error queue left holding {left}"
+
     def close(self):
         try:
             self.port.close()
@@ -588,28 +617,32 @@ def open_scpi(uart, product: str, dtr: bool = True) -> Scpi:
 
 @pytest.fixture
 def scpi_board(request, uart):
-    """start(env=TEST_RAM_ENV, scenario="scpi", unlock=False, config="fresh") -> Scpi
+    """start(env=TEST_RAM_ENV, scenario="normal", unlock=False, config="fresh") -> Scpi
 
     Puts the firmware on the board, resets it (into a test Application scenario,
     unless env is the Core firmware), waits for USB and opens the SCPI session.
-    Each session starts with *CLS. At the end the error queue must be empty, unless
-    the test sets check_queue_at_end = False (e.g. after a restart)."""
+    Each session starts with *CLS. At the end, or when the same test starts again,
+    the error queue must be empty, unless the test sets check_queue_at_end = False
+    (e.g. after a restart)."""
     sessions: list[Scpi] = []
 
     def _start(
         env: str = TEST_RAM_ENV,
-        scenario: str | None = "scpi",
+        scenario: str = "normal",
         unlock: bool = False,
         config: str | None = "fresh",
     ) -> Scpi:
+        for old_session in sessions:
+            old_session.finish()
         fw = put_on_board(request, build_cached(env))
-        product = CORE_PRODUCT if env == ENV else TEST_PRODUCT
+        no_app = env == ENV or scenario == "no_app"
+        product = CORE_PRODUCT if no_app else TEST_PRODUCT
         old = cdc_path(product, board_uid())
         uart.clear()
         if env == ENV:
             reset_board()
         else:
-            reset_with(SCENARIOS[scenario or "normal"], config_action=config)
+            reset_with(SCENARIOS[scenario], config_action=config)
         uart.wait_for(BOOT_RE, 5)
         answer_blank_prompt(uart)
         uart.trim_before_last(BOOT_RE)
@@ -630,22 +663,28 @@ def scpi_board(request, uart):
 
     yield _start
     for s in sessions:
-        if not s.port.is_open:
-            continue
-        if s.check_queue_at_end:
-            try:
-                left = s.errors()
-            except (ScpiError, serial.SerialException) as e:
-                left = [(0, f"queue not readable: {e}")]
-            s.close()
-            assert left == [], f"error queue left holding {left}"
-        else:
-            s.close()
+        s.finish()
+
+
+@pytest.fixture
+def scpi_attach(uart):
+    """attach() -> Scpi: a session on the test Application that is already booting
+    (the UART capture must hold its boot and nothing older), with no reset."""
+    sessions: list[Scpi] = []
+
+    def _attach(product: str = TEST_PRODUCT) -> Scpi:
+        s = open_scpi(uart, product)
+        sessions.append(s)
+        return s
+
+    yield _attach
+    for s in sessions:
+        s.finish()
 
 
 @pytest.fixture
 def scpi(scpi_board) -> Scpi:
-    """The test Application (DEBUG_EEPROM) over SCPI, in its quiet "scpi" scenario."""
+    """The test Application (DEBUG_EEPROM) over SCPI."""
     return scpi_board()
 
 

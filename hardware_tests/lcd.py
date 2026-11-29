@@ -1,6 +1,7 @@
 """The LCD side of the hardware suite (Build: Display and navigation, issue #50).
 
-Everything goes over SWD (OpenOCD), so the tests don't depend on SCPI (#44):
+The UI goes over SWD (OpenOCD), which works before SCPI starts and on the Fatal
+Error screen:
 - Soft Key presses: the Soft Key override word. One press or hold is one OpenOCD
   call (press, sleep, release), so its length is accurate.
 - What is on screen: the UI state block, which the Display task keeps up to date
@@ -8,8 +9,9 @@ Everything goes over SWD (OpenOCD), so the tests don't depend on SCPI (#44):
   stamped with the firmware's own milliseconds.
 - Snapshot (test firmware only): a shadow of every pixel flushed to the panel,
   also in DTCM. It's saved as a PNG under logs/ for a person to look at.
-- Test mailbox: words the test Application polls in its Tick, to raise Warnings,
-  change values, or raise a Fatal Error while running.
+
+Warnings, value changes and Fatal Errors are made over SCPI (conftest.Scpi and the
+test Application's TEST commands, issue #56).
 
 The layouts here mirror lib/services/src/gte/ui_state.h.
 """
@@ -25,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import HERE, KEYS_OVERRIDE_ADDR, keys_value, openocd
+from conftest import HERE, KEYS_OVERRIDE_ADDR, Scpi, keys_value, openocd
 
 W, H = 320, 170
 STATE_ADDR = 0x2001C000
@@ -33,8 +35,6 @@ STATE_SIZE = 0xE00
 STATE_MAGIC = 0x49555447  # "GTUI"
 SHADOW_ADDR = 0x20000000
 SHADOW_SIZE = W * H * 2
-MAILBOX_ADDR = 0x2001FFE0  # arg0, arg1, cmd
-MAILBOX_MAGIC = 0x5445
 
 LOGS = HERE / "logs"
 
@@ -52,21 +52,6 @@ ORANGE = 0xE1970C
 WHITE = 0xFFFFFF
 AMBER = 0xFFC107  # LV_PALETTE_AMBER: Warnings
 RED = 0xF44336  # LV_PALETTE_RED: Fatal Errors
-
-# Test mailbox operations (hardware_tests/apps/test/test_app.cc)
-OP_RAISE = 1  # arg0 = Warning 1-9, arg1 = 0 "mailbox" / 1 "updated"
-OP_CLEAR = 2  # arg0 = Warning 1-9
-OP_RAISE_THREE = 3  # Warnings 1, 2 and 3 together
-OP_STICKY = 4  # Warning 4, whose condition stays present (re-raised if cleared)
-OP_UNSTICK = 5
-OP_COUNTER = 6  # the "counter" Status Value = arg0
-OP_FATAL = 7
-OP_SET_COUNT = 8  # Config Parameter "count" = arg0, set from TEST_AUX's task
-OP_STORM = 9  # two tasks change Status Values at ~1 kHz for arg0 ms
-OP_FATAL_IN_FLUSH = 10  # Fatal Error from inside the next DMA flush
-OP_BACKLIGHT = 11  # DISPLAY's "backlight" Config Parameter = arg0 (via SetConfig)
-OP_RAISE_MANY = 12  # Warnings 1..arg0
-OP_FATAL_BLOCKABLE = 13  # Fatal Error 1451, whose restart the test can block
 
 # While this word holds RESTART_BLOCKED, the test Application's restart check for
 # Fatal Error 1451 refuses (reason "Test condition present").
@@ -280,6 +265,17 @@ def presses(keys: list[int], ms: int = 120, gap_ms: int = 150) -> None:
     openocd("; ".join(cmds), timeout=60 + len(keys) * (ms + gap_ms) / 1000)
 
 
+def open_lcd(scpi_board, scenario: str = "normal", **kw) -> Scpi:
+    """scpi_board(), then wait for the first page. An Application page's legend has
+    been counting down while USB came up, so Soft Key 4 (unlabelled on the first page)
+    restarts it: the test's first press then acts, rather than only waking it."""
+    s = scpi_board(scenario=scenario, **kw)
+    if wait_page().page_kind == APP_PAGE:
+        press(4)
+        assert read_state().legend_visible
+    return s
+
+
 def hold_sampling(
     key: int,
     ms: int,
@@ -323,36 +319,9 @@ def goto_page(title: str, max_presses: int = 12) -> UiState:
             return st
         press(1)
         st = read_state()
+    if st.title == title and st.mode == BROWSE:
+        return st
     pytest.fail(f"page {title!r} not reached; last {st.title!r}")
-
-
-# -------------------------------------------------------------- test mailbox
-
-
-def mailbox(op: int, arg0: int = 0, arg1: int = 0, timeout: float = 3) -> int:
-    """Run a test-mailbox operation; returns the firmware ms when it was done."""
-    cmd = (MAILBOX_MAGIC << 16) | op
-    openocd(
-        f"init; mww {MAILBOX_ADDR:#x} {arg0:#x}; mww {MAILBOX_ADDR + 4:#x} {arg1:#x}; "
-        f"mww {MAILBOX_ADDR + 8:#x} {cmd:#x}; shutdown"
-    )
-    end = time.time() + timeout
-    while time.time() < end:
-        out = openocd(f'init; echo "MB=[read_memory {MAILBOX_ADDR:#x} 32 3]"; shutdown')
-        m = re.search(r"MB=(\S+) (\S+) (\S+)", out)
-        if m and int(m.group(3), 0) == 0:
-            return int(m.group(2), 0)  # arg1 holds the done time
-        time.sleep(0.05)
-    pytest.fail(f"test mailbox op {op} not taken within {timeout} s")
-
-
-def mailbox_nowait(op: int, arg0: int = 0, arg1: int = 0) -> None:
-    """Post a mailbox operation that never completes (a Fatal Error)."""
-    cmd = (MAILBOX_MAGIC << 16) | op
-    openocd(
-        f"init; mww {MAILBOX_ADDR:#x} {arg0:#x}; mww {MAILBOX_ADDR + 4:#x} {arg1:#x}; "
-        f"mww {MAILBOX_ADDR + 8:#x} {cmd:#x}; shutdown"
-    )
 
 
 def write_word(addr: int, value: int) -> None:

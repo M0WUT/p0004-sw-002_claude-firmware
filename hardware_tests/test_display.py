@@ -1,15 +1,16 @@
 """The TFT, startup screen, colours, config prompts on the LCD and the Fatal Error
 screen (Build: Display and navigation, issue #50).
 
-The tests drive the test Application over SWD (see lcd.py): Soft Key presses through
-the override word, the screen through the UI state block and the shadow framebuffer,
-and test Warnings and Fatal Errors through the test mailbox. The panel itself has no
+Soft Key presses (the override word) and the screen (the UI state block and the shadow
+framebuffer) go over SWD (see lcd.py); settings, test Warnings and Fatal Errors are
+made over SCPI. The panel itself has no
 read-back path (issue #50, Q1), so only the manual test shows that the glass works:
 these prove the MCU side (SPI, DMA, backlight, and what was sent).
 """
 
 import re
 import time
+from functools import partial
 
 import pytest
 
@@ -17,7 +18,9 @@ from conftest import (
     PROMPT_RE,
     REPO,
     SCENARIOS,
+    APP,
     TEST_ENV,
+    TEST_RAM_ENV,
     build_cached,
     disturb_cycle_counter,
     hold_keys,
@@ -29,10 +32,6 @@ from lcd import (
     BACKGROUND,
     FACTORY_RESET,
     FATAL,
-    OP_BACKLIGHT,
-    OP_FATAL_IN_FLUSH,
-    OP_FATAL_BLOCKABLE,
-    OP_STORM,
     ORANGE,
     PROMPT,
     RED,
@@ -42,8 +41,7 @@ from lcd import (
     WHITE,
     goto_page,
     hold_sampling,
-    mailbox,
-    mailbox_nowait,
+    open_lcd,
     press,
     presses,
     read_state,
@@ -82,15 +80,9 @@ SERVICES = [
 
 
 @pytest.fixture
-def lcd(run_scenario):
-    """lcd(scenario="normal", ...) -> UartCapture, once the first page shows."""
-
-    def _run(name: str = "normal", **kw):
-        uart = run_scenario(name, **kw)
-        wait_page()
-        return uart
-
-    return _run
+def lcd(scpi_board):
+    """lcd(scenario="normal", ...) -> Scpi, once the first page shows (open_lcd)."""
+    return partial(open_lcd, scpi_board)
 
 
 def sysclk(uart) -> int:
@@ -126,7 +118,7 @@ def backlight_duty() -> float:
 
 
 def build_timestamp() -> str:
-    h = (REPO / ".pio/build" / TEST_ENV / "generated/version.h").read_text()
+    h = (REPO / ".pio/build" / TEST_RAM_ENV / "generated/version.h").read_text()
     m = re.search(r'#define BUILD_TIMESTAMP "([^"]+)"', h)
     assert m, "no BUILD_TIMESTAMP in generated/version.h"
     return m.group(1)
@@ -135,10 +127,10 @@ def build_timestamp() -> str:
 # ------------------------------------------------------------- TFT and rendering
 
 
-def test_tft_spi_setup(lcd):
+def test_tft_spi_setup(lcd, uart):
     """SPI4 drives the panel as master at <= 62.5 MHz on the sw-001 pins, with a
     DMA stream on its TX request."""
-    uart = lcd()
+    lcd()
     assert read_words(RCC + 0xF0)[0] & (1 << 13), "SPI4 clock not enabled"
     cfg1, cfg2 = read_words(SPI4 + 0x08, 2)
     assert cfg2 & (1 << 22), "SPI4 is not the master"
@@ -157,10 +149,10 @@ def test_tft_spi_setup(lcd):
     assert read_words(DMA1_S0 + 0x08)[0] == SPI4 + 0x20, "DMA1 Stream 0 -> SPI4 TXDR"
 
 
-def test_backlight_pwm(lcd):
+def test_backlight_pwm(lcd, uart):
     """PE5 is TIM15 CH1 PWM at 25 kHz, on after startup, and switched on only once
     the first full frame was flushed (no garbage at power-on)."""
-    uart = lcd()
+    lcd()
     moder = read_words(GPIOE)[0]
     afrl = read_words(GPIOE + 0x20)[0]
     assert (moder >> 10) & 3 == 2 and (afrl >> 20) & 0xF == 4, "PE5 not TIM15_CH1"
@@ -183,19 +175,21 @@ def test_backlight_pwm(lcd):
 
 def test_backlight_brightness_param(lcd):
     """DISPLAY's Backlight Config Parameter (5-100 %, default 100) changes the PWM
-    duty within 0.5 s when set through the generic path, and survives a reset."""
-    uart = lcd()
+    duty within 0.5 s when set over SCPI, and survives a reset."""
+    s = lcd(env=TEST_ENV)
+    assert s.parameter("DISPLAY", "backlight") == "100"
     assert abs(backlight_duty() - 1.0) < 0.02, "default is not 100 %"
-    mailbox(OP_BACKLIGHT, 40)
+    s.set_parameter("DISPLAY", "backlight", "40")
     time.sleep(0.5)
     assert abs(backlight_duty() - 0.40) < 0.02
-    mailbox(OP_BACKLIGHT, 3)  # below the 5 % minimum: refused
-    uart.wait_for(r"backlight -> 3: refused", 2)
+    s.write('SYST:GTE:PAR "DISPLAY","backlight",3')  # below the 5 % minimum
+    s.expect_error(-222)
     assert abs(backlight_duty() - 0.40) < 0.02
-    lcd(config=None)  # reset, keeping the stored config
+    s = lcd(env=TEST_ENV, config=None)  # reset, keeping the stored config
+    assert s.parameter("DISPLAY", "backlight") == "40"
     assert abs(backlight_duty() - 0.40) < 0.02, "Backlight not restored at boot"
     assert read_state().backlight_percent == 40
-    mailbox(OP_BACKLIGHT, 100)
+    s.set_parameter("DISPLAY", "backlight", "100")
 
 
 def test_frames_flushed_by_dma(lcd):
@@ -212,25 +206,28 @@ def test_frames_flushed_by_dma(lcd):
     assert 0 < after.full_frame_us < 20000, f"full frame took {after.full_frame_us} us"
 
 
-def test_ui_survives_update_storm(lcd):
+def test_ui_survives_update_storm(lcd, uart):
     """Two tasks change Status Values at ~1 kHz for 20 s while keys are pressed:
     no Fatal Error, no watchdog reset, flushes keep completing, and the page shows
-    the final values."""
-    uart = lcd()
+    the final values, as SCPI gives them."""
+    s = lcd()
     goto_page("Test Application")
     before = read_state()
     uart.clear()
-    mailbox(OP_STORM, 20000)
+    s.ok("TEST:STR 20000")
     end = time.time() + 20
     flushes = []
     while time.time() < end:
         presses([3, 2])  # scroll down and back up on the long page
         flushes.append(read_state().flushes)
-    m = uart.wait_for(r"Storm done a=(\d+) b=(\d+)", 5)
+    end = time.time() + 5
+    while s.query("TEST:STR?") == "1":
+        assert time.time() < end, "the storm didn't finish"
+        time.sleep(0.1)
     assert "FATAL" not in uart.text, "Fatal Error during the storm"
     assert "GTE boot" not in uart.text, "the board reset during the storm"
     assert flushes[0] > before.flushes and flushes[-1] > flushes[0], "flushes stalled"
-    a, b = m.group(1), m.group(2)
+    a, b = s.status(APP, "stormA"), s.status(APP, "stormB")
     st = wait_state(
         lambda s: s.row("Storm A") == a and s.row("Storm B") == b,
         1.5,
@@ -251,7 +248,7 @@ def test_startup_screen(run_scenario):
 
     The slow_start scenario holds the startup screen for 6 s (inside the
     Application's Initialise) so it can be snapshotted and pressed."""
-    uart = run_scenario("slow_start")
+    uart = run_scenario("slow_start", env=TEST_RAM_ENV)
     st = wait_state(
         lambda s: s.screen == STARTUP and "Test Application" in s.status_text,
         3,
@@ -363,41 +360,49 @@ def test_factory_reset_on_lcd(request, uart):
 
 
 FATALS = {
-    # context: (how, code, message, supplementary)
-    "running": ("fatal", 1450, "Test fatal error", "boom"),
-    "during-flush": ("flush", 1450, "Test fatal error", "during a flush"),
+    # context: (the SCPI command, or the boot scenario, that raises it; code; message;
+    # supplementary text)
+    "running": ("TEST:FAT", 1450, "Test fatal error", "boom"),
+    "during-flush": ("TEST:FAT:FLUS", 1450, "Test fatal error", "during a flush"),
     "config-load": ("eeprom_full", 20, "Config EEPROM full", "TEST_BIG"),
-    "stack-overflow": ("stack_overflow", 102, "Task stack overflow", "TEST_AUX"),
-    "ninth-warning": ("nine_warnings", 101, "More than 8 Warnings active", None),
+    "stack-overflow": ("TEST:STAC", 102, "Task stack overflow", "TEST_AUX"),
+    "ninth-warning": (
+        'TEST:WARN 9,"bench"',
+        101,
+        "More than 8 Warnings active",
+        "new Warning 1409",
+    ),
 }
 
 
-def raise_fatal(run_scenario, how: str) -> None:
-    if how == "flush":
-        run_scenario("normal")
-        wait_page()
-        mailbox(OP_FATAL_IN_FLUSH)
-        press(1)  # a page change: the Fatal Error is raised mid-DMA
-    elif how == "eeprom_full":
+def raise_fatal(lcd, run_scenario, how: str) -> None:
+    """Real EEPROM, so the Fatal Error is recorded."""
+    if how == "eeprom_full":
         with pytest.raises(pytest.fail.Exception):
             run_scenario(how)  # stops before the Application logs its scenario
-    else:
-        run_scenario(how)
+        return
+    s = lcd(env=TEST_ENV)
+    if how.startswith("TEST:WARN"):
+        s.warn(*range(1, 9))
+    s.check_queue_at_end = False  # SCPI stops with the Fatal Error
+    s.write(how)
+    if how == "TEST:FAT:FLUS":
+        assert s.query("*OPC?") == "1"
+        press(1)  # a page change: the Fatal Error is raised mid-DMA
 
 
 @pytest.mark.parametrize("context", list(FATALS))
-def test_fatal_error_screen(context, run_scenario):
+def test_fatal_error_screen(context, lcd, run_scenario):
     """In every context the whole screen shows the code, message and supplementary
     text, with no popup, and the backlight stays on. The legend shows only Soft Key
     4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress
     rises, then goes back to 0), change nothing; 10 s later it is still showing."""
     how, code, message, supp = FATALS[context]
-    raise_fatal(run_scenario, how)
+    raise_fatal(lcd, run_scenario, how)
     st = wait_state(lambda s: s.screen == FATAL, 15, "the Fatal Error screen")
     assert st.fatal[0] == f"Fatal Error {code}"
     assert st.fatal[1] == message
-    if supp is not None:
-        assert st.fatal[2] == supp
+    assert st.fatal[2] == supp
     assert st.popup_code == 0
     assert st.legend_visible
     assert st.legend == ["", "", "", "Restart"]
@@ -420,12 +425,12 @@ def test_fatal_error_screen(context, run_scenario):
 
 
 @pytest.mark.parametrize("context", ["running", "config-load"])
-def test_fatal_restart(context, run_scenario, uart):
+def test_fatal_restart(context, lcd, run_scenario, uart):
     """Holding Soft Key 4 for 3 s restarts the board (progress rises while held):
     it boots again after a software reset and reports the Fatal Error. Works both
     while running and in the boot code before the scheduler starts."""
     how, code, message, _ = FATALS[context]
-    raise_fatal(run_scenario, how)
+    raise_fatal(lcd, run_scenario, how)
     wait_state(lambda s: s.screen == FATAL, 15, "the Fatal Error screen")
     uart.clear()
     s1, s2 = hold_sampling(4, 3500, [1500, 2500])
@@ -435,11 +440,11 @@ def test_fatal_restart(context, run_scenario, uart):
     uart.wait_for(rf"Last Fatal Error: {code} {re.escape(message)}", 5)
 
 
-def test_fatal_hold_ignores_debugger(run_scenario, uart):
+def test_fatal_hold_ignores_debugger(lcd, run_scenario, uart):
     """A debugger that moves, resets and stops the cycle counter doesn't change how
     long the Restart hold takes: a 1.5 s hold shows the progress for the real time
     held, doesn't restart, and a 3.5 s hold afterwards does."""
-    raise_fatal(run_scenario, "fatal")
+    raise_fatal(lcd, run_scenario, "TEST:FAT")
     wait_state(lambda s: s.screen == FATAL, 15, "the Fatal Error screen")
     uart.clear()
     held, after = hold_sampling(
@@ -458,15 +463,15 @@ def test_fatal_hold_ignores_debugger(run_scenario, uart):
     uart.wait_for(r"^GTE reset reason=software", 5)
 
 
-def test_fatal_restart_blocked(run_scenario, uart):
+def test_fatal_restart_blocked(lcd, uart):
     """A Service can block the restart while a condition holds (the Thermal Service
     will, above the warning temperature, #52). Blocked: the cell reads "Blocked",
     the screen gives the reason, and a 4 s hold doesn't restart. Once the condition
     clears, the cell reads "Restart" within about 1 s and a 3 s hold restarts."""
-    run_scenario("normal")
-    wait_page()
+    s = lcd(env=TEST_ENV)
     write_word(RESTART_BLOCK_ADDR, RESTART_BLOCKED)
-    mailbox_nowait(OP_FATAL_BLOCKABLE)
+    s.check_queue_at_end = False
+    s.write("TEST:FAT:BLOC")
     st = wait_state(lambda s: s.screen == FATAL, 5, "the Fatal Error screen")
     assert st.fatal[0] == "Fatal Error 1451"
     st = wait_state(lambda s: s.legend[3] == "Blocked", 2, "Blocked")

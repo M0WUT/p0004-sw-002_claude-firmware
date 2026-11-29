@@ -29,4 +29,10 @@ enum class ServiceId : uint8_t {
 
 const char *ServiceName(ServiceId id);
 
+// The Service's keyword in SCPI headers, e.g. "OSSlicences" in
+// SYSTem:GTE:OSSlicences:STATus:LABel?. The upper-case start is the short form,
+// so it must differ from every other keyword's (see scpi_parser.h). Every
+// Instrument's Application is "APPLication".
+const char *ServiceKeyword(ServiceId id);
+
 }  // namespace gte
