@@ -1,9 +1,12 @@
 // The SCPI Service (issues #6, #15): one parser, one session, one error queue
-// and one IEEE 488.2 / SCPI-99 status model, for every transport. Only USB CDC
-// for now; TCP port 5025 comes with the Network Service (#46).
+// and one IEEE 488.2 / SCPI-99 status model, for both transports: the USB CDC
+// port while DTR is high, and TCP port 5025 (#46).
 //
-// The session belongs to the CDC port while DTR is high. With DTR low, input is
-// thrown away unanswered. The error queue is kept when the session ends.
+// There is one session in total. It belongs to whoever connects first, until
+// they disconnect or it has been idle for 10 minutes; anyone else is turned
+// away with a Warning (TCP is closed, CDC input is thrown away unanswered). A
+// CDC port left waiting with DTR high takes a free session with its next whole
+// line. The error queue is kept when a session ends.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +23,7 @@ GTE_ERROR_CODE(kScpiTableFull, 1101, kFatal, "SCPI command table full");
 GTE_ERROR_CODE(kScpiHashCollision, 1102, kFatal,
                "SCPI command hash collision or duplicate");
 GTE_ERROR_CODE(kScpiHeaderTooLong, 1103, kFatal, "SCPI header too long");
+GTE_ERROR_CODE(kScpiSessionRefused, 1104, kWarning, "SCPI session refused");
 static_assert(CodeBelongsTo(kScpiTableFull.code, ServiceId::kScpi),
               "SCPI codes are 1101-1199");
 
@@ -90,6 +94,8 @@ class ScpiService : public BaseService,
  public:
   static constexpr size_t kMaxLine = 255;
   static constexpr const char *kDiagKey = "GTE-ENGINEERING";
+  static constexpr uint16_t kTcpPort = 5025;
+  static constexpr uint32_t kDefaultIdleS = 600;
 
   ScpiService() : BaseService(ServiceId::kScpi, TaskSettings{2, 2048, 2}) {}
   const char *DisplayName() const override { return "SCPI"; }
@@ -103,6 +109,7 @@ class ScpiService : public BaseService,
   ScpiParser &parser() { return parser_; }
   bool diag_unlocked() const { return diag_unlocked_; }
   void set_diag_unlocked(bool on) { diag_unlocked_ = on; }
+  void set_idle_s(uint32_t s) { idle_ms_ = s * 1000; }
   // Add a SCPI-99 error with its standard text, plus optional info.
   void PushError(int16_t code, const char *info = nullptr);
 
@@ -117,12 +124,37 @@ class ScpiService : public BaseService,
   bool Allowed(uint8_t flags) override;
 
   static void OnWarning(void *self, const Warning &warning, bool is_new);
+  // Who holds the session. A TCP session is on one of NETWORK's SCPI sockets.
+  enum class Owner : uint8_t { kNone, kUsb, kTcp };
+  static constexpr size_t kTcpSockets = 2;  // one session, one to turn away
+
+  void PollUsb();
+  void PollTcp(size_t i, uint32_t now);
+  void Claim(Owner owner, const char *peer);
+  void Release(const char *why = "");
+  void DropLine();
+  void Listen(size_t i);
+  void Refuse(const char *who);
+  void HangUp(size_t i, uint32_t now);
+  void OwnerText(char *buf, size_t size) const;
+  void Feed(const uint8_t *data, size_t size);
   void Feed(uint8_t c);
   void RunLine();
 
   ScpiParser parser_;
   ScpiStatus status_;
-  bool session_ = false;
+  Owner owner_ = Owner::kNone;
+  size_t tcp_index_ = 0;  // the session's socket, while it is TCP's
+  char peer_[16] = {};    // and its client's address
+  uint32_t last_active_ms_ = 0;
+  uint32_t idle_ms_ = kDefaultIdleS * 1000;
+  bool usb_open_ = false;
+  bool usb_skip_ = false;  // inside a line already thrown away in part
+  struct TcpPort {
+    bool hanging_up = false;
+    uint32_t since_ms = 0;
+  };
+  TcpPort tcp_[kTcpSockets];
   bool diag_unlocked_ = false;
   char line_[kMaxLine + 2] = {};  // plus a CR before the LF
   size_t line_len_ = 0;

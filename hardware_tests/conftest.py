@@ -600,6 +600,12 @@ def scpi_board(request, uart):
         s = open_scpi(uart, product)
         s.firmware = fw
         sessions.append(s)
+        if env == ENV:
+            # The bench has no internet: shipping firmware would hold an NTP Warning.
+            # (The test Application builds start with NTP off.)
+            if s.query('SYST:GTE:PAR? "NETWORK","useNtp"') == "1":
+                s.write('SYST:GTE:PAR "NETWORK","useNtp",OFF')
+                time.sleep(0.2)
         s.write("*CLS")
         if unlock:
             s.ok(f'DIAG:UNL "{DIAG_KEY}"')

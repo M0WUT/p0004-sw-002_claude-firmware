@@ -17,7 +17,8 @@ def par(s, name: str, extra: str = "") -> str:
 def test_service_catalog(scpi):
     """Exactly the registered Services, quoted, upper case, in ServiceId order."""
     assert scpi.query("SYST:GTE:CAT?") == (
-        '"CORE","USB_DEVICE","SCPI","APPLICATION_TEST","TEST_AUX","OSS_LICENCES"'
+        '"CORE","NETWORK","DISPLAY","UI","USB_DEVICE","SCPI",'
+        '"APPLICATION_TEST","TEST_AUX","OSS_LICENCES"'
     )
 
 

@@ -45,6 +45,10 @@ void UniqueIdString(char *buf, size_t size);
 // 8 is Application Logging; bits 9-12 belong to the Application Service.
 void SetOperationCondition(uint16_t mask, bool on);
 
+// Hold back clock corrections (while Application Logging is on, issue #30).
+// One that arrives meanwhile is applied when they are released.
+void HoldClockCorrections(bool on);
+
 // Restart now (reset reason: software), logging why.
 [[noreturn]] void Restart(const char *source, const char *why);
 // Factory Reset: rebuild config storage from scratch, then restart. The MAC is

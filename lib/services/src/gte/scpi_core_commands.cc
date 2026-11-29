@@ -16,6 +16,7 @@
 #include "gte/fatal.h"
 #include "gte/gte.h"
 #include "gte/logging_helper.h"
+#include "gte/network_service.h"
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
 
@@ -433,6 +434,23 @@ void DiagHang(ScpiCall *c) {
   log().Log("SCPI", LogLevel::kInfo, 0,
             "DIAG:HANG: the SCPI task stops checking in");
   for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
+}
+
+void DiagNetworkLink(ScpiCall *c) {
+  int32_t on;
+  if (c->ExpectParams(1) && c->IntegerParam(0, 0, 1, &on))
+    network().SetPhyPower(on != 0);
+}
+
+void DiagNetworkRenew(ScpiCall *c) {
+  if (c->ExpectParams(0) && !network().RenewLease())
+    c->Error(scpi_errors::kSettingsConflict, "No DHCP lease");
+}
+
+void DiagScpiIdle(ScpiCall *c) {
+  int32_t s;
+  if (c->ExpectParams(1) && c->IntegerParam(0, 1, 86400, &s))
+    Scpi(c)->set_idle_s(static_cast<uint32_t>(s));
 }
 
 void DiagCommandCatalog(ScpiCall *c) {
@@ -894,6 +912,43 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * group: Engineering
    */
   r->Register("DIAGnostic:HANG", DiagHang, scpi, kScpiProtected);
+
+  /** @scpi
+   * command: DIAGnostic:NETWork:LINK
+   * form: set
+   * syntax: DIAGnostic:NETWork:LINK <0|1>
+   * brief: Power the Ethernet PHY down (0) or up (1), so the link drops or returns.
+   * details: Lasts until the next restart.
+   * param: state | integer 0-1 | 0 drops the link
+   * errors: -203, -222
+   * group: Engineering
+   * example: DIAG:NETW:LINK 0 | The Ethernet link drops, as if the cable were unplugged.
+   */
+  r->Register("DIAGnostic:NETWork:LINK", DiagNetworkLink, scpi, kScpiProtected);
+
+  /** @scpi
+   * command: DIAGnostic:NETWork:RENew
+   * form: event
+   * brief: Renew the DHCP lease now.
+   * details: Without a lease, adds -221 and does nothing.
+   * errors: -203, -221
+   * group: Engineering
+   */
+  r->Register("DIAGnostic:NETWork:RENew", DiagNetworkRenew, scpi,
+              kScpiProtected);
+
+  /** @scpi
+   * command: DIAGnostic:SCPI:IDLE
+   * form: set
+   * syntax: DIAGnostic:SCPI:IDLE <seconds>
+   * brief: Set how long a SCPI session may be idle before it is released.
+   * details: 600 s at every start.
+   * param: seconds | integer 1-86400 | Idle time
+   * errors: -203, -222
+   * group: Engineering
+   * example: DIAG:SCPI:IDLE 600 | An idle session is released after 10 minutes.
+   */
+  r->Register("DIAGnostic:SCPI:IDLE", DiagScpiIdle, scpi, kScpiProtected);
 
   /** @scpi
    * command: DIAGnostic:COMMand:CATalog

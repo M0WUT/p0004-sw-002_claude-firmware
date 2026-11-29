@@ -6,7 +6,25 @@
 
 namespace gte {
 
+namespace {
+
+// A short critical section. PRIMASK is put back as it was, so it also works in
+// the Fatal Error loop, where interrupts stay masked.
+class IrqLock {
+ public:
+  IrqLock() : primask_(__get_PRIMASK()) { __disable_irq(); }
+  ~IrqLock() { __set_PRIMASK(primask_); }
+  IrqLock(const IrqLock &) = delete;
+  IrqLock &operator=(const IrqLock &) = delete;
+
+ private:
+  uint32_t primask_;
+};
+
+}  // namespace
+
 uint64_t TimeHelper::UptimeMs() {
+  IrqLock lock;
   // Extend millis() past its 49-day wrap.
   uint32_t m = millis();
   if (m < last_millis_) high_ += 1ULL << 32;
@@ -15,12 +33,32 @@ uint64_t TimeHelper::UptimeMs() {
 }
 
 uint64_t TimeHelper::NowMs() {
+  IrqLock lock;
   return static_cast<uint64_t>(static_cast<int64_t>(UptimeMs()) + offset_ms_);
 }
 
-void TimeHelper::SetTime(uint64_t epoch_ms) {
-  offset_ms_ =
+bool TimeHelper::SetTime(uint64_t epoch_ms) {
+  IrqLock lock;
+  const int64_t offset =
       static_cast<int64_t>(epoch_ms) - static_cast<int64_t>(UptimeMs());
+  if (held_) {
+    pending_ms_ = offset;
+    pending_ = true;
+    return false;
+  }
+  offset_ms_ = offset;
+  return true;
+}
+
+bool TimeHelper::HoldCorrections(bool on) {
+  IrqLock lock;
+  held_ = on;
+  const bool apply = !on && pending_;
+  if (apply) {
+    offset_ms_ = pending_ms_;
+    pending_ = false;
+  }
+  return apply;
 }
 
 void TimeHelper::Format(char *buf, size_t size) {

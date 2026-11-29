@@ -9,8 +9,10 @@
 #include "gte/fatal.h"
 #include "gte/gte.h"
 #include "gte/logging_helper.h"
+#include "gte/network_service.h"
 #include "gte/service_helper.h"
 #include "gte/usb_device_service.h"
+#include "gte/watchdog.h"
 
 namespace gte {
 
@@ -187,6 +189,9 @@ void ScpiService::Initialise() {
   size_t n = log().Warnings(active, kMaxWarnings);
   for (size_t i = 0; i < n; i++) OnWarning(this, active[i], true);
   log().AddWarningListener(OnWarning, this);
+  static_assert(sizeof(NetworkService::kScpiSockets) == kTcpSockets);
+  LogInfof("Idle sessions are released after %u s",
+           static_cast<unsigned>(idle_ms_ / 1000));
 }
 
 void ScpiService::OnWarning(void *self, const Warning &w, bool is_new) {
@@ -252,12 +257,66 @@ class CdcOutput : public Print {
   }
 };
 
+// Responses gathered into whole segments. A client that takes nothing for
+// kStallMs loses the connection; until then the SCPI task waits for it,
+// checking in with the watchdog.
+class TcpOutput : public Print {
+ public:
+  TcpOutput(uint8_t socket, int watchdog_id)
+      : socket_(socket), watchdog_id_(watchdog_id) {}
+  size_t write(uint8_t c) override { return write(&c, 1); }
+  size_t write(const uint8_t *buf, size_t n) override {
+    for (size_t i = 0; i < n; i++) {
+      if (used_ == sizeof(buf_)) Send();
+      buf_[used_++] = buf[i];
+    }
+    return n;
+  }
+  void Send() {
+    size_t done = 0;
+    uint32_t moved = millis();
+    while (done < used_ && !dead_) {
+      const size_t n = network().TcpWrite(socket_, buf_ + done, used_ - done);
+      if (n) {
+        done += n;
+        moved = millis();
+        continue;
+      }
+      const auto state = network().GetTcpState(socket_);
+      if (state != NetworkService::TcpState::kOpen &&
+          state != NetworkService::TcpState::kPeerClosed) {
+        dead_ = true;
+      } else if (millis() - moved > kStallMs) {
+        network().TcpClose(socket_);
+        dead_ = true;
+      }
+      watchdog().Checkin(watchdog_id_);
+      vTaskDelay(1);
+    }
+    used_ = 0;
+  }
+
+ private:
+  static constexpr uint32_t kStallMs = 5000;
+  uint8_t socket_;
+  int watchdog_id_;
+  bool dead_ = false;
+  size_t used_ = 0;
+  uint8_t buf_[512];
+};
+
 }  // namespace
 
 void ScpiService::RunLine() {
-  CdcOutput out;
-  parser_.Execute(line_, &out, this);
-  usb_device().CdcFlush();
+  if (owner_ == Owner::kTcp) {
+    TcpOutput out(NetworkService::kScpiSockets[tcp_index_], watchdog_id);
+    parser_.Execute(line_, &out, this);
+    out.Send();
+  } else {
+    CdcOutput out;
+    parser_.Execute(line_, &out, this);
+    usb_device().CdcFlush();
+  }
 }
 
 void ScpiService::Feed(uint8_t c) {
@@ -267,7 +326,8 @@ void ScpiService::Feed(uint8_t c) {
       PushError(scpi_errors::kInputBufferOverrun);
     } else {
       line_[line_len_] = 0;
-      RunLine();
+      if (owner_ == Owner::kNone) Claim(Owner::kUsb, "");
+      if (line_len_) RunLine();
     }
     line_len_ = 0;
     overrun_ = false;
@@ -281,14 +341,71 @@ void ScpiService::Feed(uint8_t c) {
   line_[line_len_++] = static_cast<char>(c);
 }
 
-void ScpiService::Tick() {
+void ScpiService::Feed(const uint8_t *data, size_t size) {
+  for (size_t i = 0; i < size; i++) Feed(data[i]);
+  last_active_ms_ = millis();
+}
+
+// ------------------------------------------------------------- the session
+
+void ScpiService::OwnerText(char *buf, size_t size) const {
+  if (owner_ == Owner::kTcp)
+    snprintf(buf, size, "TCP %s", peer_);
+  else
+    snprintf(buf, size, "USB");
+}
+
+void ScpiService::Claim(Owner owner, const char *peer) {
+  if (owner == Owner::kTcp) DropLine();  // USB's, if it had begun one
+  owner_ = owner;
+  snprintf(peer_, sizeof(peer_), "%s", peer);
+  last_active_ms_ = millis();
+  char who[24];
+  OwnerText(who, sizeof(who));
+  LogInfof("Session opened: %s", who);
+}
+
+void ScpiService::Release(const char *why) {
+  LogInfof("Session released: %s%s", owner_ == Owner::kTcp ? "TCP" : "USB",
+           why);
+  DropLine();
+  owner_ = Owner::kNone;
+}
+
+// Forget a half-received line. If it was USB's, the rest of it is still to
+// come, and must not run as a command of its own.
+void ScpiService::DropLine() {
+  if (owner_ != Owner::kTcp && (line_len_ || overrun_)) usb_skip_ = true;
+  line_len_ = 0;
+  overrun_ = false;
+}
+
+void ScpiService::Refuse(const char *who) {
+  char holder[24];
+  OwnerText(holder, sizeof(holder));
+  Warnf(kScpiSessionRefused, "%s, while %s holds it", who, holder);
+}
+
+void ScpiService::HangUp(size_t i, uint32_t now) {
+  network().TcpDisconnect(NetworkService::kScpiSockets[i]);
+  tcp_[i].hanging_up = true;
+  tcp_[i].since_ms = now;
+}
+
+void ScpiService::PollUsb() {
   UsbDeviceService &usb = usb_device();
   const bool open = usb.CdcSessionOpen();
-  if (open != session_) {
-    session_ = open;
-    line_len_ = 0;
-    overrun_ = false;
-    LogInfo(open ? "Session opened: USB" : "Session released: USB");
+  if (open != usb_open_) {
+    usb_open_ = open;
+    if (open && owner_ == Owner::kNone) {
+      Claim(Owner::kUsb, "");
+    } else if (open) {
+      Refuse("USB");
+    } else {
+      if (owner_ != Owner::kTcp) DropLine();
+      if (owner_ == Owner::kUsb) Release();
+      usb_skip_ = false;
+    }
   }
   if (!open) {
     usb.CdcDiscardInput();
@@ -296,8 +413,93 @@ void ScpiService::Tick() {
   }
   uint8_t buf[64];
   size_t n;
-  while ((n = usb.CdcRead(buf, sizeof(buf))) > 0)
-    for (size_t i = 0; i < n; i++) Feed(buf[i]);
+  while ((n = usb.CdcRead(buf, sizeof(buf))) > 0) {
+    if (owner_ == Owner::kTcp) {
+      usb_skip_ = buf[n - 1] != '\n';
+      continue;
+    }
+    for (size_t i = 0; i < n; i++) {
+      if (!usb_skip_)
+        Feed(buf[i]);
+      else if (buf[i] == '\n')
+        usb_skip_ = false;
+    }
+    if (owner_ == Owner::kUsb) last_active_ms_ = millis();
+  }
+}
+
+void ScpiService::Listen(size_t i) {
+  tcp_[i].hanging_up = false;
+  network().TcpListen(NetworkService::kScpiSockets[i], kTcpPort);
+}
+
+void ScpiService::PollTcp(size_t i, uint32_t now) {
+  using State = NetworkService::TcpState;
+  constexpr uint32_t kHangUpMs = 1000;  // for the peer to answer our FIN
+  constexpr int kMaxChunks = 16;        // per Tick, so USB gets its turn
+  const uint8_t socket = NetworkService::kScpiSockets[i];
+  const bool mine = owner_ == Owner::kTcp && tcp_index_ == i;
+  State state = network().GetTcpState(socket);
+
+  if (state == State::kClosed) {
+    if (mine) Release();
+    Listen(i);
+    return;
+  }
+  if (state == State::kListening) return;
+  if (tcp_[i].hanging_up) {
+    if (now - tcp_[i].since_ms >= kHangUpMs) network().TcpClose(socket);
+    return;
+  }
+  if (state == State::kBusy) return;
+  if (!mine) {
+    char peer[16];
+    network().TcpPeer(socket, peer, sizeof(peer));
+    if (owner_ != Owner::kNone) {
+      HangUp(i, now);
+      char who[24];
+      snprintf(who, sizeof(who), "TCP %s", peer);
+      Refuse(who);
+      return;
+    }
+    tcp_index_ = i;
+    Claim(Owner::kTcp, peer);
+  }
+  for (int chunk = 0; chunk < kMaxChunks; chunk++) {
+    // Looked at before reading: once the client has closed, what is there to
+    // read is all there will be.
+    state = network().GetTcpState(socket);
+    if (state != State::kOpen && state != State::kPeerClosed) return;
+    uint8_t buf[64];
+    const size_t n = network().TcpRead(socket, buf, sizeof(buf));
+    if (n) {
+      Feed(buf, n);
+      watchdog().Checkin(watchdog_id);
+      continue;
+    }
+    if (state == State::kPeerClosed) {
+      HangUp(i, now);
+      Release();
+      // Listen again before serving the other socket (the W5500 has no
+      // backlog): logging the release gave the close time to finish.
+      if (network().GetTcpState(socket) == State::kClosed) Listen(i);
+    }
+    return;
+  }
+}
+
+void ScpiService::Tick() {
+  const uint32_t now = millis();
+  PollUsb();
+  // The session's own socket first: a client that closes and reconnects at once
+  // must find the session free.
+  const size_t first = tcp_index_;
+  PollTcp(first, now);
+  PollTcp(1 - first, now);
+  if (owner_ != Owner::kNone && millis() - last_active_ms_ >= idle_ms_) {
+    if (owner_ == Owner::kTcp) HangUp(tcp_index_, now);
+    Release(" (idle)");
+  }
 }
 
 }  // namespace gte

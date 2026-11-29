@@ -724,6 +724,12 @@ void OperationSet(gte::ScpiCall *c) {
     gte::SetOperationCondition(1 << 9, on != 0);
 }
 
+void HoldSet(gte::ScpiCall *c) {
+  int32_t on;
+  if (c->ExpectParams(1) && c->IntegerParam(0, 0, 1, &on))
+    gte::HoldClockCorrections(on != 0);
+}
+
 void Nothing(gte::ScpiCall *c) { (void)c; }
 
 }  // namespace
@@ -797,6 +803,16 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
    * group: Test Application
    */
   r->Register("TEST:OPERation", OperationSet);
+
+  /** @scpi
+   * command: TEST:HOLD
+   * form: set
+   * syntax: TEST:HOLD <0|1>
+   * brief: Hold back clock corrections, as Application Logging does.
+   * param: state | integer 0-1 | 1 holds them
+   * group: Test Application
+   */
+  r->Register("TEST:HOLD", HoldSet);
 
   if (g_scenario == kScpiTableFull) {
     // Far more than the table holds: the first that doesn't fit is a Fatal

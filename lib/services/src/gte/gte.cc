@@ -14,6 +14,7 @@
 #include "gte/fatal.h"
 #include "gte/i2c_bus.h"
 #include "gte/logging_helper.h"
+#include "gte/network_service.h"
 #include "gte/oss_licences_service.h"
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
@@ -67,12 +68,18 @@ void UniqueIdString(char *buf, size_t size) {
   if (size) buf[n < size ? n : size - 1] = 0;
 }
 
+void HoldClockCorrections(bool on) {
+  if (g_time.HoldCorrections(on))
+    HelperLog("TimeHelper", LogLevel::kInfo, "Held clock correction applied");
+}
+
 void SetOperationCondition(uint16_t mask, bool on) {
   g_scpi.status().SetOperCondition(mask, on);
 }
 
 void Restart(const char *source, const char *why) {
   g_log.Log(source, LogLevel::kInfo, 0, why);
+  network().Shutdown();
   Serial.flush();
   delay(20);
   NVIC_SystemReset();
@@ -250,6 +257,7 @@ void Start() {
     snprintf(m, sizeof(m), "MAC %02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1],
              mac[2], mac[3], mac[4], mac[5]);
     g_log.Log("CORE", LogLevel::kInfo, 0, m);
+    network().SetMac(mac);
   }
   CheckFactoryReset();
   GteTestBeforeConfig();
@@ -259,6 +267,7 @@ void Start() {
   g_services.RegisterService(&g_core);
   g_services.RegisterService(&display());
   g_services.RegisterService(&ui());
+  g_services.RegisterService(&network());
   g_services.RegisterService(&g_usb_device);
   g_services.RegisterService(&g_scpi);
   g_services.RegisterService(&g_oss_licences);

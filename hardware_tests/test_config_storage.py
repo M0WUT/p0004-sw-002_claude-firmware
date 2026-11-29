@@ -29,7 +29,7 @@ from conftest import (
 
 pytestmark = pytest.mark.hardware
 
-CORE, DISPLAY, UI, USB_DEVICE, SCPI = 0, 3, 4, 8, 10
+CORE, NETWORK, DISPLAY, UI, USB_DEVICE, SCPI = 0, 1, 3, 4, 8, 10
 APP, AUX, OSS_LICENCES = 13, 14, 16
 KEY1, KEY4 = 1 << 0, 1 << 3
 
@@ -292,7 +292,7 @@ def test_factory_reset_keys_at_power_on(run_scenario, uart):
     assert "Count (count): 20" in config_lines(uart, "APPLICATION_TEST")
 
     # Factory Reset with no Application registered: afterwards only Core's own
-    # Services (CORE, DISPLAY, UI, USB_DEVICE, SCPI, OSS_LICENCES) have blocks,
+    # Services (CORE, NETWORK, DISPLAY, UI, USB_DEVICE, SCPI, OSS_LICENCES) have blocks,
     # so the Application's and TEST_AUX's blocks were reclaimed.
     uart.clear()
     reset_with(SCENARIOS["no_app"], keys=KEY1 | KEY4)
@@ -305,6 +305,7 @@ def test_factory_reset_keys_at_power_on(run_scenario, uart):
         CORE,
         DISPLAY,
         UI,
+        NETWORK,
         USB_DEVICE,
         SCPI,
         OSS_LICENCES,
