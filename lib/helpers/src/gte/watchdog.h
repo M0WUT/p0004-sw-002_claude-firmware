@@ -14,8 +14,14 @@ class Watchdog {
   static constexpr uint32_t kDefaultDeadlineMs = 2000;
   static constexpr size_t kMaxTasks = 32;
 
-  int RegisterTask(const char *name, uint32_t deadline_ms = kDefaultDeadlineMs);
+  // Before Start(). `task` (a FreeRTOS handle) lets CheckinCurrent() find it.
+  int RegisterTask(const char *name, uint32_t deadline_ms = kDefaultDeadlineMs,
+                   void *task = nullptr);
   void Checkin(int id);
+  // Check in the calling task, if it's registered. For code that may block for
+  // longer than a deadline, bounded by timeouts of its own, such as card and
+  // stick transfers.
+  void CheckinCurrent();
   void Start();  // starts the IWDG and the supervisor task (just before the
                  // scheduler)
   static void Feed();
@@ -26,6 +32,7 @@ class Watchdog {
     const char *name;
     uint32_t deadline_ms;
     volatile uint32_t last_ms;
+    void *task;
   };
   Entry tasks_[kMaxTasks];
   size_t count_ = 0;

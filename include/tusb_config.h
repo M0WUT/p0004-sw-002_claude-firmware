@@ -12,7 +12,7 @@
   ((uint32_t)(((uint64_t)(t) * 1000u) / configTICK_RATE_HZ))
 #endif
 
-// ---- Device: CDC only for now; MSC joins with the Storage Service (#47).
+// ---- Device: CDC (SCPI) and MSC (the SD card and USB stick drives, #47).
 #define CFG_TUD_ENABLED 1
 #define CFG_TUD_MAX_SPEED OPT_MODE_FULL_SPEED
 #define CFG_TUD_ENDPOINT0_SIZE 64
@@ -24,7 +24,18 @@
 #define CFG_TUD_CDC_RX_BUFSIZE 512
 #define CFG_TUD_CDC_TX_BUFSIZE 512
 #define CFG_TUD_CDC_EP_BUFSIZE 64
-#define CFG_TUD_MSC 0
+#define CFG_TUD_MSC 1
+// One card or stick transfer. Bigger is faster; the Storage Service has a
+// buffer the same size.
+#define CFG_TUD_MSC_EP_BUFSIZE 16384
 
-// ---- Host: off until the USB_HOST Service (#47).
-#define CFG_TUH_ENABLED 0
+// ---- Host: one USB stick, no hubs (the USB_HOST Service).
+#define CFG_TUH_ENABLED 1
+#define CFG_TUH_MAX_SPEED OPT_MODE_FULL_SPEED
+#define CFG_TUH_ENUMERATION_BUFSIZE 256
+#define CFG_TUH_HUB 0
+#define CFG_TUH_DEVICE_MAX 1
+#define CFG_TUH_MSC 1
+#define CFG_TUH_MSC_MAXLUN 4
+#define CFG_TUH_MEM_ALIGN __attribute__((aligned(32)))
+#define CFG_TUH_TASK_EVENTS_PER_RUN 16

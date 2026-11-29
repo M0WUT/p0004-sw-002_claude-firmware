@@ -10,15 +10,22 @@
 
 namespace gte {
 
-int Watchdog::RegisterTask(const char *name, uint32_t deadline_ms) {
+int Watchdog::RegisterTask(const char *name, uint32_t deadline_ms, void *task) {
   if (count_ >= kMaxTasks) return -1;
-  tasks_[count_] = Entry{name, deadline_ms, millis()};
+  tasks_[count_] = Entry{name, deadline_ms, millis(), task};
   return static_cast<int>(count_++);
 }
 
 void Watchdog::Checkin(int id) {
   if (id >= 0 && static_cast<size_t>(id) < count_)
     tasks_[id].last_ms = millis();
+}
+
+void Watchdog::CheckinCurrent() {
+  if (xTaskGetSchedulerState() != taskSCHEDULER_RUNNING) return;
+  const void *task = xTaskGetCurrentTaskHandle();
+  for (size_t i = 0; i < count_; i++)
+    if (tasks_[i].task == task) tasks_[i].last_ms = millis();
 }
 
 void Watchdog::Feed() { IWDG1->KR = 0xAAAA; }

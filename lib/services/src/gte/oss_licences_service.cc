@@ -40,6 +40,11 @@ constexpr char kNadlerHeap[] =
     "LicenseRef-Nadler-heap (https://github.com/stm32duino/STM32FreeRTOS/"
     "blob/10.3.2/portable/MemMang/heap_useNewlib_ST.c)";
 
+// FatFs's own licence, written at the top of ff.c.
+constexpr char kFatFs[] =
+    "LicenseRef-FatFs (https://github.com/stm32duino/FatFs/blob/4.0.4/src/"
+    "ff.c)";
+
 // "<prefix> <major>.<minor>.<patch>" from a version packed as
 // major << 24 | minor << 16 | patch << 8.
 void FormatVersion(char *buf, size_t size, const char *prefix,
@@ -105,6 +110,12 @@ void OssLicencesService::GetStatus(StatusList *list) {
   // Pinned by commit in platformio.ini; its header's own version macro is
   // stale.
   list->StaticText("vrekrerScpi", "Vrekrer SCPI parser 0.6.1 (d5354a0)", kMit);
+  // Only STM32SD's card driver: its SD class is GPL, and isn't built
+  // (scripts/no_gpl_sd.py).
+  list->StaticText("stm32sd", "STM32duino STM32SD 1.5.0 (card driver)", kBsd3);
+  list->StaticText("fatfs", "FatFs R0.15 (ChaN)", kFatFs);
+  list->StaticText("fatfsGlue", "STM32duino FatFs 4.0.4 (ST's disk layer)",
+                   kBsd3);
   list->StaticText("newlib", newlib_, kNewlib);
   list->StaticText("gccRuntime", gcc_, kGcc);
   if (app_) app_->Acknowledge(list);

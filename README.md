@@ -31,6 +31,12 @@ From the SCPI build on, tests drive the firmware over SCPI on the LCD Board's US
 
 No IO Board or Instrument Board exists yet, so tests that need one are expected to fail (xfail). Once the bench has them, `--require-io-board` and `--require-instrument-board` make those tests count.
 
+The storage tests need a microSD card and a USB stick fitted. They only add and remove their own files (`T-*`), except the Format tests and a few others, which **erase** a medium if its root holds a file named `GTE-TEST-MEDIA` and skip if it doesn't. Raw access to the two drives needs this udev rule (`/etc/udev/rules.d/70-gte-storage.rules`), which also keeps the desktop from mounting them:
+
+```
+SUBSYSTEM=="block", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4004", GROUP="plugdev", MODE="0660", ENV{UDISKS_AUTO}="0"
+```
+
 The network tests also need an isolated Ethernet link to the LCD Board, with this PC at 10.42.0.1/24 as its DHCP server (dnsmasq, systemd unit `usb-dhcp`). They skip if the PC has no such address. To cover everything, that server should also offer 10.42.0.1 as DNS, resolve `ntp.gte.test` to it, and give 2-minute leases. Two tests take the NetworkManager profile `usb-dhcp-server` down for a while, so DHCP goes unanswered. The test Application starts with NTP off, because the bench has no internet.
 
 ## Code style
@@ -38,7 +44,7 @@ The network tests also need an isolated Ethernet link to the LCD Board, with thi
 Enforced by `hardware_tests/test_harness.py` on every commit (see Testing):
 
 - **Python:** formatted with [black](https://black.readthedocs.io/), clean [flake8](https://flake8.pycqa.org/) (defaults, `max-line-length = 88`, see `.flake8`), and clean [pyright](https://github.com/microsoft/pyright) in `standard` mode, as Pylance's "Standard" type checking (`pyrightconfig.json`).
-- **C++:** the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html): formatted with clang-format (`.clang-format`, Google style) and a clean [cpplint](https://github.com/cpplint/cpplint) run. Third-party code (STM32duino's generic variant files, the FreeRTOS config copy, vendored TinyUSB in `lib/tinyusb`, and the Vrekrer SCPI parser fetched by PlatformIO) is left as delivered.
+- **C++:** the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html): formatted with clang-format (`.clang-format`, Google style) and a clean [cpplint](https://github.com/cpplint/cpplint) run. Third-party code (STM32duino's generic variant files, the FreeRTOS config copy, vendored TinyUSB in `lib/tinyusb`, and the SCPI parser, STM32SD and FatFs fetched by PlatformIO) is left as delivered, except for what `lib/tinyusb/README.md` lists.
 - **Exception:** anything inside a `/** @scpi ... */` block is exempt from linting, because the SCPI manual generator reads it as written.
 
 The tools are pinned in `hardware_tests/requirements.txt`.

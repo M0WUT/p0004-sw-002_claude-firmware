@@ -1,7 +1,7 @@
 {
   "name": "tinyusb",
   "version": "0.21.0",
-  "description": "TinyUSB 0.21.0 (hathach/tinyusb tag 0.21.0, dae3f9a), vendored as delivered: core, classes and the Synopsys dwc2 port only. Configured by include/tusb_config.h.",
+  "description": "TinyUSB 0.21.0 (hathach/tinyusb tag 0.21.0, dae3f9a), vendored (one local fix, see README.md): core, classes and the Synopsys dwc2 port only. Configured by include/tusb_config.h.",
   "build": {
     "srcDir": "src",
     "includeDir": "src",

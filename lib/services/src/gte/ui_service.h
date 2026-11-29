@@ -15,6 +15,10 @@
 // Application pages, where it hides 5 s after the last press; the first press
 // after that only shows it again. A new Warning pops up for 2 s over the page
 // (several queue); keys keep working underneath.
+//
+// A Service's actions (Format, issue #47) are rows after its values. Choosing
+// one asks first (hold Yes 3 s). While a Format runs, whoever started it, a
+// progress overlay covers the page and no key does anything.
 #pragma once
 #include <lvgl.h>
 
@@ -41,7 +45,8 @@ class UiService : public BaseService {
   static constexpr int kVisibleRows = 6;  // 18 px rows above the legend
   static constexpr uint32_t kLegendHideMs = 5000;
   static constexpr uint32_t kPopupMs = 2000;
-  static constexpr uint32_t kEditorHoldMs = 2000;  // "hold 2 s" shortcuts
+  static constexpr uint32_t kEditorHoldMs = 2000;   // "hold 2 s" shortcuts
+  static constexpr uint32_t kConfirmHoldMs = 3000;  // "hold 3 s": it destroys
 
   // ---- Display task / boot code only.
   void CreateWidgets();  // the legend, popup and indicators (lv_layer_top)
@@ -69,6 +74,9 @@ class UiService : public BaseService {
     kClear,
     kClearAll,
     kAppKey,
+    kAction,
+    kActionNo,
+    kActionYes,
   };
   struct Binding {
     const char *label = "";
@@ -93,11 +101,14 @@ class UiService : public BaseService {
   void ShowPage(bool page_changed);
   void BuildRows();  // read the page's values; true rows into row_text_
   void DrawRows();   // the visible rows, the selection
+  const ServiceAction *SelectedAction() const;
   void UpdateBindings();
   void Run(Action a, int key);
   void Keys(uint32_t now);
   void Popups(uint32_t now);
   void Indicators();
+  void PollProgress();
+  void ShowDialog(UiDialog dialog, const char *title, const char *text);
   void PublishState();
   const Page &page() const { return pages_[current_]; }
   bool app_page() const { return page().kind == UiPageKind::kApplication; }
@@ -112,7 +123,14 @@ class UiService : public BaseService {
   int selected_ = 0;
   int row_count_ = 0;
   char row_text_[kUiRows][48] = {};
-  uint16_t row_codes_[kUiRows] = {};  // Warnings page: each row's code
+  uint16_t row_codes_[kUiRows] = {};    // Warnings page: each row's code
+  ServiceAction actions_[kMaxActions];  // Service pages: the last rows
+  int action_count_ = 0;
+  // Dialog
+  UiDialog dialog_ = UiDialog::kNone;
+  ServiceAction confirming_;
+  BaseService *confirming_service_ = nullptr;
+  int dialog_percent_ = -1;
   char status_text_[96] = {};
   uint32_t rows_changed_ms_ = 0;
   uint32_t last_refresh_ms_ = 0;
@@ -158,6 +176,11 @@ class UiService : public BaseService {
   lv_obj_t *popup_text_[3] = {};
   lv_obj_t *indicator_ = nullptr;
   uint32_t indicator_count_ = 0;
+  bool pc_access_shown_ = false;
+  lv_obj_t *dialog_box_ = nullptr;
+  lv_obj_t *dialog_title_ = nullptr;
+  lv_obj_t *dialog_text_ = nullptr;
+  lv_obj_t *dialog_bar_ = nullptr;
   uint32_t last_app_refresh_ms_ = 0;
 };
 

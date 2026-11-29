@@ -71,3 +71,5 @@
 // TinyUSB rhport 1. The USB-A host port is OTG_FS on PA11/PA12 (rhport 0).
 #define GTE_USB_DEVICE_RHPORT 1
 #define GTE_USB_DEVICE_OTG_HS 1
+#define GTE_USB_HOST_RHPORT 0
+#define GTE_USB_HOST_OTG_FS 1

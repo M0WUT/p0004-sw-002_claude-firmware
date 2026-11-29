@@ -20,9 +20,11 @@
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
 #include "gte/soft_keys.h"
+#include "gte/storage_service.h"
 #include "gte/time_helper.h"
 #include "gte/ui_service.h"
 #include "gte/usb_device_service.h"
+#include "gte/usb_host_service.h"
 #include "gte/watchdog.h"
 
 namespace gte {
@@ -87,6 +89,7 @@ void SetOperationCondition(uint16_t mask, bool on) {
 
 void Restart(const char *source, const char *why) {
   g_log.Log(source, LogLevel::kInfo, 0, why);
+  storage_service().Shutdown();
   network().Shutdown();
   Serial.flush();
   delay(20);
@@ -280,6 +283,8 @@ void Start() {
   g_services.RegisterService(&display());
   g_services.RegisterService(&ui());
   g_services.RegisterService(&network());
+  g_services.RegisterService(&storage_service());
+  g_services.RegisterService(&usb_host());
   g_services.RegisterService(&g_usb_device);
   g_services.RegisterService(&g_scpi);
   g_services.RegisterService(&g_oss_licences);

@@ -76,6 +76,10 @@ _Avoid_: verbosity, debug level
 The per-Volume setting that hands the Volume to the Connected PC. While it is off (the default after every power-up), only the firmware uses the Volume and the Connected PC sees no medium; while it is on, the Connected PC owns the Volume and the firmware does not write to it.
 _Avoid_: passthrough mode, USB mode, Locked, unlocked
 
+**Format**:
+Making an empty filesystem on a Volume, erasing everything on it. Offered only while GTE owns the Volume, and always confirmed.
+_Avoid_: erase, wipe, initialise
+
 **Soft Key**:
 One of the four buttons below the LCD, whose meaning on the current screen is shown by the Soft Key Legend.
 _Avoid_: hard key, arrow key, up/down/left/right button

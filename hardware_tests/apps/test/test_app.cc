@@ -32,6 +32,8 @@
 #include "gte/scpi.h"
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
+#include "gte/storage_service.h"
+#include "gte/usb_host_service.h"
 
 using gte::ApplicationService;
 using gte::BaseService;
@@ -73,6 +75,7 @@ enum Scenario : uint16_t {
   kScpiTableFull = 11,
   kScpiCollision = 12,
   kNoPages = 21,   // no Application pages (issue #50)
+  kNoMedia = 23,   // no SD card and no USB stick (issue #47)
   kSlowStart = 22  // Initialise() takes 6 s: the startup screen stays up
 };
 
@@ -381,6 +384,10 @@ class TestApp : public ApplicationService {
     gte::SetRestartCheck(kTestFatalBlockable.code, RestartAllowed);
     g_scenario = TakeScenario();
     LogInfof("Test scenario %u", g_scenario);
+    if (g_scenario == kNoMedia) {
+      gte::storage_service().sd_card().SetSlotEmpty(true);
+      gte::usb_host().SetVbus(false);
+    }
     if (g_scenario == kSlowStart) delay(6000);  // hold the startup screen
   }
 
@@ -775,6 +782,220 @@ void BusStressQuery(gte::ScpiCall *c) {
   c->out()->print(g_bus_wrong);
 }
 
+// ------------------------------------------------ Storage's file API (#47)
+
+// One job per Volume, in a task of its own, so both can run at once and SCPI
+// stays free. The CRC is zlib's, so Python can check it on its own.
+enum class FileJob : uint8_t { kCreate, kAppend, kRead };
+
+struct StorageJob {
+  volatile bool running = false;
+  FileJob kind;
+  char path[400];
+  uint32_t bytes;
+  uint32_t seed;
+  gte::FileError error = gte::FileError::kOk;
+  uint32_t done = 0;
+  uint32_t crc = 0;
+  uint32_t ms = 0;
+};
+StorageJob g_jobs[gte::kVolumeCount];
+// Files TEST:STORage:OPEN holds open, to see what happens to them.
+gte::File g_held[gte::kVolumeCount][16];
+size_t g_held_count[gte::kVolumeCount] = {};
+
+uint32_t Crc32(uint32_t crc, const uint8_t *data, size_t size) {
+  crc = ~crc;
+  while (size--) {
+    crc ^= *data++;
+    for (int i = 0; i < 8; i++) crc = crc >> 1 ^ (crc & 1 ? 0xEDB88320u : 0);
+  }
+  return ~crc;
+}
+
+void StorageJobTask(void *arg) {
+  const size_t which = reinterpret_cast<uintptr_t>(arg);
+  StorageJob &j = g_jobs[which];
+  gte::Volume &v = gte::storage_service().volume(which);
+  constexpr size_t kChunk = 8192;
+  uint8_t *buffer = static_cast<uint8_t *>(malloc(kChunk));
+  const uint32_t start = millis();
+  gte::File f;
+  const bool reading = j.kind == FileJob::kRead;
+  j.error = v.Open(j.path,
+                   reading                      ? gte::FileMode::kRead
+                   : j.kind == FileJob::kCreate ? gte::FileMode::kCreate
+                                                : gte::FileMode::kAppend,
+                   &f);
+  if (j.error == gte::FileError::kOk) {
+    uint32_t x = j.seed;  // xorshift32, little-endian words
+    while (reading || j.done < j.bytes) {
+      size_t n = kChunk;
+      if (reading) {
+        j.error = v.Read(f, buffer, kChunk, &n);
+        if (j.error != gte::FileError::kOk || !n) break;
+      } else {
+        if (n > j.bytes - j.done) n = j.bytes - j.done;
+        for (size_t i = 0; i + 4 <= kChunk; i += 4) {
+          x ^= x << 13;
+          x ^= x >> 17;
+          x ^= x << 5;
+          memcpy(buffer + i, &x, 4);
+        }
+        j.error = v.Write(f, buffer, n);
+        if (j.error != gte::FileError::kOk) break;
+      }
+      j.crc = Crc32(j.crc, buffer, n);
+      j.done = j.done + n;
+    }
+    const gte::FileError closed = v.Close(f);
+    if (j.error == gte::FileError::kOk) j.error = closed;
+  }
+  j.ms = millis() - start;
+  free(buffer);
+  j.running = false;
+  vTaskDelete(nullptr);
+}
+
+// The Volume named by parameter 0 (SD or USB), or -1 (error added).
+int VolumeIndex(gte::ScpiCall *c) {
+  if (!strcasecmp(c->param(0), "SD")) return 0;
+  if (!strcasecmp(c->param(0), "USB")) return 1;
+  c->Error(gte::scpi_errors::kIllegalParameterValue, "SD or USB");
+  return -1;
+}
+
+FileJob g_job_create = FileJob::kCreate, g_job_append = FileJob::kAppend,
+        g_job_read = FileJob::kRead;
+
+void StorageJobStart(gte::ScpiCall *c) {
+  const FileJob kind = *static_cast<FileJob *>(c->context());
+  const bool reading = kind == FileJob::kRead;
+  if (!c->ExpectParams(reading ? 2 : 4)) return;
+  const int i = VolumeIndex(c);
+  const char *path;
+  int32_t bytes = 0, seed = 0;
+  if (i < 0 || !c->StringParam(1, &path)) return;
+  if (!reading && (!c->IntegerParam(2, 0, 0x7FFFFFFF, &bytes) ||
+                   !c->IntegerParam(3, 1, 0x7FFFFFFF, &seed)))
+    return;
+  StorageJob &j = g_jobs[i];
+  if (j.running) {
+    c->Error(gte::scpi_errors::kSettingsConflict, "Already running");
+    return;
+  }
+  j.kind = kind;
+  if (*path == '@') {  // "@300": a name longer than a SCPI line
+    int n = atoi(path + 1);
+    if (n > static_cast<int>(sizeof(j.path)) - 1) n = sizeof(j.path) - 1;
+    memset(j.path, 'x', static_cast<size_t>(n));
+    j.path[n] = 0;
+  } else {
+    snprintf(j.path, sizeof(j.path), "%s", path);
+  }
+  j.bytes = static_cast<uint32_t>(bytes);
+  j.seed = static_cast<uint32_t>(seed);
+  j.done = j.crc = j.ms = 0;
+  j.error = gte::FileError::kOk;
+  j.running = true;
+  xTaskCreate(StorageJobTask, "storage job", 1536,
+              reinterpret_cast<void *>(static_cast<uintptr_t>(i)), 2, nullptr);
+}
+
+void StorageJobQuery(gte::ScpiCall *c) {
+  if (!c->ExpectParams(1)) return;
+  const int i = VolumeIndex(c);
+  if (i < 0) return;
+  const StorageJob &j = g_jobs[i];
+  char line[80];
+  snprintf(line, sizeof(line), "\"%s\",%" PRIu32 ",%" PRIu32 ",%" PRIu32,
+           j.running ? "Running" : gte::FileErrorText(j.error), j.done, j.crc,
+           j.ms);
+  c->out()->print(line);
+}
+
+bool ListEntry(void *context, const gte::DirectoryEntry &e) {
+  gte::ScpiCall *c = static_cast<gte::ScpiCall *>(context);
+  char size[16];
+  snprintf(size, sizeof(size), ",%" PRIu32, static_cast<uint32_t>(e.size));
+  c->out()->print(",");
+  c->PrintQuoted(e.name);
+  c->out()->print(e.directory ? ",-1" : size);
+  return true;
+}
+
+void StorageList(gte::ScpiCall *c) {
+  const char *path;
+  if (!c->ExpectParams(2)) return;
+  const int i = VolumeIndex(c);
+  if (i < 0 || !c->StringParam(1, &path)) return;
+  c->out()->print("\"\"");
+  const gte::FileError e = gte::storage_service()
+                               .volume(static_cast<size_t>(i))
+                               .List(path, ListEntry, c);
+  if (e != gte::FileError::kOk)
+    c->Error(gte::scpi_errors::kSettingsConflict, gte::FileErrorText(e));
+}
+
+// Open and keep open, write to, or close held files: each reports its error.
+void StorageOpen(gte::ScpiCall *c) {
+  const char *path;
+  if (!c->ExpectParams(2)) return;
+  const int i = VolumeIndex(c);
+  if (i < 0 || !c->StringParam(1, &path)) return;
+  gte::File f;
+  const gte::FileError e = gte::storage_service()
+                               .volume(static_cast<size_t>(i))
+                               .Open(path, gte::FileMode::kAppend, &f);
+  if (e == gte::FileError::kOk && g_held_count[i] < 16)
+    g_held[i][g_held_count[i]++] = f;
+  c->PrintQuoted(gte::FileErrorText(e));
+}
+
+void StorageHeldWrite(gte::ScpiCall *c) {
+  if (!c->ExpectParams(1)) return;
+  const int i = VolumeIndex(c);
+  if (i < 0) return;
+  gte::Volume &v = gte::storage_service().volume(static_cast<size_t>(i));
+  gte::FileError e = gte::FileError::kOk;
+  for (size_t k = 0; k < g_held_count[i] && e == gte::FileError::kOk; k++) {
+    e = v.Write(g_held[i][k], "held\n", 5);
+    if (e == gte::FileError::kOk) e = v.Flush(g_held[i][k]);
+  }
+  c->PrintQuoted(gte::FileErrorText(e));
+}
+
+void StorageHeldClose(gte::ScpiCall *c) {
+  if (!c->ExpectParams(1)) return;
+  const int i = VolumeIndex(c);
+  if (i < 0) return;
+  gte::Volume &v = gte::storage_service().volume(static_cast<size_t>(i));
+  gte::FileError e = gte::FileError::kOk;
+  for (size_t k = 0; k < g_held_count[i]; k++) {
+    const gte::FileError closed = v.Close(g_held[i][k]);
+    if (e == gte::FileError::kOk) e = closed;
+  }
+  g_held_count[i] = 0;
+  c->PrintQuoted(gte::FileErrorText(e));
+}
+
+struct PathCall {
+  gte::FileError (gte::Volume::*call)(const char *path);
+};
+PathCall g_remove = {&gte::Volume::Remove};
+PathCall g_make_directory = {&gte::Volume::MakeDirectory};
+
+void StoragePath(gte::ScpiCall *c) {
+  const char *path;
+  if (!c->ExpectParams(2)) return;
+  const int i = VolumeIndex(c);
+  if (i < 0 || !c->StringParam(1, &path)) return;
+  gte::Volume &v = gte::storage_service().volume(static_cast<size_t>(i));
+  const gte::FileError e =
+      (v.*static_cast<PathCall *>(c->context())->call)(path);
+  c->PrintQuoted(gte::FileErrorText(e));
+}
+
 }  // namespace
 
 void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
@@ -1058,6 +1279,128 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
    * group: Test Application
    */
   r->Register("TEST:BUS:STRess?", BusStressQuery);
+
+  /** @scpi
+   * command: TEST:STORage:CREate
+   * form: set
+   * syntax: TEST:STORage:CREate SD|USB,"<path>",<bytes>,<seed>
+   * brief: Start writing a pseudo-random file through Storage's file API.
+   * param: volume | SD or USB | Volume
+   * param: path | string | A new file ("@<n>" for a name of n characters)
+   * param: bytes | integer | Size
+   * param: seed | integer 1-2147483647 | xorshift32 seed
+   * errors: -221, -224
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:CREate", StorageJobStart, &g_job_create);
+
+  /** @scpi
+   * command: TEST:STORage:APPend
+   * form: set
+   * syntax: TEST:STORage:APPend SD|USB,"<path>",<bytes>,<seed>
+   * brief: As TEST:STORage:CREate, at the end of a file.
+   * param: volume | SD or USB | Volume
+   * param: path | string | File
+   * param: bytes | integer | How much
+   * param: seed | integer 1-2147483647 | xorshift32 seed
+   * errors: -221, -224
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:APPend", StorageJobStart, &g_job_append);
+
+  /** @scpi
+   * command: TEST:STORage:READ
+   * form: set
+   * syntax: TEST:STORage:READ SD|USB,"<path>"
+   * brief: Start reading a whole file, for its CRC.
+   * param: volume | SD or USB | Volume
+   * param: path | string | File
+   * errors: -221, -224
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:READ", StorageJobStart, &g_job_read);
+
+  /** @scpi
+   * command: TEST:STORage:JOB
+   * form: query
+   * syntax: TEST:STORage:JOB? SD|USB
+   * brief: How the last file job on a Volume is going.
+   * param: volume | SD or USB | Volume
+   * response: "Running" or the error text, bytes, CRC-32, milliseconds
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:JOB?", StorageJobQuery);
+
+  /** @scpi
+   * command: TEST:STORage:LIST
+   * form: query
+   * syntax: TEST:STORage:LIST? SD|USB,"<path>"
+   * brief: List a directory.
+   * param: volume | SD or USB | Volume
+   * param: path | string | Directory ("" for the root)
+   * response: "" then each name and its size (-1 for a directory)
+   * errors: -221, -224
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:LIST?", StorageList);
+
+  /** @scpi
+   * command: TEST:STORage:HOLD
+   * form: query
+   * syntax: TEST:STORage:HOLD? SD|USB,"<path>"
+   * brief: Open a file for appending and keep it open.
+   * param: volume | SD or USB | Volume
+   * param: path | string | File
+   * response: The error text ("OK")
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:HOLD?", StorageOpen);
+
+  /** @scpi
+   * command: TEST:STORage:HOLD:WRITe
+   * form: query
+   * syntax: TEST:STORage:HOLD:WRITe? SD|USB
+   * brief: Write a line to each file kept open, and flush it.
+   * param: volume | SD or USB | Volume
+   * response: The first error text ("OK")
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:HOLD:WRITe?", StorageHeldWrite);
+
+  /** @scpi
+   * command: TEST:STORage:HOLD:CLOSe
+   * form: query
+   * syntax: TEST:STORage:HOLD:CLOSe? SD|USB
+   * brief: Close every file kept open.
+   * param: volume | SD or USB | Volume
+   * response: The first error text ("OK")
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:HOLD:CLOSe?", StorageHeldClose);
+
+  /** @scpi
+   * command: TEST:STORage:REMove
+   * form: query
+   * syntax: TEST:STORage:REMove? SD|USB,"<path>"
+   * brief: Remove a file or an empty directory.
+   * param: volume | SD or USB | Volume
+   * param: path | string | File or directory
+   * response: The error text ("OK")
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:REMove?", StoragePath, &g_remove);
+
+  /** @scpi
+   * command: TEST:STORage:MKDir
+   * form: query
+   * syntax: TEST:STORage:MKDir? SD|USB,"<path>"
+   * brief: Make a directory.
+   * param: volume | SD or USB | Volume
+   * param: path | string | Directory
+   * response: The error text ("OK")
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:MKDir?", StoragePath, &g_make_directory);
 
   if (g_scenario == kScpiTableFull) {
     // Far more than the table holds: the first that doesn't fit is a Fatal

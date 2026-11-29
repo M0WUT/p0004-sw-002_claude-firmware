@@ -27,6 +27,13 @@ enum class UiPageKind : uint32_t {
   kWarnings = 2
 };
 enum class UiMode : uint32_t { kBrowse = 0, kSelect = 1 };
+// What stands over the page and takes every key (issue #47).
+enum class UiDialog : uint32_t {
+  kNone = 0,
+  kConfirm = 1,
+  kProgress = 2,
+  kMessage = 3
+};
 
 constexpr size_t kUiRows = 24;
 constexpr size_t kUiBootLines = 24;
@@ -69,7 +76,7 @@ struct UiState {
   uint32_t boot_line_count;
   uint32_t page_changes;
   uint32_t now_ms;  // heartbeat: firmware ms at the last poll (no seq bump)
-  uint32_t reserved0;
+  UiDialog dialog;
   char title[32];                       // 128
   char status_text[96];                 // 160
   char legend[4][16];                   // 256
@@ -87,7 +94,9 @@ struct UiState {
   uint32_t full_frames;                 // 3480
   uint32_t rows_changed_ms;
   uint32_t backlight_percent;
-  uint32_t reserved1;
+  uint32_t dialog_percent;
+  uint32_t pc_access_indicator;  // 3496
+  char dialog_text[64];
 };
 
 constexpr uint32_t kUiStateMagic = 0x49555447;  // "GTUI"
@@ -98,6 +107,7 @@ static_assert(offsetof(UiState, fatal) == 2832, "lcd.py layout");
 static_assert(offsetof(UiState, popup_log) == 3028, "lcd.py layout");
 static_assert(offsetof(UiState, actions) == 3224, "lcd.py layout");
 static_assert(offsetof(UiState, full_frames) == 3480, "lcd.py layout");
+static_assert(offsetof(UiState, pc_access_indicator) == 3496, "lcd.py layout");
 static_assert(sizeof(UiState) <= 0xE00, "lcd.py reads 0xE00 bytes");
 
 // The shadow framebuffer (GTE_TEST_HOOKS only): every pixel flushed to the

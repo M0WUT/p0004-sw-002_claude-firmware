@@ -1,5 +1,5 @@
 // The USB_DEVICE Service (issue #44): TinyUSB on the LCD Board's device port,
-// CDC only for now (MSC comes with the Storage Service, #47). Identity from
+// CDC, and the MSC interface the Storage Service (#47) answers. Identity from
 // Release USB identity (issue #38): CAFE:4004 until the pid.codes PID is
 // granted, Manufacturer "M0WUT", Product = the Instrument name, Serial = the
 // STM32 unique ID, bcdDevice = the Core version.

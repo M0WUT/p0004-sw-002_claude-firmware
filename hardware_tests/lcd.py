@@ -42,6 +42,7 @@ LOGS = HERE / "logs"
 STARTUP, PROMPT, FACTORY_RESET, PAGE, FATAL = 1, 2, 3, 4, 5
 APP_PAGE, SERVICE_PAGE, WARNINGS_PAGE = 0, 1, 2
 BROWSE, SELECT = 0, 1
+NO_DIALOG, CONFIRM, PROGRESS, MESSAGE = 0, 1, 2, 3
 
 # Legend labels as drawn (Montserrat's FontAwesome symbols)
 UP, DOWN, WARNING_SIGN = "", "", ""
@@ -112,6 +113,10 @@ class UiState:
     full_frames: int
     rows_changed_ms: int
     backlight_percent: int
+    dialog: int
+    dialog_percent: int
+    pc_access_indicator: bool
+    dialog_text: str
     title: str
     status_text: str
     legend: list[str]
@@ -139,7 +144,7 @@ class UiState:
         ]
         action_count = struct.unpack_from("<I", b, 3220)[0]
         actions = [_text(b, 3224, 16, i) for i in range(min(action_count, 16))]
-        extra = struct.unpack_from("<4I", b, 3480)
+        extra = struct.unpack_from("<5I", b, 3480)
         return UiState(
             raw=b,
             seq=u[1],
@@ -174,6 +179,10 @@ class UiState:
             full_frames=extra[0],
             rows_changed_ms=extra[1],
             backlight_percent=extra[2],
+            dialog=u[31],
+            dialog_percent=extra[3],
+            pc_access_indicator=bool(extra[4]),
+            dialog_text=_text(b, 3500, 64),
             title=_cstr(b[128:160]),
             status_text=_cstr(b[160:256]),
             legend=[_text(b, 256, 16, i) for i in range(4)],
@@ -311,7 +320,7 @@ def hold_sampling(
     return [UiState.parse(f.read_bytes()) for f in files]
 
 
-def goto_page(title: str, max_presses: int = 12) -> UiState:
+def goto_page(title: str, max_presses: int = 20) -> UiState:
     """Press Next until the page titled `title` shows."""
     st = read_state()
     for _ in range(max_presses):

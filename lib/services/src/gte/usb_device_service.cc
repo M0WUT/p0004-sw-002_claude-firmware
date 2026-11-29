@@ -140,15 +140,20 @@ enum StringIndex : uint8_t {
   kManufacturer,
   kProduct,
   kSerial,
-  kCdcInterface
+  kCdcInterface,
+  kMscInterface
 };
 
 constexpr uint8_t kItfCdc = 0;
-constexpr uint8_t kItfCount = 2;  // CDC control + data
+constexpr uint8_t kItfMsc = 2;
+constexpr uint8_t kItfCount = 3;  // CDC control + data, MSC
 constexpr uint8_t kEpCdcNotify = 0x81;
 constexpr uint8_t kEpCdcOut = 0x02;
 constexpr uint8_t kEpCdcIn = 0x82;
-constexpr uint16_t kConfigLength = TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN;
+constexpr uint8_t kEpMscOut = 0x03;
+constexpr uint8_t kEpMscIn = 0x83;
+constexpr uint16_t kConfigLength =
+    TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_MSC_DESC_LEN;
 
 const tusb_desc_device_t kDevice = {
     sizeof(tusb_desc_device_t),
@@ -171,6 +176,7 @@ const uint8_t kConfiguration[] = {
     TUD_CONFIG_DESCRIPTOR(1, kItfCount, 0, kConfigLength, 0x00, 100),
     TUD_CDC_DESCRIPTOR(kItfCdc, kCdcInterface, kEpCdcNotify, 8, kEpCdcOut,
                        kEpCdcIn, 64),
+    TUD_MSC_DESCRIPTOR(kItfMsc, kMscInterface, kEpMscOut, kEpMscIn, 64),
 };
 
 }  // namespace
@@ -205,6 +211,9 @@ uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
         break;
       case kCdcInterface:
         s = "SCPI";
+        break;
+      case kMscInterface:
+        s = "Storage";
         break;
       default:
         return nullptr;

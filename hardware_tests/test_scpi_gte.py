@@ -18,7 +18,8 @@ def par(s, name: str, extra: str = "") -> str:
 def test_service_catalog(scpi):
     """Exactly the registered Services, quoted, upper case, in ServiceId order."""
     assert scpi.query("SYST:GTE:CAT?") == (
-        '"CORE","NETWORK","DISPLAY","UI","USB_DEVICE","SCPI",'
+        '"CORE","NETWORK","DISPLAY","UI",'
+        '"STORAGE","USB_DEVICE","USB_HOST","SCPI",'
         '"APPLICATION_TEST","TEST_AUX","OSS_LICENCES"'
     )
 
@@ -181,7 +182,9 @@ KEYWORDS = {
     "NETWORK": ("NETWork", "NETW"),
     "DISPLAY": ("DISPlay", "DISP"),
     "UI": ("UI", "UI"),
+    "STORAGE": ("STORage", "STOR"),
     "USB_DEVICE": ("USBDevice", "USBD"),
+    "USB_HOST": ("USBHost", "USBH"),
     "SCPI": ("SCPI", "SCPI"),
     "APPLICATION_TEST": ("APPLication", "APPL"),
     "TEST_AUX": ("AUXiliary", "AUX"),

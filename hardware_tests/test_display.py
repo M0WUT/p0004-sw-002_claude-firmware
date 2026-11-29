@@ -71,6 +71,8 @@ SERVICES = [
     "Display",
     "User Interface",
     "Network",
+    "Storage",
+    "USB Host",
     "USB Device",
     "SCPI",
     "OSS Licences",

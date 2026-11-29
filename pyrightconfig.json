@@ -11,8 +11,7 @@
     "**/.venv",
     "**/.pio",
     "**/node_modules",
-    "**/__pycache__",
-    "bringup/usb_host_msc/lib"
+    "**/__pycache__"
   ],
   "venvPath": "hardware_tests",
   "venv": ".venv",

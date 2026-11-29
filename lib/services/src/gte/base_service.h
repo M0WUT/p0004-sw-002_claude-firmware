@@ -31,6 +31,16 @@ struct ConfigBlock {
   uint8_t version = 1;
 };
 
+// Something the user can do from a Service's LCD page that isn't a Config
+// Parameter, such as a Format. Always confirmed by a hold.
+struct ServiceAction {
+  const char *id = nullptr;
+  const char *label = nullptr;    // its row, and the confirmation's title
+  const char *key = nullptr;      // what Soft Key 3 says on its row
+  const char *warning = nullptr;  // what it will do, for the confirmation
+};
+constexpr size_t kMaxActions = 4;
+
 struct TaskSettings {
   uint32_t tick_period_ms = 1000;
   uint32_t stack_words = 1024;
@@ -58,6 +68,10 @@ class BaseService {
   void Config(ConfigList *list);
   ConfigResult SetConfig(const char *id, const char *text);
   void Status(StatusList *list);
+
+  // What the user can do now, and doing it (false if it's no longer possible).
+  size_t Actions(ServiceAction *out, size_t max);
+  bool RunAction(const char *id);
 
   // Restore every Config Parameter (and the Log level) to its default, and
   // save.
@@ -95,6 +109,15 @@ class BaseService {
   }
   virtual void OnConfigChanged(const char *id) { (void)id; }
   virtual void GetStatus(StatusList *) {}
+  virtual size_t GetActions(ServiceAction *out, size_t max) {
+    (void)out;
+    (void)max;
+    return 0;
+  }
+  virtual bool DoAction(const char *id) {
+    (void)id;
+    return false;
+  }
   virtual ConfigBlock GetConfigBlock() { return {}; }
   // One step, from_version -> from_version + 1: fill `out` and return its size,
   // or -1 if this step doesn't exist (a Fatal Error). Core chains the steps.

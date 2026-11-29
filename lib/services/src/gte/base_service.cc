@@ -85,6 +85,21 @@ void BaseService::Status(StatusList *list) {
   Unlock();
 }
 
+size_t BaseService::Actions(ServiceAction *out, size_t max) {
+  Lock();
+  const size_t n = GetActions(out, max);
+  Unlock();
+  return n;
+}
+
+bool BaseService::RunAction(const char *id) {
+  Lock();
+  const bool ok = DoAction(id);
+  Unlock();
+  LogInfof("Action %s: %s", id, ok ? "started" : "refused");
+  return ok;
+}
+
 void BaseService::RunInitialise() {
   LogInfo("Initialising");
   LoadConfig();

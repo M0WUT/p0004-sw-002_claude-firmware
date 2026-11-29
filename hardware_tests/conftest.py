@@ -238,6 +238,7 @@ SCENARIOS = {
     "scpi_table_full": 11,
     "scpi_collision": 12,
     "no_pages": 21,  # the test Application registers no Application pages (#50)
+    "no_media": 23,  # no SD card and no USB stick (#47)
     "slow_start": 22,  # the test Application's Initialise takes 6 s (#50)
 }
 

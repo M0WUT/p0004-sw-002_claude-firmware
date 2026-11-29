@@ -12,6 +12,7 @@
 #include "gte/gte.h"
 #include "gte/service_helper.h"
 #include "gte/soft_keys.h"
+#include "gte/storage_service.h"
 #include "gte/tft.h"
 
 namespace gte {
@@ -21,7 +22,7 @@ UiService &ui() { return g_ui; }
 
 namespace {
 
-constexpr int kTitleH = 22, kRowH = 18, kCellW = 80;
+constexpr int kTitleH = 22, kRowH = 18, kCellW = 80, kDialogBarW = 272;
 constexpr uint32_t kRefreshMs = 200;     // Service and Warnings page values
 constexpr uint32_t kAppRefreshMs = 100;  // Application pages' Refresh()
 constexpr uint32_t kDebounceMs = 10;
@@ -149,6 +150,29 @@ void UiService::CreateWidgets() {
   }
   Show(popup_, false);
 
+  dialog_box_ = Plain(lv_layer_top());
+  lv_obj_set_size(dialog_box_, 292, 110);
+  lv_obj_set_pos(dialog_box_, 14, 20);
+  lv_obj_set_style_bg_color(dialog_box_, lv_color_hex(0x121212), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(dialog_box_, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_color(dialog_box_, ColourOrange(), LV_PART_MAIN);
+  lv_obj_set_style_border_width(dialog_box_, 1, LV_PART_MAIN);
+  lv_obj_set_style_radius(dialog_box_, 4, LV_PART_MAIN);
+  dialog_title_ = Label(dialog_box_, ColourOrange(), &lv_font_montserrat_14);
+  lv_obj_set_pos(dialog_title_, 10, 8);
+  dialog_text_ = Label(dialog_box_, lv_color_white(), &lv_font_montserrat_14);
+  lv_obj_set_pos(dialog_text_, 10, 34);
+  lv_obj_t *track = Plain(dialog_box_);
+  lv_obj_set_size(track, kDialogBarW, 12);
+  lv_obj_set_pos(track, 10, 70);
+  lv_obj_set_style_bg_color(track, lv_color_hex(0x2A2A2A), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(track, LV_OPA_COVER, LV_PART_MAIN);
+  dialog_bar_ = Plain(track);
+  lv_obj_set_size(dialog_bar_, 0, 12);
+  lv_obj_set_style_bg_color(dialog_bar_, ColourOrange(), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(dialog_bar_, LV_OPA_COVER, LV_PART_MAIN);
+  Show(dialog_box_, false);
+
   indicator_ = Label(lv_layer_top(), ColourAmber(), &lv_font_montserrat_14);
   lv_obj_align(indicator_, LV_ALIGN_TOP_RIGHT, -6, 3);
   Show(indicator_, false);
@@ -268,6 +292,7 @@ void UiService::BuildRows() {
   int n = 0;
   const Page &p = page();
   status_text_[0] = 0;
+  action_count_ = 0;
   if (p.kind == UiPageKind::kService) {
     config = ConfigList();
     status = StatusList();
@@ -288,6 +313,11 @@ void UiService::BuildRows() {
       status[i].Display(v, sizeof(v));
       snprintf(rows[n++], sizeof(rows[0]), "%s\t%s", status[i].label, v);
     }
+    const int room = static_cast<int>(kUiRows) - n;
+    action_count_ = static_cast<int>(p.service->Actions(
+        actions_, room < static_cast<int>(kMaxActions) ? room : kMaxActions));
+    for (int i = 0; i < action_count_; i++)
+      snprintf(rows[n++], sizeof(rows[0]), "%s\t", actions_[i].label);
   } else if (p.kind == UiPageKind::kWarnings) {
     Warning w[kMaxWarnings];
     const size_t count = log().Warnings(w, kMaxWarnings);
@@ -358,11 +388,25 @@ void UiService::DrawRows() {
   Show(empty_, *status_text_);
 }
 
+// The action whose row is selected, if it is one: they're the last rows.
+const ServiceAction *UiService::SelectedAction() const {
+  const int a = selected_ - (row_count_ - action_count_);
+  return a >= 0 && a < action_count_ ? &actions_[a] : nullptr;
+}
+
 void UiService::UpdateBindings() {
   Binding b[4];
   const Page &p = page();
   const bool long_page = row_count_ > kVisibleRows;
-  if (p.kind == UiPageKind::kApplication) {
+  if (dialog_ == UiDialog::kConfirm) {
+    b[0] = {"No", "", Action::kActionNo};
+    b[3] = {"Yes", "hold 3 s", Action::kNone, Action::kActionYes,
+            kConfirmHoldMs};
+  } else if (dialog_ == UiDialog::kMessage) {
+    b[3] = {"OK", "", Action::kActionNo};
+  } else if (dialog_ == UiDialog::kProgress) {
+    // no key does anything
+  } else if (p.kind == UiPageKind::kApplication) {
     b[0] = {"Next", "", Action::kNext};
     for (int k = 2; k <= 4; k++) {
       const char *l = p.app->KeyLabel(k);
@@ -383,7 +427,10 @@ void UiService::UpdateBindings() {
       b[3] = {"Clear all", "hold 2 s: Back", Action::kClearAll, Action::kBack,
               kEditorHoldMs};
     } else {
-      // Edit stays blank until the on-device editors exist (#51, #57).
+      // Blank on a Config Parameter until the on-device editors exist (#51,
+      // #57).
+      if (const ServiceAction *a = SelectedAction())
+        b[2] = {a->key, "", Action::kAction};
       b[3] = {"Back", "", Action::kBack};
     }
   }
@@ -456,6 +503,27 @@ void UiService::Run(Action a, int key) {
       page().app->OnKey(key);
       LogAction("app_key");
       break;
+    case Action::kAction: {
+      const ServiceAction *a = SelectedAction();
+      if (!a) return;
+      confirming_ = *a;
+      confirming_service_ = page().service;
+      ShowDialog(UiDialog::kConfirm, confirming_.label, confirming_.warning);
+      LogAction("action");
+      return;
+    }
+    case Action::kActionNo:
+      ShowDialog(UiDialog::kNone, "", "");
+      LogAction("no");
+      return;
+    case Action::kActionYes:
+      ShowDialog(UiDialog::kNone, "", "");
+      LogAction("yes");
+      if (!confirming_service_->RunAction(confirming_.id))
+        ShowDialog(UiDialog::kMessage, confirming_.label,
+                   "Refused: not possible now.");
+      PollProgress();
+      return;
   }
   BuildRows();
   DrawRows();
@@ -488,7 +556,7 @@ void UiService::Keys(uint32_t now) {
         hold_fired_ = wake_only_ = false;
         hold_progress_ = 0;
         dirty_ = true;
-        if (app_page() && !legend_visible_) {
+        if (app_page() && !legend_visible_ && dialog_ == UiDialog::kNone) {
           wake_only_ = true;  // the first press after hiding only shows it
           SetLegendVisible(true);
           LogAction("wake");
@@ -580,12 +648,69 @@ void UiService::Popups(uint32_t now) {
 
 void UiService::Indicators() {
   const uint32_t n = log().WarningCount();
-  if (n == indicator_count_) return;
+  const bool pc = storage_service().any_pc_access();
+  if (n == indicator_count_ && pc == pc_access_shown_) return;
   indicator_count_ = n;
-  char t[16];
-  snprintf(t, sizeof(t), LV_SYMBOL_WARNING " %u", static_cast<unsigned>(n));
+  pc_access_shown_ = pc;
+  char t[24] = "";
+  if (pc) snprintf(t, sizeof(t), LV_SYMBOL_USB);
+  const size_t used = strlen(t);
+  if (n)
+    snprintf(t + used, sizeof(t) - used, "%s" LV_SYMBOL_WARNING " %u",
+             used ? " " : "", static_cast<unsigned>(n));
   SetText(indicator_, t);
-  Show(indicator_, n > 0);
+  Show(indicator_, n > 0 || pc);
+  dirty_ = true;
+}
+
+// ---------------------------------------------------------------- dialog
+
+void UiService::ShowDialog(UiDialog dialog, const char *title,
+                           const char *text) {
+  dialog_ = dialog;
+  dialog_percent_ = -1;
+  active_ = 0;  // whatever key is down belongs to what was there before
+  wait_release_ = stable_ != 0;
+  hold_progress_ = 0;
+  last_key_ms_ = millis();
+  SetText(dialog_title_, title);
+  SetText(dialog_text_, text);
+  Show(dialog_box_, dialog != UiDialog::kNone);
+  Show(lv_obj_get_parent(dialog_bar_), dialog == UiDialog::kProgress);
+  UiState &s = ui_state();
+  UiStateBegin();
+  UiCopy(s.dialog_text, sizeof(s.dialog_text), title);
+  UiStateEnd();
+  if (dialog != UiDialog::kNone) SetLegendVisible(true);
+  BuildRows();
+  DrawRows();
+  UpdateBindings();
+  dirty_ = true;
+}
+
+// The progress overlay: up for as long as a Format runs.
+void UiService::PollProgress() {
+  Volume *formatting = nullptr;
+  for (size_t i = 0; i < kVolumeCount && !formatting; i++) {
+    Volume &v = storage_service().volume(i);
+    if (v.format_result() == FormatResult::kRunning) formatting = &v;
+  }
+  if (!formatting) {
+    if (dialog_ == UiDialog::kProgress) ShowDialog(UiDialog::kNone, "", "");
+    return;
+  }
+  char title[40];
+  snprintf(title, sizeof(title), "Formatting %s", formatting->label());
+  if (dialog_ != UiDialog::kProgress ||
+      strcmp(lv_label_get_text(dialog_title_), title))
+    ShowDialog(UiDialog::kProgress, title, "");
+  const int percent = formatting->format_percent();
+  if (percent == dialog_percent_) return;
+  dialog_percent_ = percent;
+  char text[16];
+  snprintf(text, sizeof(text), "%d %%", percent);
+  SetText(dialog_text_, text);
+  lv_obj_set_width(dialog_bar_, kDialogBarW * percent / 100);
   dirty_ = true;
 }
 
@@ -613,6 +738,9 @@ void UiService::PublishState() {
   s.popup_shown_ms = popup_shown_ms_;
   s.popup_queue = waiting_count_;
   s.warning_indicator = indicator_count_;
+  s.pc_access_indicator = pc_access_shown_;
+  s.dialog = dialog_;
+  s.dialog_percent = dialog_percent_ < 0 ? 0 : dialog_percent_;
   s.rows_changed_ms = rows_changed_ms_;
   UiCopy(s.title, sizeof(s.title),
          p.kind == UiPageKind::kApplication ? p.app->Title()
@@ -628,8 +756,9 @@ void UiService::Poll() {
   if (!started_) return;
   const uint32_t now = millis();
   Popups(now);
+  PollProgress();
   Keys(now);
-  if (app_page() && legend_visible_ && !active_ &&
+  if (app_page() && legend_visible_ && !active_ && dialog_ == UiDialog::kNone &&
       now - last_key_ms_ >= kLegendHideMs) {
     SetLegendVisible(false);
     dirty_ = true;

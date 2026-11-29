@@ -67,7 +67,11 @@ def check_identity(product: str):
         (read(i, "bInterfaceClass"), read(i, "bInterfaceSubClass"))
         for i in dev.glob(f"{dev.name}:*")
     )
-    assert classes == [("02", "02"), ("0a", "00")], f"not one CDC ACM: {classes}"
+    assert classes == [
+        ("02", "02"),
+        ("08", "06"),
+        ("0a", "00"),
+    ], f"not one CDC ACM and one MSC: {classes}"
 
 
 def boot_core(request, uart):
@@ -80,7 +84,9 @@ def boot_core(request, uart):
 
 def test_enumerates_core(request, uart):
     """Core firmware: CAFE:4004, M0WUT, "GTE Core", serial = the UID read over SWD,
-    bcdDevice = Core version, one CDC ACM interface; within the timeout of a reset."""
+    bcdDevice = Core version, one CDC ACM and one MSC interface; within the timeout of
+    a reset.
+    """
     s = boot_core(request, uart)
     s.close()
     check_identity(CORE_PRODUCT)

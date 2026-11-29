@@ -52,6 +52,7 @@ class LoggingHelper {
   void ClearAllWarnings();
   size_t Warnings(Warning *out, size_t max);  // copy of the active list
   size_t WarningCount();
+  bool WarningActive(uint16_t code);
 
   static void FormatLine(char *buf, size_t size, const char *timestamp,
                          const char *source, LogLevel level, uint16_t code,

@@ -935,6 +935,10 @@ static void proc_write_io_data(mscd_interface_t* p_msc, uint32_t xferred_bytes, 
       case TUD_MSC_RET_ERROR:
         // IO error -> failed this scsi op
         TU_LOG_DRV("  IO write() failed\r\n");
+        // GTE (#47): this chunk has already been received, so count it. Otherwise a failure of the last one
+        // stalls the OUT endpoint with no data left to send, the next command hits the stall, and the PC
+        // resets the whole device.
+        p_msc->xferred_len += tu_min32(CFG_TUD_MSC_EP_BUFSIZE, p_msc->total_len - p_msc->xferred_len);
         set_sense_medium_not_present(p_msc->cbw.lun);
         fail_scsi_op(p_msc, MSC_CSW_STATUS_FAILED);
         break;

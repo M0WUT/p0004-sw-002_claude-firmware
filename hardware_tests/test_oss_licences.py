@@ -49,6 +49,7 @@ NADLER_HEAP = (
     "LicenseRef-Nadler-heap (https://github.com/stm32duino/STM32FreeRTOS/"
     "blob/10.3.2/portable/MemMang/heap_useNewlib_ST.c)"
 )
+FATFS = "LicenseRef-FatFs (https://github.com/stm32duino/FatFs/blob/4.0.4/src/ff.c)"
 # SPDX ids used in the list (each checked on spdx.org when writing this test).
 # Anything else must be a LicenseRef- with its own link.
 KNOWN_SPDX = {
@@ -131,6 +132,32 @@ def vrekrer_version() -> str:
     return m.group(1)
 
 
+def stm32sd_version() -> str:
+    props = next(
+        (REPO / ".pio/libdeps").glob("*/STM32duino STM32SD/library.properties")
+    )
+    m = re.search(r"^version=(\S+)$", read(props), re.M)
+    assert m, "STM32SD version not found"
+    return m.group(1)
+
+
+def fatfs_dir() -> Path:
+    return next((REPO / ".pio/libdeps").glob("*/FatFS"))
+
+
+def fatfs_revision() -> str:
+    m = re.search(
+        r"FatFs - Generic FAT Filesystem Module\s+(R[\d.]+\w?)",
+        read(fatfs_dir() / "src/ff.c"),
+    )
+    assert m, "FatFs revision not found"
+    return m.group(1)
+
+
+def fatfs_version() -> str:
+    return json.loads(read(fatfs_dir() / "library.json"))["version"]
+
+
 def newlib_version() -> str:
     h = PACKAGES / "toolchain-gccarmnoneeabi/arm-none-eabi/include/_newlib_version.h"
     m = re.search(r'_NEWLIB_VERSION "([\d.]+)"', read(h))
@@ -165,6 +192,12 @@ def expected_rows(version: str) -> dict[str, tuple[str, str]]:
         "fontAwesome": ("Font Awesome 5 Free font, in LVGL's fonts", OFL),
         "tinyusb": (f"TinyUSB {tinyusb_version()}", MIT),
         "vrekrerScpi": (f"Vrekrer SCPI parser {vrekrer_version()} (d5354a0)", MIT),
+        "stm32sd": (f"STM32duino STM32SD {stm32sd_version()} (card driver)", BSD3),
+        "fatfs": (f"FatFs {fatfs_revision()} (ChaN)", FATFS),
+        "fatfsGlue": (
+            f"STM32duino FatFs {fatfs_version()} (ST's disk layer)",
+            BSD3,
+        ),
         "newlib": (f"newlib-nano {newlib_version()}", NEWLIB),
         "gccRuntime": (f"GCC runtime and libstdc++ {gcc_version()}", GCC),
     }
@@ -184,6 +217,8 @@ BUILD_PARTS = {
     "lvgl": {"lvgl", "lvglTlsf", "lvglPrintf", "montserrat", "fontAwesome"},
     "tinyusb": {"tinyusb"},
     "Vrekrer SCPI parser": {"vrekrerScpi"},
+    "STM32duino STM32SD": {"stm32sd"},
+    "FatFS": {"fatfs", "fatfsGlue"},
     # Ours (MIT, the firmware row)
     "src": {"firmware"},
     "drivers": {"firmware"},
@@ -304,6 +339,18 @@ def test_licence_values(scpi):
     lvgl = next((REPO / ".pio/libdeps").glob("*/lvgl"))
     assert json.loads(read(lvgl / "library.json"))["license"] == "MIT"
     assert rows["lvgl"][1] == MIT
+    # STM32SD's SD class is GPL-3.0, so it must never be built (#47)
+    stm32sd = next((REPO / ".pio/libdeps").glob("*/STM32duino STM32SD"))
+    assert "GNU General Public License" in read(stm32sd / "src/SD.cpp")
+    for part in ("bsp_sd.c", "Sd2Card.cpp", "SdFatFs.cpp"):
+        assert "Neither the name of STMicroelectronics" in read(stm32sd / "src" / part)
+    built = [
+        p.name.partition(".")[0]
+        for env in (ENV, TEST_RAM_ENV)
+        for p in (REPO / ".pio/build" / env).glob("lib*/STM32duino STM32SD/*.o")
+    ]
+    assert set(built) == {"bsp_sd", "Sd2Card", "SdFatFs"}
+    assert "FatFs module is an open source software" in read(fatfs_dir() / "src/ff.c")
     copyrights = read(lvgl / "COPYRIGHTS.md")
     assert re.search(r"\*\*TLSF.*\n.*\n.*\n- License: BSD-3-Clause", copyrights)
     assert re.search(r"\*\*Printf.*\n.*\n.*\n- License: MIT", copyrights)

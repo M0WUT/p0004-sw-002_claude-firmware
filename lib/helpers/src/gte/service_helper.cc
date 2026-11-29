@@ -53,10 +53,10 @@ void ServiceHelper::Start() {
     uint32_t deadline = t.tick_period_ms * 2 > Watchdog::kDefaultDeadlineMs
                             ? t.tick_period_ms * 2
                             : Watchdog::kDefaultDeadlineMs;
-    s->watchdog_id = watchdog().RegisterTask(s->name(), deadline);
     TaskHandle_t h = nullptr;
     xTaskCreate(TaskMain, s->name(), t.stack_words, s, t.priority, &h);
     s->task_handle = h;
+    s->watchdog_id = watchdog().RegisterTask(s->name(), deadline, h);
   }
   HelperLog("ServiceHelper", LogLevel::kInfo,
             "All Services initialised; starting the scheduler");

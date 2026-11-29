@@ -150,6 +150,15 @@ size_t LoggingHelper::Warnings(Warning *out, size_t max) {
   return n;
 }
 
+bool LoggingHelper::WarningActive(uint16_t code) {
+  Lock();
+  bool found = false;
+  for (size_t i = 0; i < count_ && !found; i++)
+    found = warnings_[i].code == code;
+  Unlock();
+  return found;
+}
+
 size_t LoggingHelper::WarningCount() { return count_; }
 
 }  // namespace gte
