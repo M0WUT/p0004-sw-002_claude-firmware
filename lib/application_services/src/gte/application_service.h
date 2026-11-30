@@ -40,6 +40,14 @@ class ApplicationService : public BaseService {
   // id, "<name> <version>", "<SPDX id> (https://spdx.org/licenses/<id>.html)".
   virtual void Acknowledge(StatusList *list) { (void)list; }
 
+  // A Volume was dropped from Application Logging (removed, full or failing).
+  // `running` is false if it was the last, so Application Logging is off.
+  void ApplicationLoggingVolumeLost(const char *volume, bool running) {
+    Lock();
+    OnApplicationLoggingVolumeLost(volume, running);
+    Unlock();
+  }
+
   // *RST: return to a safe remote state (issue #15). Runs under this
   // Service's lock, from the SCPI task.
   void RemoteReset() {
@@ -50,6 +58,12 @@ class ApplicationService : public BaseService {
 
  protected:
   virtual void OnRemoteReset() {}
+  // Runs in the STORAGE Service's task.
+  virtual void OnApplicationLoggingVolumeLost(const char *volume,
+                                              bool running) {
+    (void)volume;
+    (void)running;
+  }
 };
 
 }  // namespace gte

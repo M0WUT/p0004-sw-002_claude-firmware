@@ -139,10 +139,10 @@ def test_file_api_refused(storage, spec):
     assert v.create("T-no-such-dir/x.bin", 1).error == "Not found"
     assert v.read("T-missing.bin").error == "Not found"
     assert v.remove("T-missing.bin") == "Not found"
-    # 8 files open, the 9th refused; one writer per file; an open file stays
-    for i in range(8):
+    # 11 files open, the 12th refused; one writer per file; an open file stays
+    for i in range(11):
         assert v.call("HOLD", f"T-{i}.txt") == "OK"
-    assert v.call("HOLD", "T-8.txt") == "Too many open files"
+    assert v.call("HOLD", "T-11.txt") == "Too many open files"
     assert v.remove("T-0.txt") == "Refused"
     assert v.call("HOLD:CLOS") == "OK"
     assert v.call("HOLD", "T-0.txt") == "OK"

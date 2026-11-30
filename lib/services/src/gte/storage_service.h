@@ -1,16 +1,21 @@
-// The STORAGE Service (issue #47): the two Volumes (SD card and USB stick),
-// PC Access, Format, and the two mass-storage drives the Connected PC sees.
+// The STORAGE Service (issues #47, #48): the two Volumes (SD card and USB
+// stick), PC Access, Format, and the two mass-storage drives the Connected PC
+// sees.
 //
 // All firmware file access goes through volume(): nothing else calls FatFs.
 // Drive 0 is always the SD card and drive 1 the USB stick; a drive has no
 // medium unless its Volume is the PC's. Transfers run in a task of their own,
 // so a slow card doesn't hold up the USB_DEVICE task (and SCPI with it).
+//
+// Application Logging (issue #30) is started, fed and stopped here by the
+// Application Service; the Debug log runs by itself. See log_files.h.
 #pragma once
 #include <cstddef>
 #include <cstdint>
 
 #include "gte/base_service.h"
 #include "gte/error_code.h"
+#include "gte/log_files.h"
 #include "gte/sd_card.h"
 #include "gte/volume.h"
 
@@ -23,6 +28,16 @@ GTE_ERROR_CODE(kUsbStickIoError, 804, kWarning,
                "USB stick read or write error");
 GTE_ERROR_CODE(kSdFormatFailed, 805, kWarning, "SD card Format failed");
 GTE_ERROR_CODE(kUsbStickFormatFailed, 806, kWarning, "USB stick Format failed");
+GTE_ERROR_CODE(kNoApplicationLoggingVolume, 820, kWarning,
+               "Application Logging refused: no Volume is enabled for it");
+GTE_ERROR_CODE(kSdApplicationLoggingLost, 821, kWarning,
+               "SD card lost during Application Logging");
+GTE_ERROR_CODE(kUsbStickApplicationLoggingLost, 822, kWarning,
+               "USB stick lost during Application Logging");
+GTE_ERROR_CODE(kRowsLost, 823, kWarning, "Application Logging rows lost");
+GTE_ERROR_CODE(kSdNoRoom, 824, kWarning, "SD card has too little room to log");
+GTE_ERROR_CODE(kUsbStickNoRoom, 825, kWarning,
+               "USB stick has too little room to log");
 static_assert(CodeBelongsTo(kSdUnusable.code, ServiceId::kStorage),
               "STORAGE codes are 801-899");
 
@@ -38,6 +53,34 @@ class StorageService : public BaseService {
   SdCard &sd_card() { return sd_; }
   bool any_pc_access() const {
     return volumes_[0].pc_access() || volumes_[1].pc_access();
+  }
+
+  // ---- Application Logging, for the Application Service (any task).
+  // Records rows to every Volume enabled for it, until stopped. Refused, with
+  // why, if a Volume enabled for it can't be used, or none is (also a Warning):
+  // the Application must then refuse what it was asked to do, with -221 if that
+  // came over SCPI.
+  bool StartApplicationLogging(const DataColumn *columns, size_t column_count,
+                               const RunParameter *parameters,
+                               size_t parameter_count, char *reason,
+                               size_t reason_size);
+  // Never blocks. False if it's off or the row doesn't match the columns.
+  bool PushRow(const DataValue *values, size_t count) {
+    return logs_.PushRow(values, count);
+  }
+  // Returns once every row is written (10 s at most). Nothing if it's off. Not
+  // with a Service's lock held.
+  void StopApplicationLogging() { logs_.Stop(); }
+  bool application_logging() const { return logs_.on(); }
+
+  // Erases a Volume; false, with why, if it can't now.
+  bool StartFormat(size_t volume, char *reason, size_t reason_size);
+
+  // For LogFiles.
+  LogFiles &log_files() { return logs_; }
+  bool DebugLogOn(size_t volume) const { return config_.debug_log[volume]; }
+  uint32_t flush_ms() const {
+    return static_cast<uint32_t>(config_.flush_s) * 1000;
   }
 
   // Before a restart: close every file, so nothing is lost.
@@ -59,12 +102,18 @@ class StorageService : public BaseService {
   ConfigBlock GetConfigBlock() override { return {&config_, sizeof(config_)}; }
 
  private:
-  // Off at every start, whatever was saved.
   struct Config {
+    // Off at every start, whatever was saved.
     bool pc_access[kVolumeCount] = {false, false};
+    bool debug_log[kVolumeCount] = {true, true};
+    bool application_logging[kVolumeCount] = {false, false};
+    int32_t flush_s = 5;
   };
   void ApplyPcAccess();
   Config config_;
+  LogFiles logs_;
+  uint32_t handover_ms_[kVolumeCount] = {};  // when PC Access was asked for
+  bool handover_[kVolumeCount] = {};
   SdCard sd_;
   Volume volumes_[kVolumeCount];
 };

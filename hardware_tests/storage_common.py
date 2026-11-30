@@ -347,7 +347,10 @@ def storage(scpi_board):
 
     def _start(spec: VolumeSpec, s: Scpi | None = None, **kw) -> Vol:
         session: Scpi = s if s is not None else scpi_board(unlock=True, **kw)
+        # The Debug log would write to the Volumes under test
+        session.set_parameter(SERVICE, f"debugLogTo{spec.prefix.capitalize()}", "OFF")
         v = Vol(session, spec).ready()
+        time.sleep(0.5)
         vols.append(v)
         clean(v)
         return v

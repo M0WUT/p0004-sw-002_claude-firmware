@@ -398,8 +398,22 @@ void Volume::Mount() {
   io_failures_ = 0;
   log().ClearWarning(errors_.unusable.code);
   log().ClearWarning(errors_.io.code);
+  ReadMediumId();
   RefreshSpace(false);
   SetState(VolumeState::kGte);
+}
+
+void Volume::ReadMediumId() {
+  static uint8_t sectors[FF_VOLUMES][BlockDevice::kBlockSize];
+  uint8_t *boot = sectors[index_];
+  medium_id_ = 0;
+  if (DriverRead(index_, boot, fs_.volbase, 1) != RES_OK) return;
+  size_t at = 39;  // FAT12 and FAT16
+  if (fs_.fs_type == FS_FAT32) at = 67;
+  if (fs_.fs_type == FS_EXFAT) at = 100;
+  uint32_t id;
+  memcpy(&id, boot + at, sizeof(id));
+  medium_id_ = id;
 }
 
 void Volume::Unmount() {
@@ -701,9 +715,102 @@ FileError Volume::Write(const File &file, const void *data, size_t size) {
   Slot *s = Find(file);
   if (!s) return FileError::kClosed;
   UINT n = 0;
+  const FSIZE_t start = f_tell(&s->fil);
   const FRESULT r = f_write(&s->fil, data, size, &n);
   space_dirty_ = true;
-  if (r == FR_OK && n < size) return FileError::kFull;
+  if (r == FR_OK && n < size) {
+    // All or nothing, so a full Volume never leaves half a line behind.
+    if (f_lseek(&s->fil, start) == FR_OK) f_truncate(&s->fil);
+    return FileError::kFull;
+  }
+  return Result(r);
+}
+
+FileError Volume::Size(const File &file, uint64_t *bytes) {
+  *bytes = 0;
+  Guard guard;
+  const FileError e = Enter(&guard);
+  if (e != FileError::kOk) return e;
+  Slot *s = Find(file);
+  if (!s) return FileError::kClosed;
+  *bytes = f_size(&s->fil);
+  return FileError::kOk;
+}
+
+// `path` (kMaxPath long) is added to for each level, and put back.
+FRESULT Volume::Tree(char *path, uint32_t deadline, uint64_t *bytes,
+                     int depth) {
+  if (depth >= kMaxDepth) return FR_DENIED;
+  static FILINFO infos[FF_VOLUMES];  // big; each under its Volume's lock
+  FILINFO &info = infos[index_];
+  const uint64_t cluster =
+      static_cast<uint64_t>(fs_.csize) * BlockDevice::kBlockSize;
+  const size_t length = strlen(path);
+  DIR dir;
+  FRESULT r = f_opendir(&dir, path);
+  if (r != FR_OK) return r;
+  for (;;) {
+    watchdog().CheckinCurrent();
+    r = f_readdir(&dir, &info);
+    if (r != FR_OK || !info.fname[0]) break;
+    if (snprintf(path + length, kMaxPath - length, "/%s", info.fname) >=
+        static_cast<int>(kMaxPath - length)) {
+      r = FR_INVALID_NAME;
+    } else if (info.fattrib & AM_DIR) {
+      r = Tree(path, deadline, bytes, depth + 1);
+    } else {
+      *bytes += (info.fsize + cluster - 1) / cluster * cluster;
+      if (deadline) r = f_unlink(path);
+    }
+    path[length] = 0;
+    if (r == FR_OK && deadline &&
+        static_cast<int32_t>(millis() - deadline) >= 0)
+      r = FR_TIMEOUT;
+    if (r != FR_OK) break;
+  }
+  f_closedir(&dir);
+  *bytes += cluster;
+  return r == FR_OK && deadline ? f_unlink(path) : r;
+}
+
+FileError Volume::TreeSize(const char *path, uint64_t *bytes) {
+  *bytes = 0;
+  char full[kMaxPath];
+  Guard guard;
+  FileError e = MakePath(path, full);
+  if (e == FileError::kOk) e = Enter(&guard);
+  if (e != FileError::kOk) return e;
+  return Result(Tree(full, 0, bytes, 0));
+}
+
+FileError Volume::RemoveTree(const char *path, uint32_t budget_ms) {
+  char full[kMaxPath];
+  Guard guard;
+  FileError e = MakePath(path, full);
+  if (e == FileError::kOk) e = Enter(&guard);
+  if (e != FileError::kOk) return e;
+  const size_t n = strlen(full);
+  for (Slot &s : slots_)
+    if (s.generation && !strncasecmp(s.path, full, n) && s.path[n] == '/')
+      return FileError::kRefused;
+  space_dirty_ = true;
+  uint64_t bytes = 0;
+  const uint32_t deadline = millis() + budget_ms;
+  const FRESULT r = Tree(full, deadline ? deadline : 1, &bytes, 0);
+  return r == FR_TIMEOUT ? FileError::kBusy : Result(r);
+}
+
+FileError Volume::FreeSpace(uint64_t *bytes) {
+  *bytes = 0;
+  Guard guard;
+  const FileError e = Enter(&guard);
+  if (e != FileError::kOk) return e;
+  DWORD clusters;
+  FATFS *fs;
+  const FRESULT r = f_getfree(root_, &clusters, &fs);
+  if (r == FR_OK)
+    *bytes =
+        static_cast<uint64_t>(clusters) * fs->csize * BlockDevice::kBlockSize;
   return Result(r);
 }
 

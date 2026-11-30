@@ -35,9 +35,20 @@ struct Warning {
 using WarningListener = void (*)(void *context, const Warning &warning,
                                  bool is_new);
 
+// Given every line as it's printed, with the log locked (so keep it short and
+// never block): the Debug log.
+using LogSink = void (*)(void *context, const char *timestamp,
+                         const char *source, LogLevel level, uint16_t code,
+                         const char *message, const char *supplementary);
+
 class LoggingHelper {
  public:
   static constexpr size_t kMaxListeners = 4;
+  // Set once, before anything else logs.
+  void SetSink(LogSink sink, void *context) {
+    sink_context_ = context;
+    sink_ = sink;
+  }
   void AddWarningListener(WarningListener listener, void *context) {
     if (listener_count_ < kMaxListeners)
       listeners_[listener_count_++] = {listener, context};
@@ -70,6 +81,8 @@ class LoggingHelper {
   };
   Listener listeners_[kMaxListeners] = {};
   size_t listener_count_ = 0;
+  LogSink sink_ = nullptr;
+  void *sink_context_ = nullptr;
   void *mutex_ = nullptr;
   WarningListener listener_ = nullptr;
   Warning warnings_[kMaxWarnings];

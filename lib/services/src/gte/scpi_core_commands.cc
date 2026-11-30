@@ -19,6 +19,7 @@
 #include "gte/network_service.h"
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
+#include "gte/storage_service.h"
 
 namespace gte {
 
@@ -49,6 +50,7 @@ void Idn(ScpiCall *c) {
 
 void Rst(ScpiCall *c) {
   if (!c->ExpectParams(0)) return;
+  storage_service().StopApplicationLogging();
   if (application()) application()->RemoteReset();
 }
 

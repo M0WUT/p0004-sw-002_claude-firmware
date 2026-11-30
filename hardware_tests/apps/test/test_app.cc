@@ -379,6 +379,8 @@ class TestApp : public ApplicationService {
 
  protected:
   void OnRemoteReset() override { LogInfo("Reset hook called (*RST)"); }
+  void OnApplicationLoggingVolumeLost(const char *volume,
+                                      bool running) override;
   void Initialise() override {
     *kRestartBlockAddr = 0;  // DTCM survives a reset
     gte::SetRestartCheck(kTestFatalBlockable.code, RestartAllowed);
@@ -782,6 +784,172 @@ void BusStressQuery(gte::ScpiCall *c) {
   c->out()->print(g_bus_wrong);
 }
 
+// ------------------------------------------------ Application Logging (#48)
+
+const gte::DataColumn kFourColumns[] = {
+    {"Index", "", gte::DataType::kInteger},
+    {"Voltage", "V", gte::DataType::kNumber, 3},
+    {"Locked", "", gte::DataType::kBoolean},
+    {"Note", "", gte::DataType::kText}};
+const gte::DataColumn kEightColumns[] = {{"Index", "", gte::DataType::kInteger},
+                                         {"A", "V", gte::DataType::kNumber, 6},
+                                         {"B", "V", gte::DataType::kNumber, 6},
+                                         {"C", "V", gte::DataType::kNumber, 6},
+                                         {"D", "mA", gte::DataType::kNumber, 6},
+                                         {"E", "mA", gte::DataType::kNumber, 6},
+                                         {"F", "mA", gte::DataType::kNumber, 6},
+                                         {"G", "Hz", gte::DataType::kInteger}};
+const gte::RunParameter kRunParameters[] = {{"Averaging", "16"},
+                                            {"Title", "Say \"hi\", twice"}};
+
+void DataStart(gte::ScpiCall *c) {
+  int32_t n;
+  if (!c->ExpectParams(1) || !c->IntegerParam(0, 4, 8, &n)) return;
+  char reason[64];
+  if (!gte::storage_service().StartApplicationLogging(
+          n == 8 ? kEightColumns : kFourColumns, n == 8 ? 8 : 4, kRunParameters,
+          2, reason, sizeof(reason)))
+    c->Error(gte::scpi_errors::kSettingsConflict, reason);
+}
+
+void DataStop(gte::ScpiCall *c) {
+  if (c->ExpectParams(0)) gte::storage_service().StopApplicationLogging();
+}
+
+// The columns' types come from how each value is written: "text", ON or OFF,
+// with a point, or an integer.
+void DataRow(gte::ScpiCall *c) {
+  gte::DataValue row[gte::kScpiMaxParams];
+  for (size_t i = 0; i < c->param_count(); i++) {
+    const char *p = c->param(i);
+    if (c->quoted(i))
+      row[i] = gte::DataValue::Text(p);
+    else if (!strcmp(p, "ON") || !strcmp(p, "OFF"))
+      row[i] = gte::DataValue::Boolean(p[1] == 'N');
+    else if (strchr(p, '.'))
+      row[i] = gte::DataValue::Number(strtod(p, nullptr));
+    else
+      row[i] = gte::DataValue::Integer(strtoll(p, nullptr, 10));
+  }
+  if (!gte::storage_service().PushRow(row, c->param_count()))
+    c->Error(gte::scpi_errors::kSettingsConflict, "Row refused");
+}
+
+volatile bool g_rate_running = false;
+volatile uint32_t g_rate_pushed = 0, g_rate_refused = 0;
+uint32_t g_rate = 0, g_rate_count = 0;
+
+// Row i: i, then six numbers and an integer made from it, as Python expects.
+void DataRateTask(void *) {
+  const uint32_t start = millis();
+  for (uint32_t i = 0; i < g_rate_count; i++) {
+    gte::DataValue row[8];
+    row[0] = gte::DataValue::Integer(i);
+    for (uint32_t k = 1; k <= 6; k++)
+      row[k] = gte::DataValue::Number((i % 1000) * 0.5 + k);
+    row[7] = gte::DataValue::Integer(i * 7 % 1000);
+    if (gte::storage_service().PushRow(row, 8))
+      g_rate_pushed = g_rate_pushed + 1;
+    else
+      g_rate_refused = g_rate_refused + 1;
+    const uint32_t due = static_cast<uint32_t>((i + 1) * 1000ull / g_rate);
+    if (i % 20 == 19) vTaskDelay(1);  // never holds up the other tasks
+    while (millis() - start < due) vTaskDelay(1);
+  }
+  g_rate_running = false;
+  vTaskDelete(nullptr);
+}
+
+void DataRate(gte::ScpiCall *c) {
+  int32_t rate, count;
+  if (!c->ExpectParams(2) || !c->IntegerParam(0, 1, 100000, &rate) ||
+      !c->IntegerParam(1, 1, 10000000, &count))
+    return;
+  if (g_rate_running) {
+    c->Error(gte::scpi_errors::kSettingsConflict, "Already running");
+    return;
+  }
+  g_rate = rate;
+  g_rate_count = count;
+  g_rate_pushed = g_rate_refused = 0;
+  g_rate_running = true;
+  xTaskCreate(DataRateTask, "rows", 1024, nullptr, 2, nullptr);
+}
+
+void DataRateQuery(gte::ScpiCall *c) {
+  if (!c->ExpectParams(0)) return;
+  c->out()->print(g_rate_running ? "1," : "0,");
+  c->out()->print(g_rate_pushed);
+  c->out()->print(",");
+  c->out()->print(g_rate_refused);
+}
+
+// What OnApplicationLoggingVolumeLost() has been told, e.g. "SD card:1;USB
+// stick:0;".
+char g_volumes_lost[64] = "";
+
+void DataLostQuery(gte::ScpiCall *c) {
+  if (c->ExpectParams(0)) c->PrintQuoted(g_volumes_lost);
+}
+
+// Lines that test the Debug log's quoting; SCPI can't carry them all.
+void LogSpecial(gte::ScpiCall *c) {
+  static const char *const kLines[] = {
+      "plain",      "a,b",   "say \"hi\"", "two\nlines",
+      "cr\rlf\r\n", "#hash", "\"",         ""};
+  if (!c->ExpectParams(0)) return;
+  for (const char *line : kLines)
+    log().Log("APPLICATION_TEST", gte::LogLevel::kInfo, 0, line);
+  log().Log("APPLICATION_TEST", gte::LogLevel::kInfo, 0, "joined", "x, \"y\"");
+}
+
+// TEST:LOG:FLOod: two tasks logging as fast as they can.
+volatile uint32_t g_log_flood_left = 0;
+volatile uint32_t g_log_flood_count[2] = {0, 0};
+
+void LogFloodTask(void *arg) {
+  const uint32_t which = reinterpret_cast<uint32_t>(arg) & 1;
+  const uint32_t ms = reinterpret_cast<uint32_t>(arg) >> 1;
+  const uint32_t start = millis();
+  while (millis() - start < ms) {
+    char text[64];
+    snprintf(text, sizeof(text), "flood %" PRIu32 " line %" PRIu32, which,
+             g_log_flood_count[which]);
+    log().Log("TEST_AUX", gte::LogLevel::kInfo, 0, text);
+    g_log_flood_count[which] = g_log_flood_count[which] + 1;
+    taskYIELD();
+  }
+  taskENTER_CRITICAL();
+  g_log_flood_left = g_log_flood_left - 1;
+  taskEXIT_CRITICAL();
+  vTaskDelete(nullptr);
+}
+
+void LogFlood(gte::ScpiCall *c) {
+  int32_t ms;
+  if (!c->ExpectParams(1) || !c->IntegerParam(0, 1, 60000, &ms)) return;
+  if (g_log_flood_left) {
+    c->Error(gte::scpi_errors::kSettingsConflict, "Already running");
+    return;
+  }
+  g_log_flood_left = 2;
+  for (uint32_t i = 0; i < 2; i++) {
+    g_log_flood_count[i] = 0;
+    xTaskCreate(LogFloodTask, "flood", 512,
+                reinterpret_cast<void *>(static_cast<uint32_t>(ms) << 1 | i), 1,
+                nullptr);
+  }
+}
+
+void LogFloodQuery(gte::ScpiCall *c) {
+  if (!c->ExpectParams(0)) return;
+  c->out()->print(g_log_flood_left);
+  for (uint32_t n : {g_log_flood_count[0], g_log_flood_count[1]}) {
+    c->out()->print(",");
+    c->out()->print(n);
+  }
+}
+
 // ------------------------------------------------ Storage's file API (#47)
 
 // One job per Volume, in a task of its own, so both can run at once and SCPI
@@ -997,6 +1165,12 @@ void StoragePath(gte::ScpiCall *c) {
 }
 
 }  // namespace
+
+void TestApp::OnApplicationLoggingVolumeLost(const char *volume, bool running) {
+  const size_t n = strlen(g_volumes_lost);
+  snprintf(g_volumes_lost + n, sizeof(g_volumes_lost) - n, "%s:%d;", volume,
+           running ? 1 : 0);
+}
 
 void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
   /** @scpi
@@ -1401,6 +1575,99 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
    * group: Test Application
    */
   r->Register("TEST:STORage:MKDir?", StoragePath, &g_make_directory);
+
+  /** @scpi
+   * command: TEST:DATA:STARt
+   * form: set
+   * syntax: TEST:DATA:STARt <columns>
+   * brief: Start Application Logging, with 4 mixed columns or 8 numeric ones.
+   * param: columns | integer 4-8 | 4 or 8
+   * errors: -221, -222
+   * group: Test Application
+   */
+  r->Register("TEST:DATA:STARt", DataStart);
+
+  /** @scpi
+   * command: TEST:DATA:STOP
+   * form: event
+   * syntax: TEST:DATA:STOP
+   * brief: Stop Application Logging.
+   * group: Test Application
+   */
+  r->Register("TEST:DATA:STOP", DataStop);
+
+  /** @scpi
+   * command: TEST:DATA:ROW
+   * form: set
+   * syntax: TEST:DATA:ROW <value>,<value>
+   * brief: Push a row.
+   * param: value | any | A quoted text, ON or OFF, a number with a point, or an integer
+   * errors: -221
+   * group: Test Application
+   */
+  r->Register("TEST:DATA:ROW", DataRow);
+
+  /** @scpi
+   * command: TEST:DATA:RATE
+   * form: set
+   * syntax: TEST:DATA:RATE <rows per second>,<count>
+   * brief: Push rows of 8 columns at a steady rate.
+   * param: rows per second | integer 1-100000 | Rate
+   * param: count | integer 1-10000000 | How many rows
+   * errors: -221, -222
+   * group: Test Application
+   */
+  r->Register("TEST:DATA:RATE", DataRate);
+
+  /** @scpi
+   * command: TEST:DATA:RATE
+   * form: query
+   * syntax: TEST:DATA:RATE?
+   * brief: How TEST:DATA:RATE is going.
+   * response: Running (0 or 1), rows accepted, rows refused
+   * group: Test Application
+   */
+  r->Register("TEST:DATA:RATE?", DataRateQuery);
+
+  /** @scpi
+   * command: TEST:DATA:LOST
+   * form: query
+   * syntax: TEST:DATA:LOST?
+   * brief: The Volumes the Application was told are lost.
+   * response: Each Volume, and 1 if Application Logging carried on without it
+   * group: Test Application
+   */
+  r->Register("TEST:DATA:LOST?", DataLostQuery);
+
+  /** @scpi
+   * command: TEST:LOG:SPECial
+   * form: event
+   * syntax: TEST:LOG:SPECial
+   * brief: Log lines that need quoting in CSV.
+   * group: Test Application
+   */
+  r->Register("TEST:LOG:SPECial", LogSpecial);
+
+  /** @scpi
+   * command: TEST:LOG:FLOod
+   * form: set
+   * syntax: TEST:LOG:FLOod <ms>
+   * brief: Two tasks log as fast as they can.
+   * param: ms | integer 1-60000 | For how long
+   * errors: -221, -222
+   * group: Test Application
+   */
+  r->Register("TEST:LOG:FLOod", LogFlood);
+
+  /** @scpi
+   * command: TEST:LOG:FLOod
+   * form: query
+   * syntax: TEST:LOG:FLOod?
+   * brief: How TEST:LOG:FLOod is going.
+   * response: Tasks still running, lines logged by each
+   * group: Test Application
+   */
+  r->Register("TEST:LOG:FLOod?", LogFloodQuery);
 
   if (g_scenario == kScpiTableFull) {
     // Far more than the table holds: the first that doesn't fit is a Fatal

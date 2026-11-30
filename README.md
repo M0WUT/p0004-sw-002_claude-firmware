@@ -31,7 +31,7 @@ From the SCPI build on, tests drive the firmware over SCPI on the LCD Board's US
 
 No IO Board or Instrument Board exists yet, so tests that need one are expected to fail (xfail). Once the bench has them, `--require-io-board` and `--require-instrument-board` make those tests count.
 
-The storage tests need a microSD card and a USB stick fitted. They only add and remove their own files (`T-*`), except the Format tests and a few others, which **erase** a medium if its root holds a file named `GTE-TEST-MEDIA` and skip if it doesn't. Raw access to the two drives needs this udev rule (`/etc/udev/rules.d/70-gte-storage.rules`), which also keeps the desktop from mounting them:
+The storage tests need a microSD card and a USB stick fitted. They only add and remove their own files (`T-*`), except that the firmware itself writes a boot folder (`GTE/NNNN`) at every start and deletes the oldest when there's too little room, and except the Format tests and a few others, which **erase** a medium if its root holds a file named `GTE-TEST-MEDIA` and skip if it doesn't. Raw access to the two drives needs this udev rule (`/etc/udev/rules.d/70-gte-storage.rules`), which also keeps the desktop from mounting them:
 
 ```
 SUBSYSTEM=="block", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4004", GROUP="plugdev", MODE="0660", ENV{UDISKS_AUTO}="0"

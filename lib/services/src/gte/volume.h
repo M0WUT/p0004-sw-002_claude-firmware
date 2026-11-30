@@ -95,6 +95,12 @@ class Volume {
   FileError Close(const File &file);   // the file is closed whatever it returns
   FileError Remove(const char *path);  // a file or an empty directory
   FileError MakeDirectory(const char *path);
+  FileError Size(const File &file, uint64_t *bytes);
+  // A directory and everything in it: the space it takes up, or removing it.
+  FileError TreeSize(const char *path, uint64_t *bytes);
+  // Removing may take long, so it stops after `budget_ms` (kBusy): call again.
+  FileError RemoveTree(const char *path, uint32_t budget_ms);
+  FileError FreeSpace(uint64_t *bytes);  // exact, unlike bytes_used()
   // Calls `entry` for each entry until it returns false.
   FileError List(const char *path,
                  bool (*entry)(void *context, const DirectoryEntry &e),
@@ -104,6 +110,9 @@ class Volume {
   const char *label() const { return label_; }
   VolumeState state() const { return state_; }
   const char *reason() const { return reason_; }  // why kUnusable
+  // The filesystem's serial number, to tell one medium from another. Set by
+  // whatever formatted it.
+  uint32_t medium_id() const { return medium_id_; }
   uint64_t bytes_total() const;
   uint64_t bytes_used() const;
 
@@ -138,7 +147,7 @@ class Volume {
   uint32_t blocks() const { return blocks_; }
 
  private:
-  static constexpr size_t kSlots = 8;
+  static constexpr size_t kSlots = 11;  // 3 of them for LogFiles
   static constexpr size_t kMaxPath = 320;
   struct Slot {
     FIL fil;
@@ -173,6 +182,10 @@ class Volume {
   FileError MakePath(const char *path, char *out) const;
   Slot *Find(const File &file);
   FileError Result(FRESULT r);
+  static constexpr int kMaxDepth = 8;
+  // Removes if `deadline` isn't 0; FR_TIMEOUT once it has passed.
+  FRESULT Tree(char *path, uint32_t deadline, uint64_t *bytes, int depth);
+  void ReadMediumId();
 
   const char *label_;
   BlockDevice *device_;
@@ -199,6 +212,7 @@ class Volume {
   bool read_only_ = false;  // the free-space check while the PC has it
   volatile bool io_failed_ = false;
   uint32_t blocks_ = 0;
+  volatile uint32_t medium_id_ = 0;
   uint32_t present_since_ = 0;
   bool was_present_ = false;
   int io_failures_ = 0;  // in a row, without a mount between them

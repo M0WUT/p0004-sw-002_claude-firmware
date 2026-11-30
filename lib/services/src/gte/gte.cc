@@ -258,6 +258,8 @@ void Start() {
   Serial.printf("GTE reset reason=%s\r\n", ResetReason());
 
   g_log.Begin(&g_time);
+  // From the first line: they're kept until a Volume can be written.
+  storage_service().log_files().Begin(&storage_service());
   g_keys.Begin();
   display().Begin();  // first, so everything after can show on the LCD
   g_i2c.Begin();

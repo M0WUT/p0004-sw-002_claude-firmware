@@ -27,6 +27,12 @@ constexpr const char *kScpiName[kVolumeCount] = {"SD", "USB"};
 constexpr const char *kPcAccessId[kVolumeCount] = {"sdPcAccess", "usbPcAccess"};
 constexpr const char *kFormatId[kVolumeCount] = {"sdFormat", "usbFormat"};
 
+constexpr const char *kDebugLogId[kVolumeCount] = {"debugLogToSd",
+                                                   "debugLogToUsb"};
+constexpr const char *kAppLoggingId[kVolumeCount] = {"applicationLoggingToSd",
+                                                     "applicationLoggingToUsb"};
+constexpr uint32_t kHandoverMs = 2000;
+
 // ------------------------------------------------- the Connected PC's drives
 
 struct Transfer {
@@ -109,7 +115,8 @@ StorageService::StorageService()
               {kUsbStickUnusable, kUsbStickIoError, kUsbStickFormatFailed})} {}
 
 void StorageService::Initialise() {
-  config_ = Config();  // PC Access is off at every start
+  // PC Access is off at every start
+  for (bool &on : config_.pc_access) on = false;
   sd_.Begin();
   for (size_t i = 0; i < kVolumeCount; i++)
     volumes_[i].Begin(static_cast<uint8_t>(i), this);
@@ -119,18 +126,44 @@ void StorageService::Initialise() {
   xTaskCreate(MscTask, "msc", 1024, nullptr, kMscPriority, &msc);
   watchdog().RegisterTask("msc", kMscDeadlineMs, msc);
   for (Volume &v : volumes_) v.StartTask();
+  logs_.StartTasks();
 }
 
 void StorageService::Tick() {
+  const uint8_t dropped = logs_.TakeDropped();
+  for (size_t i = 0; i < kVolumeCount; i++)
+    if ((dropped & (1u << i)) && application())
+      application()->ApplicationLoggingVolumeLost(volumes_[i].label(),
+                                                  logs_.on());
+  Lock();
   ApplyPcAccess();  // also after a reset to defaults
+  Unlock();
 }
 
 void StorageService::ApplyPcAccess() {
-  for (size_t i = 0; i < kVolumeCount; i++)
-    volumes_[i].SetPcAccess(config_.pc_access[i]);
+  for (size_t i = 0; i < kVolumeCount; i++) {
+    Volume &v = volumes_[i];
+    const bool on = config_.pc_access[i];
+    if (on && !v.pc_access() && v.state() == VolumeState::kGte) {
+      // Let the Debug log finish first.
+      if (!handover_[i]) {
+        handover_[i] = true;
+        handover_ms_[i] = millis();
+        logs_.Release(i);
+      }
+      if (!logs_.Released(i) && millis() - handover_ms_[i] < kHandoverMs)
+        continue;
+    }
+    v.SetPcAccess(on);
+    if (!on && handover_[i]) {
+      handover_[i] = false;
+      logs_.Unrelease(i);
+    }
+  }
 }
 
 void StorageService::Shutdown() {
+  logs_.Shutdown();
   for (Volume &v : volumes_) v.Shutdown();
 }
 
@@ -146,12 +179,96 @@ void StorageService::VolumeLog(const char *fmt, ...) {
 void StorageService::DeclareConfig(ConfigList *list) {
   list->Boolean(kPcAccessId[0], "SD card PC Access", &config_.pc_access[0]);
   list->Boolean(kPcAccessId[1], "USB stick PC Access", &config_.pc_access[1]);
+  list->Boolean(kDebugLogId[0], "Debug log to SD card", &config_.debug_log[0]);
+  list->Boolean(kDebugLogId[1], "Debug log to USB stick",
+                &config_.debug_log[1]);
+  list->Boolean(kAppLoggingId[0], "Application Logging to SD card",
+                &config_.application_logging[0]);
+  list->Boolean(kAppLoggingId[1], "Application Logging to USB stick",
+                &config_.application_logging[1]);
+  list->Integer("logFlushInterval", "Log flush interval", &config_.flush_s, 1,
+                60, 1, "s");
+}
+
+bool StorageService::StartApplicationLogging(const DataColumn *columns,
+                                             size_t column_count,
+                                             const RunParameter *parameters,
+                                             size_t parameter_count,
+                                             char *reason, size_t reason_size) {
+  Lock();
+  uint8_t enabled = 0;
+  bool ok = true;
+  for (size_t i = 0; i < kVolumeCount && ok; i++) {
+    if (!config_.application_logging[i]) continue;
+    enabled |= 1u << i;
+    const Volume &v = volumes_[i];
+    const bool pc = config_.pc_access[i] || v.pc_access();
+    const char *why = nullptr;
+    if (pc || v.state() == VolumeState::kReleasing)
+      why = "has PC Access on";
+    else if (v.state() == VolumeState::kAbsent)
+      why = "is missing";
+    else if (v.format_result() == FormatResult::kRunning)
+      why = "is being formatted";
+    else if (v.state() != VolumeState::kGte)
+      why = "can't be used";
+    if (!why) continue;
+    ok = false;
+    snprintf(reason, reason_size, "The %s %s", v.label(), why);
+  }
+  if (ok && !enabled) {
+    ok = false;
+    snprintf(reason, reason_size, "No Volume is enabled for it");
+    Warn(kNoApplicationLoggingVolume);
+  }
+  if (ok && logs_.on()) {
+    ok = false;
+    snprintf(reason, reason_size, "Application Logging is already on");
+  }
+  if (ok) {
+    for (const ErrorCode *code :
+         {&kNoApplicationLoggingVolume, &kSdApplicationLoggingLost,
+          &kUsbStickApplicationLoggingLost, &kRowsLost})
+      ClearWarning(*code);
+    ok = logs_.Start(enabled, columns, column_count, parameters,
+                     parameter_count, reason, reason_size);
+  }
+  Unlock();
+  if (!ok) {
+    LogInfof("Application Logging refused: %s", reason);
+    return false;
+  }
+  LogInfo("Application Logging started");
+  return true;
+}
+
+bool StorageService::StartFormat(size_t i, char *reason, size_t reason_size) {
+  Lock();
+  Volume &v = volumes_[i];
+  bool ok = false;
+  if (logs_.IsDestination(i))
+    snprintf(reason, reason_size, "Application Logging to the %s is on",
+             v.label());
+  else if (v.StartFormat())
+    ok = true;
+  else if (v.format_result() == FormatResult::kRunning)
+    snprintf(reason, reason_size, "Already being formatted");
+  else
+    snprintf(reason, reason_size, "The %s can't be formatted: %s", v.label(),
+             v.pc_access() ? "PC Access is on" : VolumeStateText(v.state()));
+  Unlock();
+  return ok;
 }
 
 bool StorageService::ValidateConfigField(const char *id, const ConfigValue &v,
                                          char *reason, size_t reason_size) {
   for (size_t i = 0; i < kVolumeCount; i++) {
     if (strcmp(id, kPcAccessId[i]) || !v.boolean) continue;
+    if (logs_.IsDestination(i)) {
+      snprintf(reason, reason_size, "Application Logging to the %s is on",
+               volumes_[i].label());
+      return false;
+    }
     if (volumes_[i].format_result() == FormatResult::kRunning) {
       snprintf(reason, reason_size, "The %s is being formatted",
                volumes_[i].label());
@@ -187,13 +304,20 @@ void StorageService::GetStatus(StatusList *list) {
              s == VolumeState::kUnusable ? ": " : "",
              s == VolumeState::kUnusable ? v.reason() : "");
     list->Text(ids[i][0], labels[i][0], state);
-    list->Boolean(ids[i][1], labels[i][1], v.pc_access());
+    list->Boolean(ids[i][1], labels[i][1], config_.pc_access[i]);
     list->Integer(ids[i][2], labels[i][2], static_cast<int64_t>(v.bytes_used()),
                   "B", DisplayHint::kBytes);
     list->Integer(ids[i][3], labels[i][3],
                   static_cast<int64_t>(v.bytes_total()), "B",
                   DisplayHint::kBytes);
   }
+  list->Boolean("applicationLogging", "Application Logging", logs_.on());
+  list->Integer("rowsLost", "Rows lost", logs_.rows_lost());
+  char folder[24];
+  logs_.Folder(0, folder, sizeof(folder));
+  list->Text("sdLogFolder", "SD card log folder", folder);
+  logs_.Folder(1, folder, sizeof(folder));
+  list->Text("usbLogFolder", "USB stick log folder", folder);
 }
 
 size_t StorageService::GetActions(ServiceAction *out, size_t max) {
@@ -201,15 +325,17 @@ size_t StorageService::GetActions(ServiceAction *out, size_t max) {
                                                    "Format USB stick"};
   size_t n = 0;
   for (size_t i = 0; i < kVolumeCount && n < max; i++)
-    if (volumes_[i].CanFormat())
+    if (volumes_[i].CanFormat() && !logs_.IsDestination(i))
       out[n++] = {kFormatId[i], labels[i], "Format",
                   "Every file on it will be erased."};
   return n;
 }
 
 bool StorageService::DoAction(const char *id) {
+  char reason[64];
   for (size_t i = 0; i < kVolumeCount; i++)
-    if (!strcmp(id, kFormatId[i])) return volumes_[i].StartFormat();
+    if (!strcmp(id, kFormatId[i]))
+      return StartFormat(i, reason, sizeof(reason));
   return false;
 }
 
@@ -235,14 +361,10 @@ void FormatStart(ScpiCall *c) {
     c->Error(scpi_errors::kIllegalParameterValue, "Confirm with \"ERASE\"");
     return;
   }
-  if (v->StartFormat()) return;
   char info[64];
-  if (v->format_result() == FormatResult::kRunning)
-    snprintf(info, sizeof(info), "Already being formatted");
-  else
-    snprintf(info, sizeof(info), "The %s can't be formatted: %s", v->label(),
-             v->pc_access() ? "PC Access is on" : VolumeStateText(v->state()));
-  c->Error(scpi_errors::kSettingsConflict, info);
+  if (!storage_service().StartFormat(v - &storage_service().volume(size_t{0}),
+                                     info, sizeof(info)))
+    c->Error(scpi_errors::kSettingsConflict, info);
 }
 
 void FormatQuery(ScpiCall *c) {
@@ -269,7 +391,7 @@ void StorageService::RegisterScpiCommands(ScpiRegistry *r) {
    * form: set
    * syntax: SYSTem:GTE:STORage:FORMat SD|USB,"ERASE"
    * brief: Format a Volume, erasing every file on it.
-   * details: Starts the Format and returns; follow it with the query. FAT32 up to 32 GB, exFAT above. Refused (-221) while the Volume is absent, has PC Access on or is already being formatted.
+   * details: Starts the Format and returns; follow it with the query. FAT32 up to 32 GB, exFAT above. Refused (-221) while the Volume is absent, has PC Access on, is already being formatted or is being written by Application Logging.
    * param: volume | SD or USB | The SD card or the USB stick
    * param: confirmation | string | Must be "ERASE"
    * errors: -104, -221, -224

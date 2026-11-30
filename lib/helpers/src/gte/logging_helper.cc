@@ -58,12 +58,15 @@ void LoggingHelper::Log(const char *source, LogLevel level, uint16_t code,
                         const char *message, const char *supplementary) {
   static const char *colours[] = {"\x1b[32m", "", "\x1b[33m", "\x1b[31m",
                                   "\x1b[31m"};
+  Lock();
+  // Under the lock, so lines are in the order of their timestamps.
   char ts[32];
   time_->Format(ts, sizeof(ts));
   char line[256];
   FormatLine(line, sizeof(line), ts, source, level, code, message,
              supplementary);
-  Lock();
+  if (sink_)
+    sink_(sink_context_, ts, source, level, code, message, supplementary);
   const char *c = colours[static_cast<uint8_t>(level)];
   Serial.print(c);
   Serial.print(line);
