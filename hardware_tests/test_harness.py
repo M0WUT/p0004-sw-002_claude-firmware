@@ -13,6 +13,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -230,6 +232,146 @@ def test_hook_waits_for_bench(repo, tmp_path):
         "| Result | not run: bench busy |"
         in (repo / "hardware_tests/REPORT.md").read_text()
     )
+
+
+# A dummy hardware suite with the real bench lock in its conftest, and a test that
+# says whether the lock was held while it ran.
+LOCK_CONFTEST = """
+import sys
+sys.path.insert(0, {tests!r})
+import bench_lock
+pytest_plugins = ['bench_lock']
+def pytest_configure(config):
+    config.addinivalue_line('markers', 'hardware: x')
+"""
+LOCK_TESTS = """
+import fcntl, os, subprocess, sys
+import pytest
+import bench_lock
+TRY = ("import fcntl, os; f = open(os.environ['GTE_BENCH_LOCK'], 'a'); "
+       "fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)")
+def held():
+    r = subprocess.run([sys.executable, '-c', TRY], capture_output=True)
+    return r.returncode != 0
+@pytest.mark.hardware
+def test_marked(): assert held()
+def test_plain(): print('HELD' if held() else 'FREE')
+def test_guarded():
+    bench_lock.take()
+    assert held()
+"""
+
+
+@pytest.fixture
+def lock_suite(tmp_path):
+    """run(*args, prefix=(), **env) -> CompletedProcess of pytest on the dummy suite."""
+    suite = tmp_path / "suite"
+    suite.mkdir()
+    (suite / "conftest.py").write_text(LOCK_CONFTEST.format(tests=str(HERE)))
+    (suite / "test_dummy.py").write_text(LOCK_TESTS)
+    lock = tmp_path / "bench.lock"
+
+    def run(*args, prefix=(), **env):
+        return subprocess.run(
+            [*prefix, sys.executable, "-m", "pytest", "-s", "-p", "no:cacheprovider"]
+            + [*args, str(suite)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            cwd=suite,
+            env={**os.environ, "GTE_BENCH_LOCK": str(lock), **env},
+        )
+
+    run.lock = lock  # type: ignore[attr-defined]
+    return run
+
+
+def test_lock_taken(lock_suite):
+    """A run with hardware tests holds the bench lock by itself, and lets go after."""
+    r = lock_suite()
+    assert r.returncode == 0, r.stdout + r.stderr
+    with open(lock_suite.lock, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def test_lock_only_for_hardware(lock_suite):
+    """Tests that don't need the board don't take the lock, nor does listing tests. Code
+    that touches the board takes it even in a test that isn't marked."""
+    with open(lock_suite.lock, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        r = lock_suite("-k", "plain", GTE_BENCH_WAIT_S="0")
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert lock_suite("--collect-only", GTE_BENCH_WAIT_S="0").returncode == 0
+    r = lock_suite("-k", "guarded")
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_lock_busy(lock_suite):
+    """While someone else has the bench, nothing runs: the run ends after the wait,
+    failing, and says who has it."""
+    with open(lock_suite.lock, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        for args in (("-k", "marked"), ("-k", "guarded")):
+            r = lock_suite(*args, GTE_BENCH_WAIT_S="1")
+            assert r.returncode != 0
+            assert "passed" not in r.stdout
+            assert "bench is busy" in r.stdout + r.stderr
+            assert str(os.getpid()) in r.stdout + r.stderr
+
+
+def test_lock_waits(lock_suite):
+    """It starts as soon as the bench is free."""
+    f = open(lock_suite.lock, "a")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    threading.Timer(3, f.close).start()
+    start = time.time()
+    r = lock_suite("-k", "marked", GTE_BENCH_WAIT_S="30")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert time.time() - start > 2.5
+
+
+def test_lock_inherited(lock_suite):
+    """Under flock(1), as before, it uses the lock it was started with: no waiting for
+    itself."""
+    r = lock_suite(
+        prefix=("flock", "-w", "5", str(lock_suite.lock)), GTE_BENCH_WAIT_S="1"
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_lock_from_hook(repo, tmp_path):
+    """The pre-commit hook's lock covers the pytest it starts, which doesn't wait for
+    it."""
+    tests = repo / "hardware_tests"
+    (tests / "conftest.py").write_text(
+        DUMMY_CONFTEST.replace("import gte_report", "import sys", 1).replace(
+            "pytest_plugins = ['gte_report']",
+            f"sys.path.append({str(HERE)!r})\nimport gte_report\n"
+            "pytest_plugins = ['gte_report', 'bench_lock']",
+        )
+    )
+    (tests / "test_dummy.py").write_text(
+        "import pytest\npytestmark = pytest.mark.hardware\ndef test_pass(): pass\n"
+    )
+    git(repo, "add", ".")
+    env = hook_env(
+        GTE_HOOK_HARDWARE="present",
+        GTE_BENCH_LOCK=str(tmp_path / "bench.lock"),
+        GTE_BENCH_WAIT_S="3",
+    )
+    r = commit(repo, "with the lock", env)
+    report = (tests / "REPORT.md").read_text()
+    assert "1 passed" in report, report + r.stdout + r.stderr
+
+
+def test_openocd_and_ports_guarded():
+    """The real suite loads the lock, and everything that reaches the board (OpenOCD,
+    the UART and SCPI ports) takes it."""
+    text = (HERE / "conftest.py").read_text()
+    assert re.search(r"pytest_plugins = .*\"bench_lock\"", text)
+    for where in ("def openocd(", "class UartCapture", "class Scpi"):
+        body = text[text.index(where) :][:1500]  # noqa: E203
+        assert "take_bench()" in body, where
 
 
 def test_spikes_not_collected():

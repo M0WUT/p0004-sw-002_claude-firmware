@@ -14,8 +14,9 @@ this commit.
 
 The bench (LCD Board, STLINK-V3, debug UART, USB device port) is shared between
 checkouts: the suite runs holding an exclusive lock on /tmp/gte-bench.lock, waiting up
-to 15 min for it (report: "not run: bench busy" if it never frees). Hand-run hardware
-commands take the same lock: flock -w 900 /tmp/gte-bench.lock <command>.
+to 15 min for it (report: "not run: bench busy" if it never frees). A pytest run takes
+the same lock by itself; other hand-run hardware commands need
+flock -w 900 /tmp/gte-bench.lock <command>.
 
 Test overrides (used by hardware_tests/test_harness.py):
   GTE_HOOK_HARDWARE=present|absent   skip the STLINK check
@@ -142,6 +143,7 @@ def main() -> int:
             str(TESTS / gte_report.XML_NAME),
         ],
         cwd=ROOT,
+        pass_fds=[lock.fileno()],  # pytest takes the lock too, so it must see ours
     )
     lock.close()  # releases the flock
     add_reports()

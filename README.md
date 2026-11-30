@@ -25,7 +25,7 @@ git config core.hooksPath .githooks
 
 **Every commit runs the suite** through [.githooks/pre-commit](.githooks/pre-commit) and commits the results as [hardware_tests/REPORT.md](hardware_tests/REPORT.md) (plus `report.xml`). The report says what each test checks, taken from the first paragraph of its docstring (every test must have one). A failing test never blocks a commit: **read the report before pushing**. The hook runs nothing for docs-only commits, records "not run" when no STLINK-V3 is attached, and can be skipped with `GTE_SKIP_TESTS=1 git commit ...`. The latest report is also published with the SCPI manual.
 
-Run the suite by hand with `flock -w 900 /tmp/gte-bench.lock hardware_tests/.venv/bin/pytest hardware_tests -v`. The lock keeps two checkouts from using the bench at once; the hook takes it too. Bring-up spikes live in [bringup/](bringup/) and are never part of the suite.
+Run the suite by hand with `hardware_tests/.venv/bin/pytest hardware_tests -v`. A run that needs the board takes the bench lock (`/tmp/gte-bench.lock`) by itself, waiting up to 15 min (`GTE_BENCH_WAIT_S`), so two checkouts never use the bench at once; the hook takes it too. Anything else that touches the board (OpenOCD, `pio run -t upload`) needs `flock -w 900 /tmp/gte-bench.lock <command>`. Bring-up spikes live in [bringup/](bringup/) and are never part of the suite.
 
 From the SCPI build on, tests drive the firmware over SCPI on the LCD Board's USB device port, so the bench also needs a USB cable from the IO Board connector (D+/D-/GND) to this PC. In a VM, add a USB filter for `CAFE:4004`.
 

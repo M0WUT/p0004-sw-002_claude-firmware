@@ -7,6 +7,8 @@ Every test runs the real firmware on a real LCD Board through an STLINK-V3:
 Run:          hardware_tests/.venv/bin/pytest hardware_tests -v
 Skip flash:   ... --no-flash   (test whatever is already on the board)
 
+A run that needs the board takes the bench lock by itself (bench_lock.py).
+
 Bring-up spikes live in bringup/ and are never part of this suite.
 """
 
@@ -22,7 +24,7 @@ from pathlib import Path
 import pytest
 import serial
 
-pytest_plugins = ["gte_report"]
+pytest_plugins = ["gte_report", "bench_lock"]
 
 
 def meta() -> dict:
@@ -31,6 +33,13 @@ def meta() -> dict:
     import gte_report
 
     return gte_report.META
+
+
+def take_bench():
+    """Hold the bench until pytest ends (imported lazily, as meta())."""
+    import bench_lock
+
+    bench_lock.take()
 
 
 HERE = Path(__file__).resolve().parent
@@ -90,6 +99,7 @@ def stlink_present() -> bool:
 
 
 def openocd(commands: str, timeout: float = 60) -> str:
+    take_bench()
     r = subprocess.run(
         [
             str(OPENOCD_DIR / "bin/openocd"),
@@ -359,6 +369,7 @@ class UartCapture:
     arrival time."""
 
     def __init__(self, port: str, baud: int = 115200):
+        take_bench()
         self._s = serial.Serial(port, baud, timeout=0.05)
         self._raw = bytearray()
         self._partial = b""
@@ -506,6 +517,7 @@ class Scpi:
     """One SCPI session on the CDC port: LF termination, 2 s timeout, DTR high."""
 
     def __init__(self, path: str, dtr: bool = True):
+        take_bench()
         end = time.time() + 5
         while True:
             try:
