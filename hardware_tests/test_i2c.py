@@ -137,6 +137,10 @@ def test_bus_shared_between_tasks(scpi_board):
     assert int(reads) > 5000 and n > 500, (reads, n)
 
 
+@pytest.mark.xfail(
+    reason="blocked: the pull-ups on CN7 and CN8 (I2C1, I2C2) aren't fitted yet",
+    strict=True,  # fails once they are, so this can't be left behind
+)
 def test_scan(scpi, uart):
     """The boot scan finds the EEPROM and TMP102 on the internal bus and nothing on
     CN7 and CN8 (nothing is plugged in), in CORE's Status Values and the boot log."""

@@ -458,6 +458,11 @@ size_t NetworkService::TcpWrite(uint8_t socket, const uint8_t *buf,
   return w5500_.Write(socket, buf, size);
 }
 
+bool NetworkService::TcpDrained(uint8_t socket) {
+  Mutex mutex(this);
+  return w5500_.Drained(socket);
+}
+
 void NetworkService::TcpDisconnect(uint8_t socket) {
   Mutex mutex(this);
   w5500_.Disconnect(socket);
@@ -473,6 +478,14 @@ void NetworkService::TcpPeer(uint8_t socket, char *buf, size_t size) {
   uint8_t ip[4];
   w5500_.Peer(socket, ip);
   FormatIp(buf, size, ip);
+}
+
+void NetworkService::Identity(char *ip, size_t ip_size, char *hostname,
+                              size_t hostname_size) {
+  Lock();
+  FormatIp(ip, ip_size, ip_);
+  snprintf(hostname, hostname_size, "%s", active_.hostname);
+  Unlock();
 }
 
 void NetworkService::Shutdown() {

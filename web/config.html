@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#666;--accent:#e1970c;--fg:#fff}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:Arial,sans-serif;margin:0}
+main{margin:16px}
+.tabs{display:flex;flex-wrap:wrap;gap:5px;border-bottom:2px solid var(--accent)}
+.tab{padding:12px 20px;background:#555;color:#fff;border:1px solid #888;
+ cursor:pointer;font-size:1rem}
+.tab.active{background:var(--accent);border-color:var(--accent);font-weight:bold}
+#panel{border:1px solid #888;padding:15px}
+.service-layout{display:grid;gap:20px;align-items:start;
+ grid-template-columns:minmax(0,2fr) minmax(230px,1fr)}
+.column{min-width:0;overflow-x:auto}
+h2{margin:0 0 15px;font-size:1.5em}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:12px;border-bottom:1px solid #888;
+ vertical-align:middle;overflow-wrap:anywhere}
+th{background:#555;font-size:13px}
+.label{font-weight:600}
+.current{font-size:1.2rem;font-weight:bold;color:var(--accent)}
+.limits{display:block;margin-top:5px;font-size:12px;font-weight:normal;color:#eee}
+input[type=text],input[type=number],input[type=password],select{width:100%;
+ max-width:210px;padding:9px;font-size:16px;background:#fff;color:#333;
+ border:2px solid #999;border-radius:4px}
+input:focus,select:focus{outline:2px solid var(--accent)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+button{padding:10px 18px;background:var(--accent);color:#fff;border:0;
+ border-radius:4px;cursor:pointer;font-weight:bold}
+button.tab{border-radius:0;font-weight:normal}
+button:disabled{opacity:.5;cursor:wait}
+.note{display:block;margin-top:6px;font-size:12px;overflow-wrap:anywhere}
+.error{color:#fcc}
+.chart{margin-top:8px;background:#fff;color:#333}
+.volume{border-top:2px solid #888;margin-top:20px;padding-top:15px}
+.folder{background:#555;padding:6px 12px}
+.files a{color:#fff}
+.files[hidden]{display:none}
+.actions{align-items:center;margin-top:20px;display:flex;flex-wrap:wrap;gap:10px}
+@media(max-width:850px){.service-layout{grid-template-columns:minmax(0,1fr)}
+ th,td{padding:8px 4px}}
+</style>
+</head>
+<body>
+<main>
+<nav class="tabs" id="tabs"></nav>
+<section id="panel">Loading...</section>
+</main>
+<script>
+"use strict";
+// One file at a time: the Instrument has few sockets.
+(async () => {
+  const load = (tag, attributes) => new Promise((done, failed) => {
+    const e = Object.assign(document.createElement(tag), attributes);
+    e.onload = done;
+    e.onerror = () => { e.remove(); failed(); };
+    document.head.append(e);
+  });
+  const parts = [
+    ["script", {src: "/gte.js"}],
+    ["link", {rel: "stylesheet", href: "/lib/uplot.css"}],
+    ["script", {src: "/lib/uplot.js"}],
+    ["script", {src: "/config.js"}],
+  ];
+  for (const [tag, attributes] of parts) {
+    for (let n = 1; ; n++) {
+      try {
+        await load(tag, attributes);
+        break;
+      } catch (e) {
+        if (n >= 10) {
+          document.getElementById("panel").textContent =
+              "The page didn't load completely. Reload it to try again.";
+          return;
+        }
+        await new Promise((done) => setTimeout(done, 200 * n));
+      }
+    }
+  }
+})();
+</script>
+</body>
+</html>

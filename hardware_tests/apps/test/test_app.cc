@@ -20,8 +20,10 @@
 #include <STM32FreeRTOS.h>
 
 #include <cinttypes>
+#include <cmath>
 #include <cstring>
 
+#include "generated/web_app_files.h"
 #include "gte/application_service.h"
 #include "gte/config_storage.h"
 #include "gte/display_service.h"
@@ -103,6 +105,7 @@ static volatile Pending g_app_pending = Pending::kNone;
 static volatile Pending g_aux_pending = Pending::kNone;
 
 static volatile int32_t g_counter = 0;
+static volatile bool g_nan = false;
 static volatile uint32_t g_storm[2] = {0, 0};
 static volatile bool g_storm_running[2] = {false, false};
 static volatile bool g_sticky = false;
@@ -377,6 +380,9 @@ class TestApp : public ApplicationService {
 
   void RegisterScpiCommands(gte::ScpiRegistry *r) override;
 
+  gte::WebFileList WebFiles() override { return gte::AppWebFiles(); }
+  void RegisterWebEndpoints(gte::WebRegistry *r) override;
+
  protected:
   void OnRemoteReset() override { LogInfo("Reset hook called (*RST)"); }
   void OnApplicationLoggingVolumeLost(const char *volume,
@@ -458,7 +464,7 @@ class TestApp : public ApplicationService {
 
   void GetStatus(StatusList *s) override {
     s->Integer("dataUsed", "Data used", 1288490188LL, "B", DisplayHint::kBytes);
-    s->Number("temperature", "Temperature", 23.5f, 1, "°C");
+    s->Number("temperature", "Temperature", g_nan ? NAN : 23.5f, 1, "°C");
     s->Boolean("ready", "Ready", true);
     s->Text("label", "Label", "TEST");
     s->Integer("counter", "Counter", g_counter);
@@ -584,6 +590,11 @@ void WarningSticky(gte::ScpiCall *c) {
 void CountSet(gte::ScpiCall *c) {
   int32_t v;
   if (c->ExpectParams(1) && c->IntegerParam(0, 0, 1000000, &v)) g_counter = v;
+}
+
+void NanSet(gte::ScpiCall *c) {
+  int32_t on;
+  if (c->ExpectParams(1) && c->IntegerParam(0, 0, 1, &on)) g_nan = on != 0;
 }
 
 bool StormRunning() { return g_storm_running[0] || g_storm_running[1]; }
@@ -1294,6 +1305,16 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
   r->Register("TEST:COUNt", CountSet);
 
   /** @scpi
+   * command: TEST:NAN
+   * form: set
+   * syntax: TEST:NAN <0|1>
+   * brief: Make the Temperature Status Value not a number.
+   * param: state | integer 0-1 | 1 for not a number
+   * group: Test Application
+   */
+  r->Register("TEST:NAN", NanSet);
+
+  /** @scpi
    * command: TEST:STRess
    * form: set
    * syntax: TEST:STRess <ms>
@@ -1691,6 +1712,62 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
     LogInfof("Registering %s", header);
     r->Register(header, Nothing);
   }
+}
+
+// --------------------------------------------------------------- web
+
+namespace {
+
+void WebCounter(gte::WebCall *call) {
+  gte::JsonWriter *w = call->BeginJson();
+  w->Open('{');
+  w->Member("counter", static_cast<int64_t>(g_counter));
+  w->Close('}');
+  call->FinishJson();
+}
+
+// Sends back the query's "text", or the body's.
+void WebEcho(gte::WebCall *call) {
+  char text[100];
+  const bool got = call->is_post() ? call->Field("text", text, sizeof(text))
+                                   : call->Query("text", text, sizeof(text));
+  if (!got) {
+    call->Error(400, "text: something to echo");
+    return;
+  }
+  gte::JsonWriter *w = call->BeginJson();
+  w->Open('{');
+  w->Member("text", text);
+  w->Close('}');
+  call->FinishJson();
+}
+
+constexpr int32_t kRows = 2000;
+
+gte::WebPiece RowsPiece(gte::WebCall *call, gte::JsonWriter *w) {
+  int32_t &row = call->cursor[0];
+  if (row == 0) w->Open('[');
+  for (; w->space() > 32; row++) {
+    if (row == kRows) {
+      w->Close(']');
+      return gte::WebPiece::kDone;
+    }
+    w->Integer(row);
+  }
+  return gte::WebPiece::kMore;
+}
+
+void WebRows(gte::WebCall *call) { call->StreamJson(RowsPiece); }
+
+}  // namespace
+
+void TestApp::RegisterWebEndpoints(gte::WebRegistry *r) {
+  r->Get("/api/app/counter", WebCounter);
+  r->Get("/api/app/echo", WebEcho);
+  r->Post("/api/app/echo", WebEcho);
+  r->Get("/api/app/rows", WebRows);
+  r->Get("/api/app/private", WebCounter, gte::kWebProtected);
+  r->Post("/api/app/private", WebEcho, gte::kWebProtected);
 }
 
 static TestAux g_aux;

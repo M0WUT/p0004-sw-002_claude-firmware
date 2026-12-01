@@ -47,6 +47,8 @@ class W5500 {
   size_t Read(uint8_t s, uint8_t *buf, size_t size);
   // TCP: queue up to `size` bytes; 0 while the last send is still going out.
   size_t Write(uint8_t s, const uint8_t *buf, size_t size);
+  // TCP: the peer has acknowledged everything written.
+  bool Drained(uint8_t s);
 
   // UDP: one datagram; its length (cut to `size`), or 0 if there is none.
   size_t ReceiveFrom(uint8_t s, uint8_t *buf, size_t size, uint8_t ip[4],

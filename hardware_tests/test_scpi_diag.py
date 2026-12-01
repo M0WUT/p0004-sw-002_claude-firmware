@@ -43,7 +43,7 @@ def test_diag_locked(scpi, uart):
     scpi.write("DIAG:COMM:CAT?")
     assert scpi.errors() == [(-203, "Command protected")]
     scpi.ok(f'DIAG:UNL "{DIAG_KEY}"')
-    assert scpi.query("DIAG:COMM:CAT?").startswith('"*IDN?"')
+    assert '"*IDN?"' in scpi.query("DIAG:COMM:CAT?").split(",")
     uart.clear()
     scpi.write("SYST:REB")
     s = reopen(uart, scpi)

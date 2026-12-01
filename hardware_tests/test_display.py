@@ -73,6 +73,7 @@ SERVICES = [
     "Network",
     "Storage",
     "USB Host",
+    "Web",
     "USB Device",
     "SCPI",
     "OSS Licences",
@@ -291,8 +292,8 @@ def test_colours(lcd):
     assert snap.count(ORANGE, 0, 0, 200, 20) > 20, "title not orange"
     assert snap.count(ORANGE, 0, 150, 80, 170) > 10, "legend not orange"
     assert st.rows[0].startswith("Log level\t"), st.rows  # a Config Parameter
-    assert st.rows[1].startswith("Version\t"), st.rows  # a Status Value
-    for i in range(2):
+    assert st.rows[2].startswith("Version\t"), st.rows  # a Status Value
+    for i in (0, 2):
         y0 = 22 + 18 * i
         assert snap.count(WHITE, 0, y0, 320, y0 + 18) > 20, f"row {i} not white"
         assert snap.count(ORANGE, 0, y0, 320, y0 + 18) == 0, f"row {i} has orange"

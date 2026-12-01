@@ -23,6 +23,9 @@ constexpr uint16_t kMr = 0x00, kCr = 0x01, kIr = 0x02, kSr = 0x03, kPort = 0x04,
                    kDipr = 0x0C, kDport = 0x10, kTxFsr = 0x20, kTxWr = 0x24,
                    kRxRsr = 0x26, kRxRd = 0x28, kKpalvtr = 0x2F;
 
+// Each socket's send buffer, as after a reset
+constexpr uint16_t kTxBytes = 2048;
+
 constexpr uint8_t kModeTcp = 0x21;  // TCP, no delayed ACK
 constexpr uint8_t kModeUdp = 0x02;
 constexpr uint8_t kCmdOpen = 0x01, kCmdListen = 0x02, kCmdDiscon = 0x08,
@@ -231,6 +234,10 @@ size_t W5500::Write(uint8_t s, const uint8_t *buf, size_t size) {
   Queue(s, buf, n);
   sending_[s] = true;
   return n;
+}
+
+bool W5500::Drained(uint8_t s) {
+  return ReadStable16(kTxFsr, SocketRegs(s)) == kTxBytes;
 }
 
 size_t W5500::ReceiveFrom(uint8_t s, uint8_t *buf, size_t size, uint8_t ip[4],

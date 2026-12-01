@@ -7,3 +7,4 @@ flake8==7.1.1
 cpplint==1.6.1
 clang-format==19.1.7
 pyright==1.1.390
+selenium==4.54.0

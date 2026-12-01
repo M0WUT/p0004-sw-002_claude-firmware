@@ -116,6 +116,8 @@ void OssLicencesService::GetStatus(StatusList *list) {
   list->StaticText("fatfs", "FatFs R0.15 (ChaN)", kFatFs);
   list->StaticText("fatfsGlue", "STM32duino FatFs 4.0.4 (ST's disk layer)",
                    kBsd3);
+  // Served to browsers, not linked: web/lib/uplot.js, vendored as delivered.
+  list->StaticText("uplot", "uPlot 1.6.32", kMit);
   list->StaticText("newlib", newlib_, kNewlib);
   list->StaticText("gccRuntime", gcc_, kGcc);
   if (app_) app_->Acknowledge(list);

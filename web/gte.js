@@ -1,0 +1,157 @@
+// The standard top bar, and the JSON API, for every page an Instrument serves
+// (issue #35). An Application's page includes it with
+//   <script src="/gte.js"></script>
+// and calls GTE.bar() once. See GTE.api() for the API.
+"use strict";
+
+var GTE = (() => {
+  const POLL_MS = 1000;
+  const TIMEOUT_MS = 5000;
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+  // Why the API refused something; `status` is the HTTP status.
+  class ApiError extends Error {
+    constructor(status, message) {
+      super(message);
+      this.status = status;
+    }
+  }
+
+  // The Instrument has few sockets and refuses connections while they are all
+  // in use, so each page makes one request at a time, and tries again.
+  let queue = Promise.resolve();
+  function inTurn(job) {
+    const result = queue.then(job);
+    queue = result.catch(() => {});
+    return result;
+  }
+
+  async function attempt(path, options, tries) {
+    for (let n = 1; ; n++) {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+      try {
+        const reply = await fetch(path, {...options, signal: abort.signal});
+        return {reply, body: await reply.json()};
+      } catch (e) {
+        if (n >= tries) throw new ApiError(0, "No contact with the Instrument");
+        await sleep(100 * n + 100 * Math.random());
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+
+  // GTE.api("/api/summary") reads; GTE.api("/api/config", {...}) writes.
+  // Rejects with an ApiError. A write is sent once, unless it is safe to send
+  // `again` when the reply never came.
+  function api(path, body, {again = body === undefined} = {}) {
+    const options = body === undefined ? {cache: "no-store"} : {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body),
+    };
+    return inTurn(async () => {
+      const {reply, body: got} = await attempt(path, options, again ? 4 : 1);
+      if (!reply.ok) throw new ApiError(reply.status, got.error || "Refused");
+      return got;
+    });
+  }
+
+  function goToLogin() {
+    location.href = "/login";
+  }
+
+  // el("a", {href: "/", class: "x"}, "text", child, ...). Text is always text.
+  function el(tag, attributes = {}, ...children) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attributes)) {
+      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if (v !== false && v !== null) e.setAttribute(k, v === true ? "" : v);
+    }
+    e.append(...children);
+    return e;
+  }
+
+  // Runs job() about once a second while the page is visible.
+  function poll(job) {
+    (async () => {
+      for (;;) {
+        if (!document.hidden) {
+          try {
+            await job();
+          } catch (e) { /* the next one may work; the bar says so */ }
+        }
+        await sleep(POLL_MS);
+      }
+    })();
+  }
+
+  const STYLE = `
+.gte-bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;
+ background:#444;color:#fff;padding:10px 16px;font-family:Arial,sans-serif;
+ border-bottom:2px solid #e1970c}
+.gte-bar a{color:#fff}
+.gte-bar .gte-name{font-weight:bold;font-size:1.2rem;margin-right:auto;
+ overflow-wrap:anywhere}
+.gte-bar .gte-warnings.gte-active{background:#e1970c;color:#000;
+ padding:4px 10px;border-radius:4px;font-weight:bold}
+.gte-banner{background:#e1970c;color:#000;padding:8px 16px;
+ font-family:Arial,sans-serif}
+.gte-banner.gte-lost{background:#a00;color:#fff}
+.gte-banner button{margin-left:12px;padding:4px 12px}
+.gte-bar [hidden],.gte-banner[hidden]{display:none}`;
+
+  const listeners = [];
+
+  // Called with each /api/summary, about once a second.
+  function onSummary(listener) {
+    listeners.push(listener);
+  }
+
+  async function reboot() {
+    if (!confirm("Restart the Instrument?")) return;
+    try {
+      await api("/api/reboot", {});
+    } catch (e) {
+      if (e.status === 401) goToLogin();
+      else if (e.status) alert(e.message);
+    }
+  }
+
+  let barShown = false;
+  function bar() {
+    if (barShown) return;
+    barShown = true;
+    const name = el("span", {class: "gte-name", id: "gte-name"});
+    const warnings =
+        el("a", {class: "gte-warnings", id: "gte-warnings", href: "/config#warnings"});
+    const settings = el("a", {id: "gte-settings", href: "/config"}, "Settings");
+    const restart = el("div", {class: "gte-banner", id: "gte-restart", hidden: true},
+        "A change needs a restart to take effect.",
+        el("button", {onclick: reboot}, "Reboot"));
+    const lost = el("div", {class: "gte-banner gte-lost", id: "gte-lost", hidden: true},
+        "No contact with the Instrument. Trying again...");
+    document.head.append(el("style", {}, STYLE));
+    document.body.prepend(
+        el("header", {class: "gte-bar"}, name, warnings, settings), lost, restart);
+    poll(async () => {
+      let s;
+      try {
+        s = await api("/api/summary");
+      } catch (e) {
+        lost.hidden = false;
+        throw e;
+      }
+      lost.hidden = true;
+      name.textContent = s.instrument;
+      warnings.textContent =
+          s.warnings === 1 ? "1 Warning" : `${s.warnings} Warnings`;
+      warnings.classList.toggle("gte-active", s.warnings > 0);
+      restart.hidden = !s.restartRequired;
+      for (const listener of listeners) listener(s);
+    });
+  }
+
+  return {api, ApiError, bar, el, goToLogin, onSummary, poll, reboot, sleep};
+})();

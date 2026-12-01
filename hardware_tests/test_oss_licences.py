@@ -171,6 +171,12 @@ def gcc_version() -> str:
     return out.stdout.strip()
 
 
+def uplot_version() -> str:
+    m = re.match(r"/\*!.*uPlot \(v([\d.]+)\)", read(REPO / "web/lib/uplot.js"))
+    assert m
+    return m.group(1)
+
+
 def expected_rows(version: str) -> dict[str, tuple[str, str]]:
     """Core's rows, in order: id -> (label, value)."""
     core = core_version()
@@ -198,6 +204,7 @@ def expected_rows(version: str) -> dict[str, tuple[str, str]]:
             f"STM32duino FatFs {fatfs_version()} (ST's disk layer)",
             BSD3,
         ),
+        "uplot": (f"uPlot {uplot_version()}", MIT),
         "newlib": (f"newlib-nano {newlib_version()}", NEWLIB),
         "gccRuntime": (f"GCC runtime and libstdc++ {gcc_version()}", GCC),
     }
@@ -226,9 +233,9 @@ BUILD_PARTS = {
     "services": {"firmware"},
     "hardware_tests": {"firmware"},
 }
-# Always linked: CMSIS-Core headers, the C library and the compiler runtime; and the
-# source row.
-ALWAYS = {"cmsisCore", "newlib", "gccRuntime", "source"}
+# Always there: uPlot (served to browsers), CMSIS-Core headers, the C library and the
+# compiler runtime; and the source row.
+ALWAYS = {"uplot", "cmsisCore", "newlib", "gccRuntime", "source"}
 NOT_CODE = {"generated"}  # build-time outputs, not libraries
 
 
@@ -351,6 +358,7 @@ def test_licence_values(scpi):
     ]
     assert set(built) == {"bsp_sd", "Sd2Card", "SdFatFs"}
     assert "FatFs module is an open source software" in read(fatfs_dir() / "src/ff.c")
+    assert "MIT License" in read(REPO / "web/lib/uplot.LICENSE")
     copyrights = read(lvgl / "COPYRIGHTS.md")
     assert re.search(r"\*\*TLSF.*\n.*\n.*\n- License: BSD-3-Clause", copyrights)
     assert re.search(r"\*\*Printf.*\n.*\n.*\n- License: MIT", copyrights)

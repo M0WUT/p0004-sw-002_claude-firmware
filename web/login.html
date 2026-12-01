@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log in</title>
+<link rel="icon" href="data:,">
+<style>
+body{background:#666;color:#fff;font-family:Arial,sans-serif;margin:0}
+main{max-width:360px;margin:60px auto;padding:0 16px}
+label{display:block;margin:14px 0 4px}
+input{width:100%;box-sizing:border-box;padding:9px;font-size:16px;color:#333;
+ background:#fff;border:2px solid #999;border-radius:4px}
+button{margin-top:16px;padding:10px 18px;background:#e1970c;color:#fff;border:0;
+ border-radius:4px;font-weight:bold;cursor:pointer}
+#message{min-height:1.4em;margin-top:14px;color:#fcc}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">Log in</h1>
+<p id="intro"></p>
+<form id="form" hidden>
+<label for="password">Password</label>
+<input id="password" type="password" maxlength="31" autocomplete="current-password" required>
+<div id="again-row" hidden>
+<label for="again">The same again</label>
+<input id="again" type="password" maxlength="31" autocomplete="new-password">
+</div>
+<button>Continue</button>
+</form>
+<p id="message" role="alert"></p>
+</main>
+<script src="/gte.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let first = false;
+
+async function start() {
+  const s = await GTE.api("/api/login");
+  if (s.loggedIn) {
+    location.replace("/config");
+    return;
+  }
+  first = !s.passwordSet;
+  $("title").textContent = s.instrument;
+  $("intro").textContent = first
+      ? `Set a password for the settings pages (at least ${s.minLength} characters).`
+      : "Log in to the settings pages.";
+  $("again-row").hidden = !first;
+  $("again").required = first;
+  if (first) {
+    $("password").minLength = s.minLength;
+    $("password").autocomplete = "new-password";
+  }
+  $("form").hidden = false;
+  $("password").focus();
+}
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const password = $("password").value;
+  if (first && password !== $("again").value) {
+    $("message").textContent = "The two passwords differ";
+    return;
+  }
+  $("message").textContent = "";
+  try {
+    await GTE.api(first ? "/api/password" : "/api/login", {password});
+    location.replace("/config");
+  } catch (e) {
+    $("message").textContent = e.message;
+    if (e.status === 409) start();  // someone else has set or cleared it
+  }
+});
+
+start().catch((e) => { $("message").textContent = e.message; });
+</script>
+</body>
+</html>

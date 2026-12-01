@@ -47,6 +47,7 @@ SERVICES = [
     "Network",
     "Storage",
     "USB Host",
+    "Web",
     "USB Device",
     "SCPI",
     "OSS Licences",
@@ -165,12 +166,12 @@ def test_scroll_keys_only_on_long_pages(lcd):
     row, UP goes back to the top, scrolling never selects, and leaving with Next and
     coming back starts at the top."""
     lcd()
-    st = goto_page("Core")
+    st = goto_page("Test Aux")
     assert st.row_count <= st.visible_rows
     assert st.legend == ["Next", "", "", "Edit"]
     presses([2, 3])
     after = read_state()
-    assert (after.title, after.scroll, after.mode) == ("Core", 0, BROWSE)
+    assert (after.title, after.scroll, after.mode) == ("Test Aux", 0, BROWSE)
     assert after.actions == st.actions, "an unlabelled key did something"
 
     st = goto_page("Test Application")
@@ -258,6 +259,7 @@ def test_no_app_pages(lcd, scenario):
             "Network",
             "Storage",
             "USB Host",
+            "Web",
             "USB Device",
             "SCPI",
             "OSS Licences",
@@ -334,7 +336,7 @@ def test_legend_overlays_page(lcd):
     assert hidden.non_background(0, 140, 320, 170) < visible.non_background(
         0, 140, 320, 170
     )
-    st = goto_page("Core")  # Next - - Edit
+    st = goto_page("Test Aux")  # Next - - Edit
     snap = snapshot("legend_cells")
     assert st.legend == ["Next", "", "", "Edit"]
     text = [snap.count(0xE1970C, 80 * i + 2, 150, 80 * i + 78, 170) for i in range(4)]

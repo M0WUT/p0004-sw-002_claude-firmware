@@ -6,6 +6,7 @@
 #include "gte/base_service.h"
 #include "gte/board_helper.h"
 #include "gte/status.h"
+#include "gte/web.h"
 
 namespace gte {
 
@@ -47,6 +48,13 @@ class ApplicationService : public BaseService {
     OnApplicationLoggingVolumeLost(volume, running);
     Unlock();
   }
+
+  // The Application's own web page and its files (issue #35), from its
+  // generated/web_app_files.h (scripts/web_files.py). With no file at "/", the
+  // browser is sent to /config.
+  virtual WebFileList WebFiles() { return {}; }
+  // Its own web endpoints, under /api/app/. kWebProtected ones need a login.
+  virtual void RegisterWebEndpoints(WebRegistry *registry) { (void)registry; }
 
   // *RST: return to a safe remote state (issue #15). Runs under this
   // Service's lock, from the SCPI task.

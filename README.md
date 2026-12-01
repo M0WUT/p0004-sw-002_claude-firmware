@@ -39,12 +39,18 @@ SUBSYSTEM=="block", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4004", GROUP="pl
 
 The network tests also need an isolated Ethernet link to the LCD Board, with this PC at 10.42.0.1/24 as its DHCP server (dnsmasq, systemd unit `usb-dhcp`). They skip if the PC has no such address. To cover everything, that server should also offer 10.42.0.1 as DNS, resolve `ntp.gte.test` to it, and give 2-minute leases. Two tests take the NetworkManager profile `usb-dhcp-server` down for a while, so DHCP goes unanswered. The test Application starts with NTP off, because the bench has no internet.
 
+The web page tests drive this PC's Firefox, headless (Selenium, with the geckodriver that Firefox's snap includes). They skip if either is missing.
+
+## Web pages
+
+Core's pages are in [web/](web/), gzipped into the firmware by [scripts/web_files.py](scripts/web_files.py). An Instrument's own page is a folder named by `custom_web_dir` in its PlatformIO environment (the test Application's is `hardware_tests/apps/test/web`), with `index.html` served at `/`. The settings pages at `/config` need a password, which the first visitor sets; clear a forgotten one over SCPI with `SYST:GTE:PAR "WEB","password",""`.
+
 ## Code style
 
 Enforced by `hardware_tests/test_harness.py` on every commit (see Testing):
 
 - **Python:** formatted with [black](https://black.readthedocs.io/), clean [flake8](https://flake8.pycqa.org/) (defaults, `max-line-length = 88`, see `.flake8`), and clean [pyright](https://github.com/microsoft/pyright) in `standard` mode, as Pylance's "Standard" type checking (`pyrightconfig.json`).
-- **C++:** the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html): formatted with clang-format (`.clang-format`, Google style) and a clean [cpplint](https://github.com/cpplint/cpplint) run. Third-party code (STM32duino's generic variant files, the FreeRTOS config copy, vendored TinyUSB in `lib/tinyusb`, and the SCPI parser, STM32SD and FatFs fetched by PlatformIO) is left as delivered, except for what `lib/tinyusb/README.md` lists.
+- **C++:** the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html): formatted with clang-format (`.clang-format`, Google style) and a clean [cpplint](https://github.com/cpplint/cpplint) run. Third-party code (STM32duino's generic variant files, the FreeRTOS config copy, vendored TinyUSB in `lib/tinyusb`, and the SCPI parser, STM32SD and FatFs fetched by PlatformIO, and uPlot in `web/lib`) is left as delivered, except for what `lib/tinyusb/README.md` lists.
 - **Exception:** anything inside a `/** @scpi ... */` block is exempt from linting, because the SCPI manual generator reads it as written.
 
 The tools are pinned in `hardware_tests/requirements.txt`.

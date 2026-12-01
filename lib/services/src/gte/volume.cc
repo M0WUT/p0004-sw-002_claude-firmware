@@ -884,6 +884,15 @@ FileError Volume::List(const char *path,
 
 }  // namespace gte
 
+// FatFs asks for 32 KB to clear a new folder, and for half as much each time it
+// is refused. A heap with no such piece left would be a Fatal Error instead
+// (see vApplicationMallocFailedHook), so anything big is refused here.
+extern "C" void *__real_ff_memalloc(UINT size);
+extern "C" void *__wrap_ff_memalloc(UINT size) {
+  constexpr UINT kMost = 4096;
+  return size > kMost ? nullptr : __real_ff_memalloc(size);
+}
+
 // FatFs's file times: FAT counts from 1980, 2 s at a time.
 extern "C" DWORD get_fattime(void) {
   uint64_t seconds = gte::time().NowMs() / 1000;

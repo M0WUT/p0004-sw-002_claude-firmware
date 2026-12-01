@@ -86,10 +86,16 @@ class Logs:
         self.s.warn(n, text=text)
 
     def running(self) -> bool:
-        condition = int(self.s.query("STAT:OPER:COND?"))
-        on = self.s.status(SERVICE, "applicationLogging") == "1"
-        assert bool(condition & OPER_LOGGING) == on
-        return on
+        """By the Status Value and the OPERation bit, which agree (but for a moment
+        when it is just stopping)."""
+
+        def both() -> tuple[bool, bool]:
+            condition = int(self.s.query("STAT:OPER:COND?"))
+            on = self.s.status(SERVICE, "applicationLogging") == "1"
+            return bool(condition & OPER_LOGGING), on
+
+        wait_until("bit and status agree", lambda: len(set(both())) == 1, 2)
+        return both()[1]
 
     def start(self, columns: int = 4):
         self.s.ok(f"TEST:DATA:STAR {columns}")

@@ -26,6 +26,7 @@
 #include "gte/usb_device_service.h"
 #include "gte/usb_host_service.h"
 #include "gte/watchdog.h"
+#include "gte/web_service.h"
 
 namespace gte {
 
@@ -287,6 +288,7 @@ void Start() {
   g_services.RegisterService(&network());
   g_services.RegisterService(&storage_service());
   g_services.RegisterService(&usb_host());
+  g_services.RegisterService(&web());
   g_services.RegisterService(&g_usb_device);
   g_services.RegisterService(&g_scpi);
   g_services.RegisterService(&g_oss_licences);
@@ -322,6 +324,7 @@ void Start() {
               "Instrument Board accepted by the Application");
   }
   g_scpi.RegisterServiceCommands();
+  web().AddApplication(app);
   display().BootLine("Initialisation complete");
   ui().StartCarousel(app);  // no deliberate delay: straight to the first page
   g_keys.StartTask();
