@@ -1,0 +1,11 @@
+# When something doesn't work as expected, stop and ask
+
+When a tool, command, service, documented procedure or piece of existing code doesn't behave as it should, stop and ask the user before going on another way. This includes a small failure with an easy alternative, and a step that was declined or is missing a permission.
+
+1. Find out why it failed, with read-only checks.
+2. Tell the user what you expected, what happened, the cause (or that it's unknown), and the options, with the one you recommend.
+3. Wait for the answer. Fixing the cause comes before going around it, and a workaround needs the user's approval.
+
+Carry on without asking when the failure is your own mistake (a typo, a wrong path or argument: correct it and rerun) or is the thing you were asked to work on (the bug being debugged, a test that's meant to fail first). If what you were asked to fix turns out to have a second, separate fault, that one is a new stop.
+
+Subagents can't ask the user: they stop and report points 1 and 2 to the agent that started them, which asks.
