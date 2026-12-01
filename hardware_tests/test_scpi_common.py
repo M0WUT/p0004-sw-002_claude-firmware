@@ -7,7 +7,7 @@ import pyvisa
 
 from conftest import CORE_PRODUCT, TEST_PRODUCT, TEST_VERSION, board_uid
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 
 def test_idn(core_scpi, scpi_board):

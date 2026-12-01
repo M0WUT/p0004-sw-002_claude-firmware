@@ -13,7 +13,7 @@ from conftest import (
     reset_with,
 )
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 
 def test_application_commands(scpi):

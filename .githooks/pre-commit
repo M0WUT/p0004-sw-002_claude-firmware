@@ -7,29 +7,26 @@ Enable once per clone:   git config core.hooksPath .githooks
 It never blocks a commit. Read hardware_tests/REPORT.md before pushing.
 - Only docs staged (nothing under the firmware or test paths): runs nothing, report
 untouched.
+- REPORT.md is a joined report (pytest hardware_tests --gte-merge, gte_chunks.py) of
+exactly what is staged: adds it and report.xml to this commit, and runs nothing.
 - GTE_SKIP_TESTS=1: runs nothing, report says "not run: skipped by GTE_SKIP_TESTS".
 - No STLINK-V3 attached: runs nothing, report says "not run: no hardware attached".
 - Otherwise: pytest hardware_tests, writing REPORT.md and report.xml, then adds both to
 this commit.
 
-The bench (LCD Board, STLINK-V3, debug UART, USB device port) is shared between
-checkouts: the suite runs holding an exclusive lock on /tmp/gte-bench.lock, waiting up
-to 15 min for it (report: "not run: bench busy" if it never frees). A pytest run takes
-the same lock by itself; other hand-run hardware commands need
-flock -w 900 /tmp/gte-bench.lock <command>.
+pytest takes a free rig by itself (rigs.py), waiting if it must (report: "not run: bench
+busy" if none becomes free).
 
 Test overrides (used by hardware_tests/test_harness.py):
   GTE_HOOK_HARDWARE=present|absent   skip the STLINK check
   GTE_HOOK_PYTHON=<python>           interpreter that has pytest installed
-  GTE_BENCH_LOCK=<path>              lock file in place of /tmp/gte-bench.lock
-  GTE_BENCH_WAIT_S=<seconds>         how long to wait for it (default 900)
+  GTE_RIG_LOCKS, GTE_BENCH_WAIT_S    as for rigs.py
 """
-import fcntl
+
 import glob
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 ROOT = Path(
@@ -55,24 +52,7 @@ RELEVANT = (
     "platformio.ini",
 )
 REPORT_FILES = [TESTS / gte_report.REPORT_NAME, TESTS / gte_report.XML_NAME]
-# Overridable so the hook's own tests never touch the real bench lock.
-BENCH_LOCK = os.environ.get("GTE_BENCH_LOCK", "/tmp/gte-bench.lock")
-BENCH_WAIT_S = float(os.environ.get("GTE_BENCH_WAIT_S", "900"))
-
-
-def take_bench_lock():
-    """The open lock file once held, or None after BENCH_WAIT_S."""
-    f = open(BENCH_LOCK, "a")
-    end = time.time() + BENCH_WAIT_S
-    while True:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return f
-        except BlockingIOError:
-            if time.time() > end:
-                f.close()
-                return None
-            time.sleep(1)
+RIGS_BUSY = 75  # rigs.BUSY_EXIT (rigs.py needs pytest, which this may not have)
 
 
 def add_reports():
@@ -98,6 +78,11 @@ def main() -> int:
     if not any(f.startswith(RELEVANT) for f in staged):
         return 0
 
+    if gte_report.joined_report_matches(TESTS, ROOT):
+        add_reports()
+        print("pre-commit: using the joined report of these changes")
+        return print_result()
+
     if os.environ.get("GTE_SKIP_TESTS") == "1":
         gte_report.write_not_run(TESTS, ROOT, "skipped by GTE_SKIP_TESTS")
         add_reports()
@@ -120,15 +105,8 @@ def main() -> int:
     python = os.environ.get("GTE_HOOK_PYTHON") or (
         str(venv) if venv.exists() else sys.executable
     )
-    print(f"pre-commit: waiting for the bench lock ({BENCH_LOCK})...")
-    lock = take_bench_lock()
-    if lock is None:
-        gte_report.write_not_run(TESTS, ROOT, "bench busy")
-        add_reports()
-        print("pre-commit: the bench stayed busy, hardware tests not run")
-        return 0
     print("pre-commit: running the hardware test suite (never blocks the commit)...")
-    subprocess.run(
+    r = subprocess.run(
         [
             python,
             "-m",
@@ -143,10 +121,14 @@ def main() -> int:
             str(TESTS / gte_report.XML_NAME),
         ],
         cwd=ROOT,
-        pass_fds=[lock.fileno()],  # pytest takes the lock too, so it must see ours
     )
-    lock.close()  # releases the flock
+    if r.returncode == RIGS_BUSY:
+        gte_report.write_not_run(TESTS, ROOT, "bench busy")
     add_reports()
+    return print_result()
+
+
+def print_result() -> int:
     for line in (TESTS / gte_report.REPORT_NAME).read_text().splitlines():
         if line.startswith("| Result |"):
             print("pre-commit: " + line.strip("| ").replace(" | ", ": "))

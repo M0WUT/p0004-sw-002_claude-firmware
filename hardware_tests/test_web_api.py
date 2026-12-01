@@ -22,7 +22,7 @@ from net_common import needs_network, wait_address, wait_for
 from web_common import answers, assert_healthy, start_web, web, web_new
 
 __all__ = ["web", "web_new"]  # fixtures
-pytestmark = [pytest.mark.hardware, needs_network]
+pytestmark = [pytest.mark.hardware, pytest.mark.web1, needs_network]
 
 APP_ID, AUX_ID, WEB_ID, CORE_ID = 13, 14, 2, 0
 

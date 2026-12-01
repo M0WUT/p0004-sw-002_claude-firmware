@@ -10,7 +10,7 @@ import pytest
 from conftest import ENV, REPO
 from test_scpi_gte import KEYWORDS
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 BLOCK = re.compile(r"/\*\*\s*@scpi\b(.*?)\*/", re.S)
 KEY = re.compile(r"^\s*\*?\s*([a-z]+):\s*(.*)$")

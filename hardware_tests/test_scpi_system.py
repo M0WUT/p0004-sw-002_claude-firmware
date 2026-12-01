@@ -7,7 +7,7 @@ import pytest
 
 from conftest import TEST_ENV, reopen
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 APP = '"APPLICATION_TEST"'
 WARN_106 = "Engineering test Warning (DIAG:WARNing)"

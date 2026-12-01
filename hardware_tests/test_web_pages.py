@@ -1,6 +1,7 @@
 """The pages in a real browser (issue #49): headless Firefox on this PC, driven with
 Selenium, against the real Instrument."""
 
+import contextlib
 import json
 import re
 import shutil
@@ -30,7 +31,7 @@ needs_firefox = pytest.mark.skipif(
     not shutil.which("firefox") or not shutil.which(GECKODRIVER),
     reason="this PC has no Firefox or no geckodriver",
 )
-pytestmark = [pytest.mark.hardware, needs_network, needs_firefox]
+pytestmark = [pytest.mark.hardware, pytest.mark.web1, needs_network, needs_firefox]
 
 APP_TAB, AUX_TAB, WEB_TAB, NETWORK_TAB = (
     "service-13",
@@ -74,6 +75,14 @@ class Browser:
 
     def __init__(self, driver, w: Web):
         self.d, self.web = driver, w
+        # Whatever an earlier test left open
+        with contextlib.suppress(NoAlertPresentException):
+            driver.switch_to.alert.dismiss()
+        first, *others = driver.window_handles
+        for handle in others:
+            driver.switch_to.window(handle)
+            driver.close()
+        driver.switch_to.window(first)
         driver.set_window_size(1200, 900)
         driver.get(f"http://{w.ip}/gte.js")  # any page, to clear its cookies
         driver.delete_all_cookies()

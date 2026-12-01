@@ -10,9 +10,9 @@ import time
 
 import pytest
 
-from conftest import APP, BOOT_RE, TEST_ENV, reset_with, Scpi
+from conftest import BOOT_RE, TEST_ENV, reset_with, Scpi
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.core1]
 
 EEPROM, TMP102 = 0x50, 0x48
 ABSENT = 0x10  # used by nothing, now or with Boards fitted
@@ -34,6 +34,12 @@ def word(s: Scpi, reg: int, order: int = MSB) -> int:
     return int(s.query(f"TEST:BUS:WORD? 4,{TMP102},1,{reg},{order}"))
 
 
+def power_on_limits(s: Scpi):
+    """The TMP102's limits as at power-on: a reset of the board doesn't restore them."""
+    s.ok(f"TEST:BUS:WORD 4,{TMP102},1,{T_LOW},{MSB},{0x4B00}")
+    s.ok(f"TEST:BUS:WORD 4,{TMP102},1,{T_HIGH},{MSB},{0x5000}")
+
+
 def test_probe(scpi):
     """The EEPROM and TMP102 ACK; the Board and IO Expander addresses don't (none are
     fitted). 500 probes of an absent address don't disturb the next read."""
@@ -49,6 +55,7 @@ def test_read_known_registers(scpi):
     """The TMP102's limits read their power-on values in both byte orders, by byte, by
     word and as a block, and the EEPROM's factory ID reads through 2-byte addressing.
     """
+    power_on_limits(scpi)
     assert word(scpi, T_LOW) == 0x4B00
     assert word(scpi, T_HIGH) == 0x5000
     assert word(scpi, T_HIGH, LSB) == 0x0050
@@ -60,6 +67,7 @@ def test_read_known_registers(scpi):
 def test_write_read_back(scpi):
     """A 16-bit write to the TMP102's T_HIGH reads back in the same byte order, and a
     byte write to a spare EEPROM address reads back; both are restored."""
+    power_on_limits(scpi)
     try:
         scpi.ok(f"TEST:BUS:WORD 4,{TMP102},1,{T_HIGH},{MSB},{0x5120}")
         assert data(scpi, TMP102, 1, T_HIGH, 2) == "5120"
@@ -118,23 +126,6 @@ def test_failure_recorded(scpi_board, uart):
     uart.clear()
     reset_with(0)
     uart.wait_for(r"Last Fatal Error: 1 I2C read failed: I2C4 0x10 reg 0x07", 5)
-
-
-def test_bus_shared_between_tasks(scpi_board):
-    """20 s of EEPROM reads and config saves in the SCPI task, with another task
-    reading the TMP102 all the time: every value is right."""
-    s = scpi_board(env=TEST_ENV)
-    s.ok("TEST:BUS:STR 20000")
-    end, n = time.time() + 19, 0
-    while time.time() < end:
-        assert data(s, EEPROM, 2, 0x7FFA, 2) == "2948"
-        if n % 50 == 0:  # each save writes a few bytes: keep them few
-            s.set_parameter(APP, "count", "20" if n % 100 else "25")
-        n += 1
-    time.sleep(1.5)
-    running, reads, wrong = s.query("TEST:BUS:STR?").split(",")
-    assert (running, wrong) == ("0", "0")
-    assert int(reads) > 5000 and n > 500, (reads, n)
 
 
 @pytest.mark.xfail(

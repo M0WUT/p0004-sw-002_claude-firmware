@@ -37,7 +37,7 @@ from lcd import (
 )
 from test_framework import led
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.ui1]
 
 APP_PAGES = ["Test page A", "Test page B"]
 SERVICES = [

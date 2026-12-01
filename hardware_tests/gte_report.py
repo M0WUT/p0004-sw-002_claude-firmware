@@ -23,6 +23,7 @@ from pathlib import Path
 
 REPORT_NAME = "REPORT.md"
 XML_NAME = "report.xml"
+JOINED_ROW = "Joined from"  # the row that says a report is a joined one
 # The report files themselves are excluded from the staged/unstaged checks.
 _EXCLUDE = [
     f":(exclude)hardware_tests/{REPORT_NAME}",
@@ -60,21 +61,24 @@ def git_state(root: Path) -> dict:
     }
 
 
-def _header(root: Path, result: str, duration: float | None) -> list[str]:
+def _header(
+    root: Path, result: str, duration: float | None, meta: dict | None = None
+) -> list[str]:
     g = git_state(root)
+    meta = META if meta is None else meta
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     rows = [
         ("Result", result),
         ("Parent commit", g["parent"]),
         ("Staged changes", g["staged"]),
         ("Unstaged changes in working tree", g["unstaged"]),
-        ("Firmware version", META.get("firmware_version", "unknown")),
-        ("Board serial (STM32 UID)", META.get("board_serial", "unknown")),
-        ("IO Board", META.get("io_board", "unknown")),
-        ("Instrument Board", META.get("instrument_board", "unknown")),
+        ("Firmware version", meta.get("firmware_version", "unknown")),
+        ("Board serial (STM32 UID)", meta.get("board_serial", "unknown")),
+        ("IO Board", meta.get("io_board", "unknown")),
+        ("Instrument Board", meta.get("instrument_board", "unknown")),
         ("Run", now + (f", {duration:.1f} s" if duration is not None else "")),
     ]
-    rows += [(k, v) for k, v in META.get("extra", {}).items()]
+    rows += [(k, v) for k, v in meta.get("extra", {}).items()]
     return ["# Hardware test report", "", "| | |", "|---|---|"] + [
         f"| {k} | {v} |" for k, v in rows
     ]
@@ -88,6 +92,46 @@ def describe(doc: str | None) -> str:
     for char, entity in (("&", "&amp;"), ("<", "&lt;"), ("|", "&#124;")):
         text = text.replace(char, entity)
     return re.sub(r"([\\`*_\[\]])", r"\\\1", text)
+
+
+def summary(results: dict) -> str:
+    counts: dict = {}
+    for r in results.values():
+        counts[r["outcome"]] = counts.get(r["outcome"], 0) + 1
+    order = ["passed", "failed", "error", "skipped", "xfailed", "xpassed"]
+    return ", ".join(f"{counts[k]} {k}" for k in order if counts.get(k)) or "no tests"
+
+
+def results_table(results: dict, descriptions: dict) -> list[str]:
+    lines = ["", "## Tests", ""]
+    lines += ["| Test | What it checks | Result | Time |", "|---|---|---|---|"]
+    for nodeid, r in results.items():
+        lines.append(
+            f"| `{nodeid}` | {descriptions.get(nodeid, '')} "
+            f'| {r["outcome"]} | {r["duration"]:.2f} s |'
+        )
+    return lines
+
+
+def joined_report_matches(report_dir: Path, root: Path) -> bool:
+    """Whether REPORT.md is a joined one (gte_chunks.py) of the code that is staged."""
+    path = Path(report_dir) / REPORT_NAME
+    if not path.exists() or not (Path(report_dir) / XML_NAME).exists():
+        return False
+    rows = {}
+    for line in path.read_text().splitlines():
+        if line.startswith("## "):
+            break
+        cells = line.strip("| ").split(" | ")
+        if len(cells) == 2:
+            rows[cells[0]] = cells[1]
+    state = git_state(root)
+    return (
+        JOINED_ROW in rows
+        and state["unstaged"] == "no" == rows.get("Unstaged changes in working tree")
+        and rows.get("Parent commit") == state["parent"]
+        and rows.get("Staged changes") == state["staged"]
+    )
 
 
 def write_not_run(report_dir: Path, root: Path, reason: str) -> Path:
@@ -131,22 +175,11 @@ def pytest_sessionfinish(session, exitstatus):
     out = session.config.getoption("--gte-report")
     if not out:
         return
-    counts: dict = {}
-    for r in _results.values():
-        counts[r["outcome"]] = counts.get(r["outcome"], 0) + 1
-    order = ["passed", "failed", "error", "skipped", "xfailed", "xpassed"]
-    summary = (
-        ", ".join(f"{counts[k]} {k}" for k in order if counts.get(k)) or "no tests"
-    )
     root = Path(str(session.config.rootpath))
     top = _git(root, "rev-parse", "--show-toplevel")
-    lines = _header(Path(top) if top else root, summary, time.time() - _start[0])
-    lines += ["", "## Tests", ""]
-    lines += ["| Test | What it checks | Result | Time |", "|---|---|---|---|"]
-    for nodeid, r in _results.items():
-        lines.append(
-            f"| `{nodeid}` | {_descriptions.get(nodeid, '')} "
-            f'| {r["outcome"]} | {r["duration"]:.2f} s |'
-        )
+    lines = _header(
+        Path(top) if top else root, summary(_results), time.time() - _start[0]
+    )
+    lines += results_table(_results, _descriptions)
     Path(out).mkdir(parents=True, exist_ok=True)
     (Path(out) / REPORT_NAME).write_text("\n".join(lines) + "\n")

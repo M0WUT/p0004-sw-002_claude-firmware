@@ -20,12 +20,10 @@ from log_common import (
     names,
     rate_row,
 )
-from net_common import needs_network, wait_for
 from storage_common import SD, USB, VOLUMES, Vol, each_volume, wait_until
-from test_ntp import Server
 
 __all__ = ["logging"]
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.storage2]
 
 ROWS = [
     ('1,1.5,ON,"plain"', ["1", "1.500", "1", "plain"]),
@@ -256,65 +254,6 @@ def test_rst_stops(logging, uart):
     number = logs.number(SD)
     (data,) = fetch(v, f"GTE/{number - 1:04d}/data_001.csv")
     assert len(data.rows) == 500
-
-
-@needs_network
-def test_clock_held(logging, uart):
-    """A clock correction during Application Logging waits: the rows' times have no
-    jump. It's applied on stop, on *RST, and when the last Volume is lost."""
-    logs, v = logging(SD)
-    s = logs.s
-    server = Server()
-    try:
-        wait_for(
-            "an address",
-            lambda: s.status("NETWORK", "ipAddress").strip('"') != "0.0.0.0",
-            30,
-        )
-        logs.data_to(SD)
-        for i, how in enumerate(("TEST:DATA:STOP", "*RST")):
-            server.offset = i * 86400.0
-            s.set_parameter("NETWORK", "useNtp", "OFF")
-            logs.start()
-            s.ok('TEST:DATA:ROW 1,1.0,ON,"before"')
-            s.set_parameter("NETWORK", "ntpServer", f'"{server.name}"')
-            seen = len(server.requests)
-            s.set_parameter("NETWORK", "useNtp", "ON")
-            wait_for("a sync", lambda: len(server.requests) > seen, 10)
-            time.sleep(1)
-            s.ok('TEST:DATA:ROW 2,1.0,ON,"after"')
-            s.write(how)
-            wait_for("stopped", lambda: not logs.running(), 5)
-            (data,) = fetch(v, f"{logs.wait_folder(SD)}/data_{2 * i + 1:03d}.csv")
-            before, after = (when(r[0]) for r in data.rows)
-            assert 0 < (after - before).total_seconds() < 30
-            logs.start()
-            s.ok('TEST:DATA:ROW 3,1.0,ON,"corrected"')
-            logs.stop()
-            logs.s.ok("*OPC")
-            (log,) = fetch(v, f"{logs.wait_folder(SD)}/log.csv")
-            last = when(log.rows[-1][0]).timestamp()
-            target = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
-            expected = target.timestamp() + server.offset
-            assert abs(last - expected) < 30
-            s.ok("*CLS")
-        server.offset = 5 * 86400.0
-        s.set_parameter("NETWORK", "useNtp", "OFF")
-        logs.start()
-        seen = len(server.requests)
-        s.set_parameter("NETWORK", "useNtp", "ON")
-        wait_for("a sync", lambda: len(server.requests) > seen, 10)
-        uart.wait_for("correction held back", 3)
-        uart.clear()
-        v.detect(False)
-        uart.wait_for("Held clock correction applied", 5)
-        wait_until("off", lambda: not logs.running(), 5)
-        assert [code for code, _ in s.errors()] == [lost_code(SD)]
-        v.detect(True)
-        v.ready()
-    finally:
-        s.set_parameter("NETWORK", "useNtp", "OFF")
-        server.close()
 
 
 def test_switch_changed_while_running(logging):

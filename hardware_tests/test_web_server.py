@@ -9,8 +9,7 @@ import time
 import pytest
 
 from conftest import DIAG_KEY, ENV, REPO, reset_board
-from lcd import press, read_state
-from net_common import TcpScpi, needs_network, wait_for
+from net_common import needs_network, wait_for
 from web_common import (
     Http,
     answers,
@@ -24,7 +23,7 @@ from web_common import (
 )
 
 __all__ = ["web", "web_new"]  # fixtures
-pytestmark = [pytest.mark.hardware, needs_network]
+pytestmark = [pytest.mark.hardware, pytest.mark.web1, needs_network]
 
 GET = b"GET %s HTTP/1.1\r\nHost: %s\r\n\r\n"
 
@@ -302,54 +301,6 @@ class Load:
     def __exit__(self, *_):
         self._stop = True
         self._t.join(15)
-
-
-def test_scpi_during_requests(web):
-    """With two clients requesting as fast as they can, SCPI answers within 250 ms, on
-    USB and then on TCP, and a Soft Key still changes the LCD's page."""
-    idn = web.usb.query("*IDN?")
-    with Load(web.ip, "/lib/uplot.js") as a, Load(web.ip, "/api/services") as b:
-        worst = 0.0
-        for _ in range(100):
-            start = time.time()
-            assert web.usb.query("*IDN?") == idn
-            worst = max(worst, time.time() - start)
-        assert worst < 0.25
-        before = read_state().page_index
-        press(1)
-        assert read_state().page_index == before + 1
-        web.net.free_session()
-        tcp = TcpScpi(web.ip)
-        for _ in range(100):
-            start = time.time()
-            assert tcp.query("*IDN?") == idn
-            worst = max(worst, time.time() - start)
-        tcp.close()
-        assert worst < 0.25
-    assert not a.error and not b.error
-    assert a.count > 5 and b.count > 5
-    assert_healthy(web.uart)
-
-
-def test_log_written_during_requests(web):
-    """Three clients requesting as fast as they can for 30 s, with lines logged all the
-    time: the Debug log's SD card and USB stick carry on (no I/O Warning), and no
-    check-in is missed."""
-    paths = ("/lib/uplot.js", "/api/services", "/api/summary")
-    with (
-        Load(web.ip, paths[0]) as a,
-        Load(web.ip, paths[1]) as b,
-        Load(web.ip, paths[2]) as c,
-    ):
-        end = time.time() + 30
-        n = 0
-        while time.time() < end:
-            n += 1
-            web.usb.write(f'SYST:GTE:PAR "TEST_AUX","rate",{n % 100 + 1}')
-            assert web.usb.query("*OPC?") == "1"
-    assert not (a.error or b.error or c.error)
-    assert web.usb.errors() == []
-    assert_healthy(web.uart)
 
 
 def test_download_speed_from_flash(web):

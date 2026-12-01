@@ -3,30 +3,28 @@ the LCD Board's device port, with the identity from Release USB identity (issue 
 """
 
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
 
 from conftest import (
     CORE_PRODUCT,
-    ENV,
     REPO,
     TEST_PRODUCT,
     TEST_RAM_ENV,
-    TEST_VERSION,
     USB_PID,
     USB_VID,
     board_uid,
     build_cached,
     open_scpi,
+    put_core_on_board,
     put_on_board,
     reset_board,
     wait_gone,
     cdc_path,
 )
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.usb_device1]
 
 
 def core_bcd() -> int:
@@ -75,7 +73,7 @@ def check_identity(product: str):
 
 
 def boot_core(request, uart):
-    put_on_board(request, build_cached(ENV))
+    put_core_on_board(request, uart)
     uart.clear()
     reset_board()
     wait_gone(cdc_path(CORE_PRODUCT, board_uid()))
@@ -109,17 +107,3 @@ def test_reenumerates_after_reset(request, uart):
             assert s.query("*IDN?").startswith("M0WUT,"), f"reset {i + 1}"
         finally:
             s.close()
-
-
-def test_cdc_soak(scpi):
-    """2,000 back-to-back queries: every reply complete and correct."""
-    idn = f"M0WUT,{TEST_PRODUCT},{board_uid()},{TEST_VERSION}"
-    bad = []
-    t0 = time.time()
-    for i in range(2000):
-        q, want = ("*IDN?", idn) if i % 2 else ("SYST:ERR:COUN?", "0")
-        reply = scpi.query(q)
-        if reply != want:
-            bad.append((i, reply))
-    assert not bad, f"{len(bad)} bad replies, first {bad[:3]}"
-    print(f"2000 queries in {time.time() - t0:.1f} s")

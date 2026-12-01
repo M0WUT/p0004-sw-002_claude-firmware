@@ -13,15 +13,15 @@ import pytest
 from conftest import TEST_RAM_ENV
 from net_common import (
     DNS_NAME,
-    HOST_IP,
     Net,
     bench_dns,
+    host,
     needs_network,
     start_net,
     wait_for,
 )
 
-pytestmark = [pytest.mark.hardware, needs_network]
+pytestmark = [pytest.mark.hardware, pytest.mark.network1, needs_network]
 
 NTP_EPOCH = 2208988800  # 1900 to 1970
 NTP_FAILED = 203
@@ -39,8 +39,8 @@ class Server(threading.Thread):
     def __init__(self):
         super().__init__(daemon=True)
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind((HOST_IP, 0))
-        self.name = f"{HOST_IP}:{self.sock.getsockname()[1]}"
+        self.sock.bind((host().ip, 0))
+        self.name = f"{host().ip}:{self.sock.getsockname()[1]}"
         self.offset = 0.0
         self.delay = 0.0  # before answering, between receive and transmit
         self.late = 0.0  # after stamping the transmit time
@@ -68,7 +68,7 @@ class Server(threading.Thread):
                 continue
             if self.from_other_port:
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
-                    other.bind((HOST_IP, 0))
+                    other.bind((host().ip, 0))
                     other.sendto(packet, peer)
             else:
                 self.sock.sendto(packet, peer)
@@ -297,9 +297,10 @@ def test_tasks_unaffected_by_clock(net, server):
     assert not re.search("missed its check-in|GTE boot|idle", net.uart.text)
 
 
-@pytest.mark.skipif(bench_dns() == "0.0.0.0", reason="the bench offers no DNS server")
 def test_ntp_dns(net, server):
     """A server given by name."""
+    if bench_dns() == "0.0.0.0":
+        pytest.skip("the bench offers no DNS server")
     server_port = server.name.split(":")[1]
     net.set("ntpServer", f'"{DNS_NAME}:{server_port}"')
     net.set("useNtp", "ON")

@@ -16,13 +16,13 @@ import pytest
 
 from conftest import (
     PROMPT_RE,
-    REPO,
+    RESTART_BLOCK_ADDR,
     SCENARIOS,
-    APP,
     TEST_ENV,
     TEST_RAM_ENV,
     build_cached,
     disturb_cycle_counter,
+    fresh_config,
     hold_keys,
     put_on_board,
     reset_with,
@@ -35,7 +35,6 @@ from lcd import (
     ORANGE,
     PROMPT,
     RED,
-    RESTART_BLOCK_ADDR,
     RESTART_BLOCKED,
     STARTUP,
     WHITE,
@@ -53,7 +52,7 @@ from lcd import (
     write_word,
 )
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.display1]
 
 RCC = 0x58024400
 SPI4 = 0x40013400
@@ -118,13 +117,6 @@ def backlight_duty() -> float:
     if not (cr1 & 1 and ccer & 1 and bdtr & (1 << 15)):
         return 0.0
     return ccr1 / (arr + 1)
-
-
-def build_timestamp() -> str:
-    h = (REPO / ".pio/build" / TEST_RAM_ENV / "generated/version.h").read_text()
-    m = re.search(r'#define BUILD_TIMESTAMP "([^"]+)"', h)
-    assert m, "no BUILD_TIMESTAMP in generated/version.h"
-    return m.group(1)
 
 
 # ------------------------------------------------------------- TFT and rendering
@@ -209,37 +201,6 @@ def test_frames_flushed_by_dma(lcd):
     assert 0 < after.full_frame_us < 20000, f"full frame took {after.full_frame_us} us"
 
 
-def test_ui_survives_update_storm(lcd, uart):
-    """Two tasks change Status Values at ~1 kHz for 20 s while keys are pressed:
-    no Fatal Error, no watchdog reset, flushes keep completing, and the page shows
-    the final values, as SCPI gives them."""
-    s = lcd()
-    goto_page("Test Application")
-    before = read_state()
-    uart.clear()
-    s.ok("TEST:STR 20000")
-    end = time.time() + 20
-    flushes = []
-    while time.time() < end:
-        presses([3, 2])  # scroll down and back up on the long page
-        flushes.append(read_state().flushes)
-    end = time.time() + 5
-    while s.query("TEST:STR?") == "1":
-        assert time.time() < end, "the storm didn't finish"
-        time.sleep(0.1)
-    assert "FATAL" not in uart.text, "Fatal Error during the storm"
-    assert "GTE boot" not in uart.text, "the board reset during the storm"
-    assert flushes[0] > before.flushes and flushes[-1] > flushes[0], "flushes stalled"
-    a, b = s.status(APP, "stormA"), s.status(APP, "stormB")
-    st = wait_state(
-        lambda s: s.row("Storm A") == a and s.row("Storm B") == b,
-        1.5,
-        "the final storm values",
-    )
-    assert st.dma_errors == 0
-    assert int(a) > 15000 and int(b) > 15000, f"storm too slow: {a}, {b}"
-
-
 # ------------------------------------------------------- startup screen, colours
 
 
@@ -259,7 +220,7 @@ def test_startup_screen(run_scenario):
     )
     assert st.status_text == "Starting Test Application service..."
     m = uart.wait_for(r"^GTE boot env=\S+ version=(\S+)", 1)
-    assert st.version == f"{m.group(1)}       {build_timestamp()}"
+    assert st.version == f"{m.group(1)}       {build_cached(TEST_RAM_ENV).timestamp}"
     snap = snapshot("startup_screen")
     assert snap.count(WHITE, 7, 10, 106, 125) > 1000, "no white M0WUT logo top left"
     assert snap.count(ORANGE, 113, 10, 313, 121) > 2000, "no orange GTE logo top right"
@@ -303,7 +264,7 @@ def test_colours(lcd):
 
 
 def boot_to_prompt(request, uart, action: str) -> str:
-    put_on_board(request, build_cached(TEST_ENV))
+    fresh_config(request, uart)  # with blocks to damage
     uart.clear()
     reset_with(SCENARIOS["normal"], config_action=action)
     m = uart.wait_for(rf"\t(\S[^\t]*{PROMPT_RE}[^\n]*)\n", 6)

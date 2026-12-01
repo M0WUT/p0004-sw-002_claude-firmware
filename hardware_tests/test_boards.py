@@ -14,6 +14,7 @@ from conftest import (
     TEST_RAM_ENV,
     answer_blank_prompt,
     build_cached,
+    fresh_config,
     hold_keys,
     open_scpi,
     put_on_board,
@@ -22,7 +23,7 @@ from conftest import (
 from lcd import FATAL, wait_state
 from test_config_storage import KEY1, KEY4
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.core1]
 
 BOARD_VALUES = (
     "ioBoard ioBoardRevision ioBoardSerial ioBoardFirmware instrumentBoard "
@@ -49,6 +50,7 @@ def fatal_text(kind: str) -> tuple[int, str]:
 
 
 def boot(request, uart, kind: str, keys: int = 0):
+    fresh_config(request, uart)
     put_on_board(request, build_cached(BOARDS_ENVS[kind]))
     uart.clear()
     reset_with(0, keys=keys)

@@ -12,12 +12,10 @@ from conftest import TEST_ENV, Scpi, reopen
 from net_common import (
     ADDRESS_RE,
     LEASE_TIMEOUT,
-    NETMASK,
-    NM_PROFILE,
     Net,
     bench_dns,
     dhcp_events,
-    dhcp_options,
+    host,
     needs_network,
     pings,
     start_net,
@@ -25,9 +23,8 @@ from net_common import (
     wait_for,
 )
 
-pytestmark = [pytest.mark.hardware, needs_network]
+pytestmark = [pytest.mark.hardware, pytest.mark.network1, needs_network]
 
-STATIC_IP = "10.42.0.5"  # outside the DHCP range
 NO_LEASE = (202, "No DHCP lease")
 
 
@@ -46,12 +43,13 @@ def net_eeprom(scpi_board, uart) -> Net:
 @contextlib.contextmanager
 def host_network_down():
     """Take this PC off the bench network, so DHCP goes unanswered."""
+    profile = host().profile
     nmcli = ["nmcli", "-w", "20", "con"]
-    subprocess.run([*nmcli, "down", NM_PROFILE], check=True, capture_output=True)
+    subprocess.run([*nmcli, "down", profile], check=True, capture_output=True)
     try:
         yield
     finally:
-        subprocess.run([*nmcli, "up", NM_PROFILE], check=True, capture_output=True)
+        subprocess.run([*nmcli, "up", profile], check=True, capture_output=True)
 
 
 def reboot(net: Net) -> Net:
@@ -88,13 +86,13 @@ def test_dhcp_lease(net, uart):
     for name in ("DHCPDISCOVER", "DHCPOFFER", "DHCPREQUEST", "DHCPACK"):
         assert name in names, events
     ack = [e for e in events if e[0] == "DHCPACK"][-1]
-    host = "gte-" + net.mac.replace(":", "")[-6:].lower()
-    assert ack[1:] == (net.ip, host)
+    hostname = "gte-" + net.mac.replace(":", "")[-6:].lower()
+    assert ack[1:] == (net.ip, hostname)
     assert m.group("how") == "DHCP"
     assert lease_seconds(uart) < LEASE_TIMEOUT
     for name, want in {
         "ipAddress": net.ip,
-        "subnetMask": NETMASK,
+        "subnetMask": host().netmask,
         "gateway": "0.0.0.0",  # none is offered
         "dnsAddress": bench_dns(),
     }.items():
@@ -130,7 +128,7 @@ def test_dhcp_renew(net, uart):
 
 def test_dhcp_renews_itself(net):
     """Renewal at T1 (half the lease), unprompted. Needs the bench's 2-minute lease."""
-    if ",2m" not in dhcp_options():
+    if ",2m" not in host().dhcp:
         pytest.skip("the bench DHCP lease is not 2 minutes")
     before = time.time()
     wait_for(
@@ -155,15 +153,16 @@ def test_dhcp_same_address_after_reset(scpi_board, uart):
 def test_static_address(net_eeprom, uart):
     """A static address after a restart: no DHCP at all, and the lease is not used."""
     net, leased = net_eeprom, net_eeprom.ip
-    net.set("staticIp", f'"{STATIC_IP}"')
-    net.set("subnetMask", f'"{NETMASK}"')
+    static_ip = host().static_ip
+    net.set("staticIp", f'"{static_ip}"')
+    net.set("subnetMask", f'"{host().netmask}"')
     net.set("useDhcp", "OFF")
     assert net.usb.query("SYST:GTE:RES:REQ?") == "1"
     assert pings(leased) == 1, "Reset mode: nothing changes until the restart"
     reboot(net)
-    assert net.ip == STATIC_IP == net.status("ipAddress")
+    assert net.ip == static_ip == net.status("ipAddress")
     assert "(static)" in uart.text
-    wait_for("ping", lambda: pings(STATIC_IP), 5)
+    wait_for("ping", lambda: pings(static_ip), 5)
     assert pings(leased) == 0
     assert dhcp_events(net.started, net.mac) == []
     net.set("useDhcp", "ON")

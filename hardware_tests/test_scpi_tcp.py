@@ -15,7 +15,7 @@ from net_common import (
     wait_address,
 )
 
-pytestmark = [pytest.mark.hardware, needs_network]
+pytestmark = [pytest.mark.hardware, pytest.mark.scpi1, needs_network]
 
 
 @pytest.fixture

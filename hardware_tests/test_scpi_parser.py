@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 
 def test_long_short_case(scpi):

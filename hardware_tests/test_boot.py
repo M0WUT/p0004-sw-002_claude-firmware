@@ -11,7 +11,7 @@ import pytest
 
 from conftest import BOOT_RE, ENV, REPO, answer_blank_prompt, reset_board
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.basic1]
 
 BOARD = (
     "p0004_pcb_001_v1"  # board id must be a C identifier; the env keeps the PCB name

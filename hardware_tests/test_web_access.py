@@ -7,7 +7,7 @@ import time
 import pytest
 
 from conftest import APP, TEST_ENV, Scpi
-from net_common import needs_network
+from net_common import host as host_network, needs_network
 from web_common import (
     PASSWORD,
     Http,
@@ -20,7 +20,7 @@ from web_common import (
 )
 
 __all__ = ["web", "web_new"]  # fixtures
-pytestmark = [pytest.mark.hardware, needs_network]
+pytestmark = [pytest.mark.hardware, pytest.mark.web1, needs_network]
 
 APP_ID, WEB_ID = 13, 2
 PROTECTED = [(m, p) for m, p, protected in routes() if protected]
@@ -363,7 +363,7 @@ def test_foreign_host_refused(web):
         f"x{name}",
         f"{name}x",
         f"{web.ip}:8080",
-        "10.42.0.1",
+        host_network().ip,
         "",
         "localhost",
     ):

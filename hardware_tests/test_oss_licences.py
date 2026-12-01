@@ -17,7 +17,7 @@ import pytest
 
 from conftest import ENV, REPO, TEST_RAM_ENV, build_cached
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.oss_licences1]
 
 SERVICE = "OSS_LICENCES"
 PACKAGES = Path.home() / ".platformio/packages"
@@ -313,6 +313,8 @@ def test_licence_values(scpi):
     """Every value except the source URL is "<licence> (<links>)": each SPDX id is a
     known one with a link to its spdx.org page, anything else is a LicenseRef- with its
     own link. Where a package declares its licence, the row agrees."""
+    for env in (ENV, TEST_RAM_ENV):
+        build_cached(env)
     rows = oss_rows(scpi)
     for i, (_, value) in rows.items():
         if i == "source":

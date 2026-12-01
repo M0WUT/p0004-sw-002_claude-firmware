@@ -1,592 +1,644 @@
 # Hardware test report
 
-**Not rerun on the final code.** This run is of the code before the fix for its one failure (`test_config_from_both`): the WEB task's priority and rest, and `test_log_written_during_requests`. With the fix, `test_config_from_both` passed 26 of 26, and the web, SCPI over TCP, SCPI session and network tests passed, 190 of 190. The rest of the suite was not rerun.
-
 | | |
 |---|---|
-| Result | 555 passed, 1 failed, 11 skipped, 4 xfailed |
-| Parent commit | 225b7514b333 |
-| Staged changes | sha256:c4c4e7c827abebaf |
+| Result | 592 passed, 11 skipped, 4 xfailed |
+| Parent commit | 42838e2e9318 |
+| Staged changes | sha256:ce82a9353df96c08 |
 | Unstaged changes in working tree | no |
-| Firmware version | 225b751_dirty |
+| Firmware version | 42838e2_dirty |
 | Board serial (STM32 UID) | 44001F000751343031333736 |
 | IO Board | not fitted |
 | Instrument Board | not fitted |
-| Run | 2026-12-01 13:21:38, 9619.7 s |
-| Flash / RAM used | 531,276 / 2,097,152 B, 292,432 / 524,288 B |
+| Run | 2026-12-01 23:54:59, 10355.0 s |
+| Flash / RAM used | 531,284 / 2,097,152 B, 292,432 / 524,288 B |
+| Joined from | 12 chunks, on 1 rig(s) |
+
+## Chunks
+
+| Chunk | Rig (STLINK) | Board serial | IO Board | Instrument Board | Started | Time | Result | Earlier attempts |
+|---|---|---|---|---|---|---|---|---|
+| basic1 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 23:46 | 5.4 min | 75 passed | none |
+| core1 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 23:03 | 13.8 min | 41 passed, 3 skipped, 4 xfailed | none |
+| display1 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 23:41 | 5.1 min | 18 passed | none |
+| integration1 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 21:00 | 11.8 min | 11 passed | none |
+| network1 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 23:26 | 8.7 min | 34 passed, 1 skipped | none |
+| oss_licences1 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 23:53 | 1.3 min | 7 passed | none |
+| scpi1 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 23:16 | 9.6 min | 86 passed | none |
+| storage1 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 21:12 | 37.8 min | 61 passed, 1 skipped | none |
+| storage2 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 21:50 | 40.4 min | 86 passed, 4 skipped | none |
+| ui1 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 23:35 | 6.0 min | 20 passed, 2 skipped | none |
+| usb_device1 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 23:52 | 1.2 min | 3 passed | none |
+| web1 | 004900283331511434333834 | 44001F000751343031333736 | not fitted | not fitted | 2026-12-01 22:31 | 31.6 min | 150 passed | none |
 
 ## Tests
 
 | Test | What it checks | Result | Time |
 |---|---|---|---|
-| `hardware_tests/test_application_logging.py::test_data_file[sd]` | data\_001.csv: the header with the run's parameters, a column row with units, and exactly the rows pushed, each with its time. | passed | 30.08 s |
-| `hardware_tests/test_application_logging.py::test_data_file[usb]` | data\_001.csv: the header with the run's parameters, a column row with units, and exactly the rows pushed, each with its time. | passed | 16.65 s |
-| `hardware_tests/test_application_logging.py::test_second_run` | The next run is data\_002.csv; after a restart, data\_001.csv in a new folder. | passed | 18.45 s |
-| `hardware_tests/test_application_logging.py::test_both_destinations` | With both Volumes enabled, both files hold the same rows. | passed | 33.93 s |
-| `hardware_tests/test_application_logging.py::test_row_wrong_shape` | A row with the wrong number or type of values is refused and not written. | passed | 14.69 s |
-| `hardware_tests/test_application_logging.py::test_while_off_and_twice` | Off: a row is refused and stopping does nothing. On: a second start is refused and the first run goes on. | passed | 14.58 s |
-| `hardware_tests/test_application_logging.py::test_defaults` | Neither Volume is enabled for Application Logging by default. | passed | 6.83 s |
-| `hardware_tests/test_application_logging.py::test_start_refused_none_enabled` | No Volume enabled: a Warning, and the Application refuses the command that would have started it, with -221. The next good start clears the Warning. | passed | 6.99 s |
-| `hardware_tests/test_application_logging.py::test_start_refused[missing-sd]` | A Volume enabled for it is missing or has PC Access on: refused, naming it, with no file made on either Volume and no Warning. | passed | 10.92 s |
-| `hardware_tests/test_application_logging.py::test_start_refused[missing-usb]` | A Volume enabled for it is missing or has PC Access on: refused, naming it, with no file made on either Volume and no Warning. | passed | 11.68 s |
-| `hardware_tests/test_application_logging.py::test_start_refused[pc_access-sd]` | A Volume enabled for it is missing or has PC Access on: refused, naming it, with no file made on either Volume and no Warning. | passed | 18.17 s |
-| `hardware_tests/test_application_logging.py::test_start_refused[pc_access-usb]` | A Volume enabled for it is missing or has PC Access on: refused, naming it, with no file made on either Volume and no Warning. | passed | 20.38 s |
-| `hardware_tests/test_application_logging.py::test_pc_access_and_format_refused[sd]` | While running to a Volume: PC Access and Format are refused (-221) and nothing changes. Allowed on the other Volume, and once stopped. | passed | 41.23 s |
-| `hardware_tests/test_application_logging.py::test_pc_access_and_format_refused[usb]` | While running to a Volume: PC Access and Format are refused (-221) and nothing changes. Allowed on the other Volume, and once stopped. | passed | 44.95 s |
-| `hardware_tests/test_application_logging.py::test_oper_bit` | STAT:OPER bit 8: condition follows start and stop, the event latches once and clears when read, the summary works, and bits 9-12 are left alone. | passed | 6.78 s |
-| `hardware_tests/test_application_logging.py::test_rst_stops` | \*RST: every row is written and the file closed, then the Application's reset hook runs. No Config Parameter changes. | passed | 19.36 s |
-| `hardware_tests/test_application_logging.py::test_clock_held` | A clock correction during Application Logging waits: the rows' times have no jump. It's applied on stop, on \*RST, and when the last Volume is lost. | passed | 48.87 s |
-| `hardware_tests/test_application_logging.py::test_switch_changed_while_running` | Changing the switches during a run affects the next one only. | passed | 29.74 s |
-| `hardware_tests/test_application_logging.py::test_flush_data[sd]` | Reset without warning in the middle of a run: every row older than 1.5 flush intervals is there, whole, and GTE and Linux both mount the Volume. (A cluster allocated after the last flush may be left over, as FAT allows.) | passed | 26.86 s |
-| `hardware_tests/test_application_logging.py::test_flush_data[usb]` | Reset without warning in the middle of a run: every row older than 1.5 flush intervals is there, whole, and GTE and Linux both mount the Volume. (A cluster allocated after the last flush may be left over, as FAT allows.) | passed | 29.07 s |
-| `hardware_tests/test_application_logging.py::test_throughput` | 100 rows/s of 8 columns to both Volumes for 60 s, with the Debug log on: no row lost, all in order, SCPI answers within 200 ms, no missed check-in. | passed | 92.64 s |
-| `hardware_tests/test_application_logging.py::test_rows_lost_warning` | Rows pushed far too fast: one Warning, the lost ones counted, and the file still parses, with the rest in order. | passed | 21.18 s |
-| `hardware_tests/test_application_logging.py::test_destination_lost[sd]` | A Volume removed (simulated, see #64) during a run: a Warning, the Application is told, the other has every row; then that one too: off. Put back: still off. | passed | 21.04 s |
-| `hardware_tests/test_application_logging.py::test_destination_lost[usb]` | A Volume removed (simulated, see #64) during a run: a Warning, the Application is told, the other has every row; then that one too: off. Put back: still off. | passed | 21.09 s |
-| `hardware_tests/test_application_logging.py::test_destination_lost_no_gap[sd]` | The Volume that stays gets every row of the run the other was removed from. | passed | 28.13 s |
-| `hardware_tests/test_application_logging.py::test_destination_lost_no_gap[usb]` | The Volume that stays gets every row of the run the other was removed from. | passed | 25.96 s |
+| `hardware_tests/test_application_logging.py::test_data_file[sd]` | data\_001.csv: the header with the run's parameters, a column row with units, and exactly the rows pushed, each with its time. | passed | 31.08 s |
+| `hardware_tests/test_application_logging.py::test_data_file[usb]` | data\_001.csv: the header with the run's parameters, a column row with units, and exactly the rows pushed, each with its time. | passed | 16.99 s |
+| `hardware_tests/test_application_logging.py::test_second_run` | The next run is data\_002.csv; after a restart, data\_001.csv in a new folder. | passed | 18.65 s |
+| `hardware_tests/test_application_logging.py::test_both_destinations` | With both Volumes enabled, both files hold the same rows. | passed | 36.35 s |
+| `hardware_tests/test_application_logging.py::test_row_wrong_shape` | A row with the wrong number or type of values is refused and not written. | passed | 15.09 s |
+| `hardware_tests/test_application_logging.py::test_while_off_and_twice` | Off: a row is refused and stopping does nothing. On: a second start is refused and the first run goes on. | passed | 14.84 s |
+| `hardware_tests/test_application_logging.py::test_defaults` | Neither Volume is enabled for Application Logging by default. | passed | 6.62 s |
+| `hardware_tests/test_application_logging.py::test_start_refused_none_enabled` | No Volume enabled: a Warning, and the Application refuses the command that would have started it, with -221. The next good start clears the Warning. | passed | 6.77 s |
+| `hardware_tests/test_application_logging.py::test_start_refused[missing-sd]` | A Volume enabled for it is missing or has PC Access on: refused, naming it, with no file made on either Volume and no Warning. | passed | 10.90 s |
+| `hardware_tests/test_application_logging.py::test_start_refused[missing-usb]` | A Volume enabled for it is missing or has PC Access on: refused, naming it, with no file made on either Volume and no Warning. | passed | 11.37 s |
+| `hardware_tests/test_application_logging.py::test_start_refused[pc_access-sd]` | A Volume enabled for it is missing or has PC Access on: refused, naming it, with no file made on either Volume and no Warning. | passed | 18.67 s |
+| `hardware_tests/test_application_logging.py::test_start_refused[pc_access-usb]` | A Volume enabled for it is missing or has PC Access on: refused, naming it, with no file made on either Volume and no Warning. | passed | 20.78 s |
+| `hardware_tests/test_application_logging.py::test_pc_access_and_format_refused[sd]` | While running to a Volume: PC Access and Format are refused (-221) and nothing changes. Allowed on the other Volume, and once stopped. | passed | 41.92 s |
+| `hardware_tests/test_application_logging.py::test_pc_access_and_format_refused[usb]` | While running to a Volume: PC Access and Format are refused (-221) and nothing changes. Allowed on the other Volume, and once stopped. | passed | 45.89 s |
+| `hardware_tests/test_application_logging.py::test_oper_bit` | STAT:OPER bit 8: condition follows start and stop, the event latches once and clears when read, the summary works, and bits 9-12 are left alone. | passed | 6.94 s |
+| `hardware_tests/test_application_logging.py::test_rst_stops` | \*RST: every row is written and the file closed, then the Application's reset hook runs. No Config Parameter changes. | passed | 19.52 s |
+| `hardware_tests/test_application_logging.py::test_switch_changed_while_running` | Changing the switches during a run affects the next one only. | passed | 30.25 s |
+| `hardware_tests/test_application_logging.py::test_flush_data[sd]` | Reset without warning in the middle of a run: every row older than 1.5 flush intervals is there, whole, and GTE and Linux both mount the Volume. (A cluster allocated after the last flush may be left over, as FAT allows.) | passed | 27.02 s |
+| `hardware_tests/test_application_logging.py::test_flush_data[usb]` | Reset without warning in the middle of a run: every row older than 1.5 flush intervals is there, whole, and GTE and Linux both mount the Volume. (A cluster allocated after the last flush may be left over, as FAT allows.) | passed | 29.39 s |
+| `hardware_tests/test_application_logging.py::test_throughput` | 100 rows/s of 8 columns to both Volumes for 60 s, with the Debug log on: no row lost, all in order, SCPI answers within 200 ms, no missed check-in. | passed | 92.98 s |
+| `hardware_tests/test_application_logging.py::test_rows_lost_warning` | Rows pushed far too fast: one Warning, the lost ones counted, and the file still parses, with the rest in order. | passed | 21.49 s |
+| `hardware_tests/test_application_logging.py::test_destination_lost[sd]` | A Volume removed (simulated, see #64) during a run: a Warning, the Application is told, the other has every row; then that one too: off. Put back: still off. | passed | 21.03 s |
+| `hardware_tests/test_application_logging.py::test_destination_lost[usb]` | A Volume removed (simulated, see #64) during a run: a Warning, the Application is told, the other has every row; then that one too: off. Put back: still off. | passed | 20.98 s |
+| `hardware_tests/test_application_logging.py::test_destination_lost_no_gap[sd]` | The Volume that stays gets every row of the run the other was removed from. | passed | 28.59 s |
+| `hardware_tests/test_application_logging.py::test_destination_lost_no_gap[usb]` | The Volume that stays gets every row of the run the other was removed from. | passed | 26.63 s |
 | `hardware_tests/test_application_logging.py::test_destination_lost_physical[sd]` | As test\_destination\_lost, with a person pulling the medium out. | skipped | 0.00 s |
 | `hardware_tests/test_application_logging.py::test_destination_lost_physical[usb]` | As test\_destination\_lost, with a person pulling the medium out. | skipped | 0.00 s |
-| `hardware_tests/test_application_logging.py::test_debug_log_doesnt_block_pc_access` | PC Access is allowed while only the Debug log is being written. | passed | 14.59 s |
-| `hardware_tests/test_boards.py::test_no_boards[p0004-pcb-001_v1]` | With no Boards, Core alone and an Application with empty lists start normally: every Board value is "not fitted", with no Warning. | passed | 19.48 s |
-| `hardware_tests/test_boards.py::test_no_boards[p0004-pcb-001_v1-test-ram]` | With no Boards, Core alone and an Application with empty lists start normally: every Board value is "not fitted", with no Warning. | passed | 14.36 s |
-| `hardware_tests/test_boards.py::test_boards_read_before_services` | The Boards are read once per boot, before any Service initialises. | passed | 1.55 s |
-| `hardware_tests/test_boards.py::test_missing_required_board_fatal[io]` | An Application whose list isn't empty stops with a Fatal Error saying what it needs, on the LCD and UART, before any Service has initialised. | passed | 31.18 s |
-| `hardware_tests/test_boards.py::test_missing_required_board_fatal[instrument]` | An Application whose list isn't empty stops with a Fatal Error saying what it needs, on the LCD and UART, before any Service has initialised. | passed | 31.18 s |
-| `hardware_tests/test_boards.py::test_missing_required_board_fatal[both]` | An Application whose list isn't empty stops with a Fatal Error saying what it needs, on the LCD and UART, before any Service has initialised. | passed | 31.23 s |
-| `hardware_tests/test_boards.py::test_missing_board_restart_and_factory_reset` | From that Fatal Error, holding Soft Key 4 restarts (and the next boot reports it); Soft Keys 1+4 held at power-on still Factory Reset. | passed | 22.77 s |
-| `hardware_tests/test_boards.py::test_real_board_fitted[io-True-False]` | With the Boards it needs fitted, each Application runs and reports them, with no Warning. | xfailed | 13.34 s |
-| `hardware_tests/test_boards.py::test_real_board_fitted[instrument-False-True]` | With the Boards it needs fitted, each Application runs and reports them, with no Warning. | xfailed | 23.90 s |
-| `hardware_tests/test_boards.py::test_real_board_fitted[both-True-True]` | With the Boards it needs fitted, each Application runs and reports them, with no Warning. | xfailed | 23.88 s |
-| `hardware_tests/test_boot.py::test_build_fits` | The firmware builds for this board's own definition and fits in flash and RAM. | passed | 0.00 s |
-| `hardware_tests/test_boot.py::test_boot_line` | After an SWD reset the boot line appears within 5 s, naming this build. | passed | 10.79 s |
-| `hardware_tests/test_boot.py::test_clocks` | The 25 MHz crystal drives PLL1: SYSCLK 480 MHz at VOS0, USB kernel clock 48 MHz from PLL1Q. | passed | 2.37 s |
-| `hardware_tests/test_boot.py::test_reset_reboots` | Two SWD resets in a row each give a fresh boot: boot line, reset reason, then CORE initialising. | passed | 3.63 s |
-| `hardware_tests/test_config_storage.py::test_values_persist` | Values set over SCPI, including Log levels, survive a reset. Blocks span pages and start mid-page, exercising the driver. | passed | 24.54 s |
-| `hardware_tests/test_config_storage.py::test_format_matches_sw001` | The stored bytes (re-read from the chip at boot) follow docs/eeprom.md, checked by an independent model. | passed | 9.30 s |
-| `hardware_tests/test_config_storage.py::test_block_grows_and_shifts` | A block that grows is reallocated by shifting; the others keep their data. | passed | 37.11 s |
-| `hardware_tests/test_config_storage.py::test_eeprom_full_fatal` | A config too big for the EEPROM is a Fatal Error naming the Service. | passed | 19.05 s |
-| `hardware_tests/test_config_storage.py::test_stale_application_block_ignored` | A block for a ServiceId no longer registered stays, ignored. | passed | 7.25 s |
-| `hardware_tests/test_config_storage.py::test_migration_chain` | A version 1 block loads in version 2 firmware through the 1->2 hook. | passed | 20.04 s |
-| `hardware_tests/test_config_storage.py::test_missing_migration_fatal` | No 1->2 step: a Fatal Error naming the Service and the Soft Keys 1+4 fix. | passed | 49.07 s |
-| `hardware_tests/test_config_storage.py::test_downgrade_fatal` | Version 2 data in version 1 firmware is a Fatal Error. | passed | 32.41 s |
-| `hardware_tests/test_config_storage.py::test_blank_prompt` | Blank EEPROM: boot stops, prompt repeats every 2 s, no Service, no reset. | passed | 19.80 s |
-| `hardware_tests/test_config_storage.py::test_corrupt_block_prompt` | A Service's CRC failure names that Service and says corrupt. | passed | 10.22 s |
-| `hardware_tests/test_config_storage.py::test_corrupt_table_prompt` | An allocation table CRC failure names the table. | passed | 9.76 s |
-| `hardware_tests/test_config_storage.py::test_hold_key4_reinitialises` | Holding Soft Key 4 for 3 s re-initialises only the failed block; a short hold does nothing. | passed | 16.62 s |
-| `hardware_tests/test_config_storage.py::test_factory_reset_keys_at_power_on` | Soft Keys 1+4 held 5 s at boot: everything to defaults, stale blocks reclaimed, restart. A 3 s hold cancels. | passed | 25.37 s |
-| `hardware_tests/test_config_storage.py::test_factory_reset_before_config_load` | Factory Reset still works when a migration Fatal Error would stop the boot. | passed | 30.49 s |
-| `hardware_tests/test_config_storage.py::test_debug_eeprom_is_ram_only` | DEBUG\_EEPROM: no prompt on a fresh board, values lost at every reset. | passed | 18.38 s |
-| `hardware_tests/test_config_storage.py::test_mac_untouched` | The factory MAC reads the same before and after a Factory Reset. | passed | 26.65 s |
-| `hardware_tests/test_config_storage.py::test_fatal_record_logged_next_boot` | The fatal loop's polled-I2C record: the last Fatal Error is logged once at the next boot. | passed | 9.40 s |
+| `hardware_tests/test_application_logging.py::test_debug_log_doesnt_block_pc_access` | PC Access is allowed while only the Debug log is being written. | passed | 14.99 s |
+| `hardware_tests/test_boards.py::test_no_boards[p0004-pcb-001_v1]` | With no Boards, Core alone and an Application with empty lists start normally: every Board value is "not fitted", with no Warning. | passed | 38.45 s |
+| `hardware_tests/test_boards.py::test_no_boards[p0004-pcb-001_v1-test-ram]` | With no Boards, Core alone and an Application with empty lists start normally: every Board value is "not fitted", with no Warning. | passed | 19.75 s |
+| `hardware_tests/test_boards.py::test_boards_read_before_services` | The Boards are read once per boot, before any Service initialises. | passed | 1.56 s |
+| `hardware_tests/test_boards.py::test_missing_required_board_fatal[io]` | An Application whose list isn't empty stops with a Fatal Error saying what it needs, on the LCD and UART, before any Service has initialised. | passed | 33.19 s |
+| `hardware_tests/test_boards.py::test_missing_required_board_fatal[instrument]` | An Application whose list isn't empty stops with a Fatal Error saying what it needs, on the LCD and UART, before any Service has initialised. | passed | 33.24 s |
+| `hardware_tests/test_boards.py::test_missing_required_board_fatal[both]` | An Application whose list isn't empty stops with a Fatal Error saying what it needs, on the LCD and UART, before any Service has initialised. | passed | 33.19 s |
+| `hardware_tests/test_boards.py::test_missing_board_restart_and_factory_reset` | From that Fatal Error, holding Soft Key 4 restarts (and the next boot reports it); Soft Keys 1+4 held at power-on still Factory Reset. | passed | 36.05 s |
+| `hardware_tests/test_boards.py::test_real_board_fitted[io-True-False]` | With the Boards it needs fitted, each Application runs and reports them, with no Warning. | xfailed | 37.18 s |
+| `hardware_tests/test_boards.py::test_real_board_fitted[instrument-False-True]` | With the Boards it needs fitted, each Application runs and reports them, with no Warning. | xfailed | 37.14 s |
+| `hardware_tests/test_boards.py::test_real_board_fitted[both-True-True]` | With the Boards it needs fitted, each Application runs and reports them, with no Warning. | xfailed | 37.09 s |
+| `hardware_tests/test_boot.py::test_build_fits` | The firmware builds for this board's own definition and fits in flash and RAM. | passed | 5.36 s |
+| `hardware_tests/test_boot.py::test_boot_line` | After an SWD reset the boot line appears within 5 s, naming this build. | passed | 29.53 s |
+| `hardware_tests/test_boot.py::test_clocks` | The 25 MHz crystal drives PLL1: SYSCLK 480 MHz at VOS0, USB kernel clock 48 MHz from PLL1Q. | passed | 25.67 s |
+| `hardware_tests/test_boot.py::test_reset_reboots` | Two SWD resets in a row each give a fresh boot: boot line, reset reason, then CORE initialising. | passed | 27.47 s |
+| `hardware_tests/test_config_storage.py::test_values_persist` | Values set over SCPI, including Log levels, survive a reset. Blocks span pages and start mid-page, exercising the driver. | passed | 19.53 s |
+| `hardware_tests/test_config_storage.py::test_format_matches_sw001` | The stored bytes (re-read from the chip at boot) follow docs/eeprom.md, checked by an independent model. | passed | 9.06 s |
+| `hardware_tests/test_config_storage.py::test_block_grows_and_shifts` | A block that grows is reallocated by shifting; the others keep their data. | passed | 25.08 s |
+| `hardware_tests/test_config_storage.py::test_eeprom_full_fatal` | A config too big for the EEPROM is a Fatal Error naming the Service. | passed | 18.95 s |
+| `hardware_tests/test_config_storage.py::test_stale_application_block_ignored` | A block for a ServiceId no longer registered stays, ignored. | passed | 7.07 s |
+| `hardware_tests/test_config_storage.py::test_migration_chain` | A version 1 block loads in version 2 firmware through the 1->2 hook. | passed | 20.05 s |
+| `hardware_tests/test_config_storage.py::test_missing_migration_fatal` | No 1->2 step: a Fatal Error naming the Service and the Soft Keys 1+4 fix. | passed | 37.60 s |
+| `hardware_tests/test_config_storage.py::test_downgrade_fatal` | Version 2 data in version 1 firmware is a Fatal Error. | passed | 32.34 s |
+| `hardware_tests/test_config_storage.py::test_blank_prompt` | Blank EEPROM: boot stops, prompt repeats every 2 s, no Service, no reset. | passed | 19.56 s |
+| `hardware_tests/test_config_storage.py::test_corrupt_block_prompt` | A Service's CRC failure names that Service and says corrupt. | passed | 9.93 s |
+| `hardware_tests/test_config_storage.py::test_corrupt_table_prompt` | An allocation table CRC failure names the table. | passed | 9.58 s |
+| `hardware_tests/test_config_storage.py::test_hold_key4_reinitialises` | Holding Soft Key 4 for 3 s re-initialises only the failed block; a short hold does nothing. | passed | 16.60 s |
+| `hardware_tests/test_config_storage.py::test_factory_reset_keys_at_power_on` | Soft Keys 1+4 held 5 s at boot: everything to defaults, stale blocks reclaimed, restart. A 3 s hold cancels. | passed | 25.07 s |
+| `hardware_tests/test_config_storage.py::test_factory_reset_before_config_load` | Factory Reset still works when a migration Fatal Error would stop the boot. | passed | 30.46 s |
+| `hardware_tests/test_config_storage.py::test_debug_eeprom_is_ram_only` | DEBUG\_EEPROM: no prompt on a fresh board, values lost at every reset. | passed | 17.93 s |
+| `hardware_tests/test_config_storage.py::test_mac_untouched` | The factory MAC reads the same before and after a Factory Reset. | passed | 26.13 s |
+| `hardware_tests/test_config_storage.py::test_fatal_record_logged_next_boot` | The fatal loop's polled-I2C record: the last Fatal Error is logged once at the next boot. | passed | 9.05 s |
 | `hardware_tests/test_config_storage.py::test_soft_key_pins` | The Soft Key pins are inputs with pull-ups. | passed | 2.77 s |
 | `hardware_tests/test_config_storage.py::test_real_soft_keys` | Manual: press Soft Keys 1-4 in turn when asked. | skipped | 0.00 s |
-| `hardware_tests/test_core.py::test_core_status_values` | CORE's Status Values: ids, labels, and the LCD Board as its PCB and version. | passed | 14.45 s |
-| `hardware_tests/test_core.py::test_power_on_count_increments` | Fresh config counts this boot: 1. A software restart and an SWD reset each add 1. | passed | 23.55 s |
-| `hardware_tests/test_core.py::test_power_on_count_editable` | Set to 100, it reads 100 at once and 101 after a restart. Negative, text and too-large values are refused and change nothing. | passed | 8.96 s |
-| `hardware_tests/test_core.py::test_power_on_count_maximum` | At its maximum it stays there instead of wrapping. | passed | 8.96 s |
-| `hardware_tests/test_core.py::test_power_on_count_defaults` | Resetting CORE's parameters gives 0; a Factory Reset gives 1, as the restart after it is counted. | passed | 15.86 s |
-| `hardware_tests/test_core.py::test_power_on_count_writes_little` | Across a restart, only the count's lowest byte and its block's CRC change in the stored config. | passed | 9.65 s |
-| `hardware_tests/test_debug_log.py::test_matches_uart[sd]` | Every log line of a boot is in log.csv as the UART printed it: order, timestamp, Service, severity, code and text. The first is from before the Volume mounted. | passed | 25.32 s |
-| `hardware_tests/test_debug_log.py::test_matches_uart[usb]` | Every log line of a boot is in log.csv as the UART printed it: order, timestamp, Service, severity, code and text. The first is from before the Volume mounted. | passed | 16.81 s |
-| `hardware_tests/test_debug_log.py::test_application_log[sd]` | application\_log.csv is exactly log.csv's lines from the Application Service (bar any logged in the moment between the two being closed). | passed | 14.69 s |
-| `hardware_tests/test_debug_log.py::test_application_log[usb]` | application\_log.csv is exactly log.csv's lines from the Application Service (bar any logged in the moment between the two being closed). | passed | 16.90 s |
-| `hardware_tests/test_debug_log.py::test_rfc4180_quoting` | Messages with commas, quotes, CR, LF, a leading # and nothing at all come back unchanged; supplementary text follows ": ". | passed | 14.59 s |
-| `hardware_tests/test_debug_log.py::test_header[sd]` | #key,value lines: versions, Instrument, serial number, the three Boards and the start time, agreeing with \*IDN? and CORE's Status Values. | passed | 14.59 s |
-| `hardware_tests/test_debug_log.py::test_header[usb]` | #key,value lines: versions, Instrument, serial number, the three Boards and the start time, agreeing with \*IDN? and CORE's Status Values. | passed | 16.85 s |
-| `hardware_tests/test_debug_log.py::test_log_level` | A line below its Service's Log level is in neither the UART nor the file. Each Service has its own level, applied at once, and Helpers follow CORE's. | passed | 21.94 s |
-| `hardware_tests/test_debug_log.py::test_warning_lines` | A Warning raised, raised again and cleared: its lines, with its code. | passed | 14.74 s |
-| `hardware_tests/test_debug_log.py::test_secret_not_logged` | Setting a secret parameter leaves its value in no file. | passed | 14.83 s |
-| `hardware_tests/test_debug_log.py::test_switches[sd]` | A Volume's switch off: its file stops, and the other's carries on. On again: it goes on in the same file, with one header. | passed | 31.91 s |
-| `hardware_tests/test_debug_log.py::test_switches[usb]` | A Volume's switch off: its file stops, and the other's carries on. On again: it goes on in the same file, with one header. | passed | 33.43 s |
-| `hardware_tests/test_debug_log.py::test_switches_saved` | The switches and the flush interval survive a restart (real EEPROM), and have the right defaults and limits. | passed | 19.45 s |
-| `hardware_tests/test_debug_log.py::test_flush[1-sd]` | Reset without warning 1.5 flush intervals after a line: it's in the file, and the file is whole. | passed | 42.18 s |
-| `hardware_tests/test_debug_log.py::test_flush[1-usb]` | Reset without warning 1.5 flush intervals after a line: it's in the file, and the file is whole. | passed | 33.81 s |
-| `hardware_tests/test_debug_log.py::test_flush[10-sd]` | Reset without warning 1.5 flush intervals after a line: it's in the file, and the file is whole. | passed | 45.33 s |
-| `hardware_tests/test_debug_log.py::test_flush[10-usb]` | Reset without warning 1.5 flush intervals after a line: it's in the file, and the file is whole. | passed | 47.62 s |
-| `hardware_tests/test_debug_log.py::test_clean_close[sd]` | A line logged just before SYST:REB, or before PC Access goes on, is in the file, whatever the flush interval. | passed | 35.32 s |
-| `hardware_tests/test_debug_log.py::test_clean_close[usb]` | A line logged just before SYST:REB, or before PC Access goes on, is in the file, whatever the flush interval. | passed | 29.43 s |
-| `hardware_tests/test_debug_log.py::test_pc_access_drops[sd]` | Lines logged while a Volume has PC Access on never reach it, even afterwards; the other Volume has them. | passed | 50.80 s |
-| `hardware_tests/test_debug_log.py::test_pc_access_drops[usb]` | Lines logged while a Volume has PC Access on never reach it, even afterwards; the other Volume has them. | passed | 41.88 s |
-| `hardware_tests/test_debug_log.py::test_fatal_logged_next_boot` | After a Fatal Error the next boot's log.csv has one INFO line about it, and the boot after that has none. | passed | 49.92 s |
-| `hardware_tests/test_debug_log.py::test_log_storm` | Two tasks logging as fast as they can for 10 s: every line is in the file or counted as lost, none torn; SCPI answers within 200 ms; no missed check-in. | passed | 36.81 s |
-| `hardware_tests/test_debug_log.py::test_no_volume` | With no Volume, and one fitted later: no Warning, and its folder appears. | passed | 17.76 s |
-| `hardware_tests/test_debug_log.py::test_core_has_no_application_log` | The Core firmware (no Application) writes log.csv and no application\_log.csv. | passed | 31.98 s |
-| `hardware_tests/test_display.py::test_tft_spi_setup` | SPI4 drives the panel as master at &lt;= 62.5 MHz on the sw-001 pins, with a DMA stream on its TX request. | passed | 5.68 s |
-| `hardware_tests/test_display.py::test_backlight_pwm` | PE5 is TIM15 CH1 PWM at 25 kHz, on after startup, and switched on only once the first full frame was flushed (no garbage at power-on). | passed | 6.43 s |
-| `hardware_tests/test_display.py::test_backlight_brightness_param` | DISPLAY's Backlight Config Parameter (5-100 %, default 100) changes the PWM duty within 0.5 s when set over SCPI, and survives a reset. | passed | 24.56 s |
-| `hardware_tests/test_display.py::test_frames_flushed_by_dma` | A screen change is flushed through DMA (completed by its interrupt), with no transfer errors, and a full-screen redraw takes &lt; 20 ms. | passed | 16.36 s |
-| `hardware_tests/test_display.py::test_ui_survives_update_storm` | Two tasks change Status Values at ~1 kHz for 20 s while keys are pressed: no Fatal Error, no watchdog reset, flushes keep completing, and the page shows the final values, as SCPI gives them. | passed | 33.23 s |
-| `hardware_tests/test_display.py::test_startup_screen` | From reset: "By Dan M0WUT", "Starting &lt;Service> service..." for each Service in registration order, then "Initialisation complete", then the first page with no extra wait. Also the version label, both logos, and that a key pressed during startup does nothing. | passed | 7.69 s |
-| `hardware_tests/test_display.py::test_colours` | Snapshot of a Service page: background #080808, title and legend #e1970c, list text white, and Config Parameter and Status Value rows the same colour. | passed | 6.93 s |
-| `hardware_tests/test_display.py::test_blank_prompt_on_lcd` | A blank config: the LCD shows the UART's question, with only Soft Key 4 in the legend and a "hold 3 s" line. Holding shows rising progress; a 1 s hold resets it and does nothing; a 3 s hold carries on with the boot. | passed | 18.17 s |
-| `hardware_tests/test_display.py::test_corrupt_prompt_on_lcd` | A corrupt block: the LCD names the Service whose config failed. | passed | 6.03 s |
-| `hardware_tests/test_display.py::test_factory_reset_on_lcd` | Soft Keys 1+4 held at power-on: the LCD shows the Factory Reset hold and its progress; released early, it says the Factory Reset was cancelled. | passed | 5.08 s |
-| `hardware_tests/test_display.py::test_fatal_error_screen[running]` | In every context the whole screen shows the code, message and supplementary text, with no popup, and the backlight stays on. The legend shows only Soft Key 4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress rises, then goes back to 0), change nothing; 10 s later it is still showing. | passed | 27.46 s |
-| `hardware_tests/test_display.py::test_fatal_error_screen[during-flush]` | In every context the whole screen shows the code, message and supplementary text, with no popup, and the backlight stays on. The legend shows only Soft Key 4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress rises, then goes back to 0), change nothing; 10 s later it is still showing. | passed | 27.66 s |
-| `hardware_tests/test_display.py::test_fatal_error_screen[config-load]` | In every context the whole screen shows the code, message and supplementary text, with no popup, and the backlight stays on. The legend shows only Soft Key 4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress rises, then goes back to 0), change nothing; 10 s later it is still showing. | passed | 24.81 s |
-| `hardware_tests/test_display.py::test_fatal_error_screen[stack-overflow]` | In every context the whole screen shows the code, message and supplementary text, with no popup, and the backlight stays on. The legend shows only Soft Key 4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress rises, then goes back to 0), change nothing; 10 s later it is still showing. | passed | 27.40 s |
-| `hardware_tests/test_display.py::test_fatal_error_screen[ninth-warning]` | In every context the whole screen shows the code, message and supplementary text, with no popup, and the backlight stays on. The legend shows only Soft Key 4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress rises, then goes back to 0), change nothing; 10 s later it is still showing. | passed | 27.67 s |
-| `hardware_tests/test_display.py::test_fatal_restart[running]` | Holding Soft Key 4 for 3 s restarts the board (progress rises while held): it boots again after a software reset and reports the Fatal Error. Works both while running and in the boot code before the scheduler starts. | passed | 10.19 s |
-| `hardware_tests/test_display.py::test_fatal_restart[config-load]` | Holding Soft Key 4 for 3 s restarts the board (progress rises while held): it boots again after a software reset and reports the Fatal Error. Works both while running and in the boot code before the scheduler starts. | passed | 12.89 s |
-| `hardware_tests/test_display.py::test_fatal_hold_ignores_debugger` | A debugger that moves, resets and stops the cycle counter doesn't change how long the Restart hold takes: a 1.5 s hold shows the progress for the real time held, doesn't restart, and a 3.5 s hold afterwards does. | passed | 12.51 s |
-| `hardware_tests/test_display.py::test_fatal_restart_blocked` | A Service can block the restart while a condition holds (the Thermal Service will, above the warning temperature, #52). Blocked: the cell reads "Blocked", the screen gives the reason, and a 4 s hold doesn't restart. Once the condition clears, the cell reads "Restart" within about 1 s and a 3 s hold restarts. | passed | 17.37 s |
-| `hardware_tests/test_framework.py::test_initialise_order` | Every Service initialises in registration order before the scheduler starts; no tick before. | passed | 12.39 s |
+| `hardware_tests/test_core.py::test_core_status_values` | CORE's Status Values: ids, labels, and the LCD Board as its PCB and version. | passed | 14.35 s |
+| `hardware_tests/test_core.py::test_power_on_count_increments` | Fresh config counts this boot: 1. A software restart and an SWD reset each add 1. | passed | 23.52 s |
+| `hardware_tests/test_core.py::test_power_on_count_editable` | Set to 100, it reads 100 at once and 101 after a restart. Negative, text and too-large values are refused and change nothing. | passed | 8.65 s |
+| `hardware_tests/test_core.py::test_power_on_count_maximum` | At its maximum it stays there instead of wrapping. | passed | 8.46 s |
+| `hardware_tests/test_core.py::test_power_on_count_defaults` | Resetting CORE's parameters gives 0; a Factory Reset gives 1, as the restart after it is counted. | passed | 15.62 s |
+| `hardware_tests/test_core.py::test_power_on_count_writes_little` | Across a restart, only the count's lowest byte and its block's CRC change in the stored config. | passed | 9.31 s |
+| `hardware_tests/test_debug_log.py::test_matches_uart[sd]` | Every log line of a boot is in log.csv as the UART printed it: order, timestamp, Service, severity, code and text. The first is from before the Volume mounted. | passed | 30.98 s |
+| `hardware_tests/test_debug_log.py::test_matches_uart[usb]` | Every log line of a boot is in log.csv as the UART printed it: order, timestamp, Service, severity, code and text. The first is from before the Volume mounted. | passed | 17.25 s |
+| `hardware_tests/test_debug_log.py::test_application_log[sd]` | application\_log.csv is exactly log.csv's lines from the Application Service (bar any logged in the moment between the two being closed). | passed | 14.94 s |
+| `hardware_tests/test_debug_log.py::test_application_log[usb]` | application\_log.csv is exactly log.csv's lines from the Application Service (bar any logged in the moment between the two being closed). | passed | 17.05 s |
+| `hardware_tests/test_debug_log.py::test_rfc4180_quoting` | Messages with commas, quotes, CR, LF, a leading # and nothing at all come back unchanged; supplementary text follows ": ". | passed | 15.04 s |
+| `hardware_tests/test_debug_log.py::test_header[sd]` | #key,value lines: versions, Instrument, serial number, the three Boards and the start time, agreeing with \*IDN? and CORE's Status Values. | passed | 15.09 s |
+| `hardware_tests/test_debug_log.py::test_header[usb]` | #key,value lines: versions, Instrument, serial number, the three Boards and the start time, agreeing with \*IDN? and CORE's Status Values. | passed | 17.25 s |
+| `hardware_tests/test_debug_log.py::test_log_level` | A line below its Service's Log level is in neither the UART nor the file. Each Service has its own level, applied at once, and Helpers follow CORE's. | passed | 22.36 s |
+| `hardware_tests/test_debug_log.py::test_warning_lines` | A Warning raised, raised again and cleared: its lines, with its code. | passed | 14.93 s |
+| `hardware_tests/test_debug_log.py::test_secret_not_logged` | Setting a secret parameter leaves its value in no file. | passed | 15.04 s |
+| `hardware_tests/test_debug_log.py::test_switches[sd]` | A Volume's switch off: its file stops, and the other's carries on. On again: it goes on in the same file, with one header. | passed | 34.43 s |
+| `hardware_tests/test_debug_log.py::test_switches[usb]` | A Volume's switch off: its file stops, and the other's carries on. On again: it goes on in the same file, with one header. | passed | 34.02 s |
+| `hardware_tests/test_debug_log.py::test_switches_saved` | The switches and the flush interval survive a restart (real EEPROM), and have the right defaults and limits. | passed | 24.21 s |
+| `hardware_tests/test_debug_log.py::test_flush[1-sd]` | Reset without warning 1.5 flush intervals after a line: it's in the file, and the file is whole. | passed | 42.51 s |
+| `hardware_tests/test_debug_log.py::test_flush[1-usb]` | Reset without warning 1.5 flush intervals after a line: it's in the file, and the file is whole. | passed | 33.94 s |
+| `hardware_tests/test_debug_log.py::test_flush[10-sd]` | Reset without warning 1.5 flush intervals after a line: it's in the file, and the file is whole. | passed | 45.42 s |
+| `hardware_tests/test_debug_log.py::test_flush[10-usb]` | Reset without warning 1.5 flush intervals after a line: it's in the file, and the file is whole. | passed | 47.59 s |
+| `hardware_tests/test_debug_log.py::test_clean_close[sd]` | A line logged just before SYST:REB, or before PC Access goes on, is in the file, whatever the flush interval. | passed | 35.89 s |
+| `hardware_tests/test_debug_log.py::test_clean_close[usb]` | A line logged just before SYST:REB, or before PC Access goes on, is in the file, whatever the flush interval. | passed | 29.90 s |
+| `hardware_tests/test_debug_log.py::test_pc_access_drops[sd]` | Lines logged while a Volume has PC Access on never reach it, even afterwards; the other Volume has them. | passed | 53.30 s |
+| `hardware_tests/test_debug_log.py::test_pc_access_drops[usb]` | Lines logged while a Volume has PC Access on never reach it, even afterwards; the other Volume has them. | passed | 44.39 s |
+| `hardware_tests/test_debug_log.py::test_fatal_logged_next_boot` | After a Fatal Error the next boot's log.csv has one INFO line about it, and the boot after that has none. | passed | 50.59 s |
+| `hardware_tests/test_debug_log.py::test_log_storm` | Two tasks logging as fast as they can for 10 s: every line is in the file or counted as lost, none torn; SCPI answers within 200 ms; no missed check-in. | passed | 37.31 s |
+| `hardware_tests/test_debug_log.py::test_no_volume` | With no Volume, and one fitted later: no Warning, and its folder appears. | passed | 18.27 s |
+| `hardware_tests/test_debug_log.py::test_core_has_no_application_log` | The Core firmware (no Application) writes log.csv and no application\_log.csv. | passed | 49.79 s |
+| `hardware_tests/test_display.py::test_tft_spi_setup` | SPI4 drives the panel as master at &lt;= 62.5 MHz on the sw-001 pins, with a DMA stream on its TX request. | passed | 21.65 s |
+| `hardware_tests/test_display.py::test_backlight_pwm` | PE5 is TIM15 CH1 PWM at 25 kHz, on after startup, and switched on only once the first full frame was flushed (no garbage at power-on). | passed | 6.12 s |
+| `hardware_tests/test_display.py::test_backlight_brightness_param` | DISPLAY's Backlight Config Parameter (5-100 %, default 100) changes the PWM duty within 0.5 s when set over SCPI, and survives a reset. | passed | 29.78 s |
+| `hardware_tests/test_display.py::test_frames_flushed_by_dma` | A screen change is flushed through DMA (completed by its interrupt), with no transfer errors, and a full-screen redraw takes &lt; 20 ms. | passed | 15.99 s |
+| `hardware_tests/test_display.py::test_startup_screen` | From reset: "By Dan M0WUT", "Starting &lt;Service> service..." for each Service in registration order, then "Initialisation complete", then the first page with no extra wait. Also the version label, both logos, and that a key pressed during startup does nothing. | passed | 7.67 s |
+| `hardware_tests/test_display.py::test_colours` | Snapshot of a Service page: background #080808, title and legend #e1970c, list text white, and Config Parameter and Status Value rows the same colour. | passed | 6.77 s |
+| `hardware_tests/test_display.py::test_blank_prompt_on_lcd` | A blank config: the LCD shows the UART's question, with only Soft Key 4 in the legend and a "hold 3 s" line. Holding shows rising progress; a 1 s hold resets it and does nothing; a 3 s hold carries on with the boot. | passed | 20.96 s |
+| `hardware_tests/test_display.py::test_corrupt_prompt_on_lcd` | A corrupt block: the LCD names the Service whose config failed. | passed | 8.52 s |
+| `hardware_tests/test_display.py::test_factory_reset_on_lcd` | Soft Keys 1+4 held at power-on: the LCD shows the Factory Reset hold and its progress; released early, it says the Factory Reset was cancelled. | passed | 4.01 s |
+| `hardware_tests/test_display.py::test_fatal_error_screen[running]` | In every context the whole screen shows the code, message and supplementary text, with no popup, and the backlight stays on. The legend shows only Soft Key 4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress rises, then goes back to 0), change nothing; 10 s later it is still showing. | passed | 26.82 s |
+| `hardware_tests/test_display.py::test_fatal_error_screen[during-flush]` | In every context the whole screen shows the code, message and supplementary text, with no popup, and the backlight stays on. The legend shows only Soft Key 4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress rises, then goes back to 0), change nothing; 10 s later it is still showing. | passed | 27.63 s |
+| `hardware_tests/test_display.py::test_fatal_error_screen[config-load]` | In every context the whole screen shows the code, message and supplementary text, with no popup, and the backlight stays on. The legend shows only Soft Key 4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress rises, then goes back to 0), change nothing; 10 s later it is still showing. | passed | 24.77 s |
+| `hardware_tests/test_display.py::test_fatal_error_screen[stack-overflow]` | In every context the whole screen shows the code, message and supplementary text, with no popup, and the backlight stays on. The legend shows only Soft Key 4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress rises, then goes back to 0), change nothing; 10 s later it is still showing. | passed | 27.47 s |
+| `hardware_tests/test_display.py::test_fatal_error_screen[ninth-warning]` | In every context the whole screen shows the code, message and supplementary text, with no popup, and the backlight stays on. The legend shows only Soft Key 4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress rises, then goes back to 0), change nothing; 10 s later it is still showing. | passed | 27.14 s |
+| `hardware_tests/test_display.py::test_fatal_restart[running]` | Holding Soft Key 4 for 3 s restarts the board (progress rises while held): it boots again after a software reset and reports the Fatal Error. Works both while running and in the boot code before the scheduler starts. | passed | 9.88 s |
+| `hardware_tests/test_display.py::test_fatal_restart[config-load]` | Holding Soft Key 4 for 3 s restarts the board (progress rises while held): it boots again after a software reset and reports the Fatal Error. Works both while running and in the boot code before the scheduler starts. | passed | 12.84 s |
+| `hardware_tests/test_display.py::test_fatal_hold_ignores_debugger` | A debugger that moves, resets and stops the cycle counter doesn't change how long the Restart hold takes: a 1.5 s hold shows the progress for the real time held, doesn't restart, and a 3.5 s hold afterwards does. | passed | 12.33 s |
+| `hardware_tests/test_display.py::test_fatal_restart_blocked` | A Service can block the restart while a condition holds (the Thermal Service will, above the warning temperature, #52). Blocked: the cell reads "Blocked", the screen gives the reason, and a 4 s hold doesn't restart. Once the condition clears, the cell reads "Restart" within about 1 s and a 3 s hold restarts. | passed | 17.10 s |
+| `hardware_tests/test_framework.py::test_initialise_order` | Every Service initialises in registration order before the scheduler starts; no tick before. | passed | 17.70 s |
 | `hardware_tests/test_framework.py::test_tick_periods` | Services tick at their declared periods (100 ms and 250 ms) within ±1 %, by the host clock. | passed | 12.23 s |
 | `hardware_tests/test_framework.py::test_application_base` | The Application derives from ApplicationService and is registered. With no Instrument Board fitted there is nothing to validate, so its validate\_instrument\_board() is not called (issue #45). | passed | 1.56 s |
 | `hardware_tests/test_framework.py::test_config_printed_at_boot` | Each Service prints its Config Parameters at boot, with units; secrets are masked. | passed | 1.56 s |
 | `hardware_tests/test_framework.py::test_log_line_format` | Every log line is: timestamp, \[Service\], severity, Error Code (or blank), message. | passed | 2.01 s |
-| `hardware_tests/test_framework.py::test_log_levels` | Per-Service Log levels, set over SCPI, filter messages on the UART; Helpers follow CORE; changes apply at once. | passed | 9.46 s |
+| `hardware_tests/test_framework.py::test_log_levels` | Per-Service Log levels, set over SCPI, filter messages on the UART; Helpers follow CORE; changes apply at once. | passed | 9.12 s |
 | `hardware_tests/test_framework.py::test_time_from_boot` | Timestamps start at 1970-01-01T00:00:00 at boot and track real time within 0.5 %. | passed | 11.73 s |
-| `hardware_tests/test_framework.py::test_error_code_numbering` | Codes are 100 x (ServiceId + 1) + n with the header's message and severity, in the error queue and on the UART. | passed | 3.77 s |
-| `hardware_tests/test_framework.py::test_warning_raise` | A raise logs code, message and supplementary text, sets QUEStionable bit 9, and turns the LED amber. | passed | 4.07 s |
-| `hardware_tests/test_framework.py::test_warning_update_in_place` | Raising an active code again updates it, with no new entry: one clear leaves none active. | passed | 3.87 s |
+| `hardware_tests/test_framework.py::test_error_code_numbering` | Codes are 100 x (ServiceId + 1) + n with the header's message and severity, in the error queue and on the UART. | passed | 3.76 s |
+| `hardware_tests/test_framework.py::test_warning_raise` | A raise logs code, message and supplementary text, sets QUEStionable bit 9, and turns the LED amber. | passed | 4.11 s |
+| `hardware_tests/test_framework.py::test_warning_update_in_place` | Raising an active code again updates it, with no new entry: one clear leaves none active. | passed | 3.86 s |
 | `hardware_tests/test_framework.py::test_warning_clear` | Clearing by code removes only that one; with none left the LED goes off. | passed | 4.12 s |
-| `hardware_tests/test_framework.py::test_nine_warnings_fatal` | A 9th active Warning is a Fatal Error. | passed | 9.27 s |
-| `hardware_tests/test_framework.py::test_fatal_error` | Printed with code and Service, repeated every 2 s, other tasks stop, red LED blinks at 0.5 Hz, and the board never reboots (10 s > the 4 s IWDG timeout, so the fatal loop feeds it). | passed | 19.98 s |
-| `hardware_tests/test_framework.py::test_fatal_clock_ignores_debugger` | A debugger that moves, resets and stops the cycle counter doesn't change the Fatal Error loop's timing: the UART line still repeats every 2 s. | passed | 23.52 s |
-| `hardware_tests/test_framework.py::test_stack_overflow_fatal` | An overflowing task is a Fatal Error naming its Service. | passed | 9.22 s |
-| `hardware_tests/test_framework.py::test_watchdog_quiet_when_healthy` | 20 s of normal running, no reset. | passed | 21.65 s |
-| `hardware_tests/test_framework.py::test_watchdog_resets_hung_task` | Real EEPROM (the record needs it): a task that stops checking in resets the board. The next boot reports a watchdog reset and logs the Service, and raises a Warning naming it, which is first in the error queue. | passed | 25.53 s |
+| `hardware_tests/test_framework.py::test_nine_warnings_fatal` | A 9th active Warning is a Fatal Error. | passed | 9.33 s |
+| `hardware_tests/test_framework.py::test_fatal_error` | Printed with code and Service, repeated every 2 s, other tasks stop, red LED blinks at 0.5 Hz, and the board never reboots (10 s > the 4 s IWDG timeout, so the fatal loop feeds it). | passed | 19.45 s |
+| `hardware_tests/test_framework.py::test_fatal_clock_ignores_debugger` | A debugger that moves, resets and stops the cycle counter doesn't change the Fatal Error loop's timing: the UART line still repeats every 2 s. | passed | 23.01 s |
+| `hardware_tests/test_framework.py::test_stack_overflow_fatal` | An overflowing task is a Fatal Error naming its Service. | passed | 9.23 s |
+| `hardware_tests/test_framework.py::test_watchdog_quiet_when_healthy` | 20 s of normal running, no reset. | passed | 21.56 s |
+| `hardware_tests/test_framework.py::test_watchdog_resets_hung_task` | Real EEPROM (the record needs it): a task that stops checking in resets the board. The next boot reports a watchdog reset and logs the Service, and raises a Warning naming it, which is first in the error queue. | passed | 25.07 s |
 | `hardware_tests/test_framework.py::test_watchdog_frozen_under_debugger` | Halting the core over SWD for 6 s (longer than the 4 s timeout) causes no reset. | passed | 23.84 s |
-| `hardware_tests/test_harness.py::test_report_contents` | REPORT.md and report.xml record exactly what was tested, and every test's result and time, with what it checks from its docstring. | passed | 0.15 s |
+| `hardware_tests/test_harness.py::test_report_contents` | REPORT.md and report.xml record exactly what was tested, and every test's result and time, with what it checks from its docstring. | passed | 0.16 s |
 | `hardware_tests/test_harness.py::test_hook_never_blocks` | A failing test never blocks the commit, and the report is part of that same commit. | passed | 0.19 s |
-| `hardware_tests/test_harness.py::test_hook_skips_docs_only` | A commit that stages only docs runs nothing and leaves the report alone. | passed | 0.22 s |
+| `hardware_tests/test_harness.py::test_hook_skips_docs_only` | A commit that stages only docs runs nothing and leaves the report alone. | passed | 0.23 s |
 | `hardware_tests/test_harness.py::test_hook_no_hardware` | With no STLINK-V3 the commit still goes through and the report says why nothing ran. | passed | 0.06 s |
-| `hardware_tests/test_harness.py::test_hook_skip_env` | GTE\_SKIP\_TESTS=1 skips the suite on purpose, and the report says so. | passed | 0.06 s |
-| `hardware_tests/test_harness.py::test_hook_waits_for_bench` | While another run holds the bench lock the hook waits, then gives up with "not run: bench busy"; the commit still goes through. | passed | 2.07 s |
-| `hardware_tests/test_harness.py::test_lock_taken` | A run with hardware tests holds the bench lock by itself, and lets go after. | passed | 0.18 s |
-| `hardware_tests/test_harness.py::test_lock_only_for_hardware` | Tests that don't need the board don't take the lock, nor does listing tests. Code that touches the board takes it even in a test that isn't marked. | passed | 0.38 s |
-| `hardware_tests/test_harness.py::test_lock_busy` | While someone else has the bench, nothing runs: the run ends after the wait, failing, and says who has it. | passed | 2.39 s |
-| `hardware_tests/test_harness.py::test_lock_waits` | It starts as soon as the bench is free. | passed | 3.15 s |
-| `hardware_tests/test_harness.py::test_lock_inherited` | Under flock(1), as before, it uses the lock it was started with: no waiting for itself. | passed | 0.19 s |
-| `hardware_tests/test_harness.py::test_lock_from_hook` | The pre-commit hook's lock covers the pytest it starts, which doesn't wait for it. | passed | 0.18 s |
-| `hardware_tests/test_harness.py::test_openocd_and_ports_guarded` | The real suite loads the lock, and everything that reaches the board (OpenOCD, the UART and SCPI ports) takes it. | passed | 0.00 s |
+| `hardware_tests/test_harness.py::test_hook_skip_env` | GTE\_SKIP\_TESTS=1 skips the suite on purpose, and the report says so. | passed | 0.07 s |
+| `hardware_tests/test_harness.py::test_rigs_found` | A rig is a hub with everything below it, on both halves of a USB 3 hub; devices elsewhere, and the same port numbers on another controller, are not part of it. | passed | 0.00 s |
+| `hardware_tests/test_harness.py::test_rigs_ambiguous` | Two STLINKs or two Ethernet adapters on one hub are refused, not guessed at. | passed | 0.00 s |
+| `hardware_tests/test_harness.py::test_rig_taken` | A run with hardware tests holds its rig by itself, and lets go after. | passed | 0.14 s |
+| `hardware_tests/test_harness.py::test_rig_only_for_hardware` | Tests that don't need the board take no rig, nor does listing tests. Code that touches the board takes one even in a test that isn't marked. | passed | 0.37 s |
+| `hardware_tests/test_harness.py::test_rig_busy` | While someone else has the only rig, nothing runs: the run ends after the wait, failing, and says who has it. | passed | 2.48 s |
+| `hardware_tests/test_harness.py::test_rig_waits` | It starts as soon as a rig is free. | passed | 3.20 s |
+| `hardware_tests/test_harness.py::test_rig_wait_fits` | The wait outlasts a whole chunk, and a full wait and then a chunk at its limit stay under the 2 h a background command may run. | passed | 0.00 s |
+| `hardware_tests/test_harness.py::test_rig_killed` | A run that is killed leaves its rig free. | passed | 0.26 s |
+| `hardware_tests/test_harness.py::test_rig_random` | With several rigs free, which one a run gets is random, and a busy one is never taken. | passed | 0.28 s |
+| `hardware_tests/test_harness.py::test_rig_inherited` | Under "rigs.py run", it uses the rig it was given: no waiting for itself. | passed | 0.21 s |
+| `hardware_tests/test_harness.py::test_rig_tool` | rigs.py run gives its command the rig's STLINK, and gives up like pytest. | passed | 1.18 s |
+| `hardware_tests/test_harness.py::test_hook_bench_busy` | While other runs hold every rig, the hook's pytest waits, then the report says "not run: bench busy"; the commit still goes through. | passed | 2.34 s |
+| `hardware_tests/test_harness.py::test_chunks_cover_everything` | Every test of the real suite is in exactly one chunk, and a name's chunks are numbered from 1 without gaps. | passed | 0.33 s |
+| `hardware_tests/test_harness.py::test_chunk_mark_required[none]` | A test with no chunk mark, two, or an unknown one stops the collection. | passed | 0.14 s |
+| `hardware_tests/test_harness.py::test_chunk_mark_required[two]` | A test with no chunk mark, two, or an unknown one stops the collection. | passed | 0.14 s |
+| `hardware_tests/test_harness.py::test_chunk_mark_required[unknown]` | A test with no chunk mark, two, or an unknown one stops the collection. | passed | 0.14 s |
+| `hardware_tests/test_harness.py::test_chunk_runs_its_own` | A chunk runs its tests only, and says where it saved its result. | passed | 0.18 s |
+| `hardware_tests/test_harness.py::test_chunk_whole_only[--gte-chunk web1 -k c]` | Nothing narrower than a whole chunk, or a whole suite to join, is accepted. | passed | 0.11 s |
+| `hardware_tests/test_harness.py::test_chunk_whole_only[--gte-chunk web1 -m core1]` | Nothing narrower than a whole chunk, or a whole suite to join, is accepted. | passed | 0.11 s |
+| `hardware_tests/test_harness.py::test_chunk_whole_only[--gte-chunk web1 -x]` | Nothing narrower than a whole chunk, or a whole suite to join, is accepted. | passed | 0.11 s |
+| `hardware_tests/test_harness.py::test_chunk_whole_only[--gte-chunk web1 --no-flash]` | Nothing narrower than a whole chunk, or a whole suite to join, is accepted. | passed | 0.11 s |
+| `hardware_tests/test_harness.py::test_chunk_whole_only[--gte-chunk web1 hardware_tests/test_web.py]` | Nothing narrower than a whole chunk, or a whole suite to join, is accepted. | passed | 0.11 s |
+| `hardware_tests/test_harness.py::test_chunk_whole_only[--gte-chunk web1 --gte-merge]` | Nothing narrower than a whole chunk, or a whole suite to join, is accepted. | passed | 0.11 s |
+| `hardware_tests/test_harness.py::test_chunk_whole_only[--gte-chunk web3]` | Nothing narrower than a whole chunk, or a whole suite to join, is accepted. | passed | 0.16 s |
+| `hardware_tests/test_harness.py::test_chunk_whole_only[--gte-chunk nothing1]` | Nothing narrower than a whole chunk, or a whole suite to join, is accepted. | passed | 0.13 s |
+| `hardware_tests/test_harness.py::test_chunk_whole_only[--gte-merge -k c]` | Nothing narrower than a whole chunk, or a whole suite to join, is accepted. | passed | 0.11 s |
+| `hardware_tests/test_harness.py::test_chunk_needs_staged` | With unstaged or untracked changes a chunk and a merge are refused, as the hash wouldn't say what was tested. | passed | 0.22 s |
+| `hardware_tests/test_harness.py::test_merge` | The joined report and XML hold every test once, in the suite's order, with the right counts, the chunks' rigs and Boards, and each test's description. | passed | 0.63 s |
+| `hardware_tests/test_harness.py::test_merge_refuses_missing` | Refused with no results, with a chunk missing, and with one cut short. | passed | 0.98 s |
+| `hardware_tests/test_harness.py::test_merge_refuses_other_code` | Refused for a chunk run on other staged changes, or on another parent commit. | passed | 0.84 s |
+| `hardware_tests/test_harness.py::test_merge_refuses_changed_while_running` | A chunk during which the code changed doesn't count. | passed | 0.65 s |
+| `hardware_tests/test_harness.py::test_merge_refuses_firmware` | Refused if the chunks ran different firmware versions. | passed | 0.66 s |
+| `hardware_tests/test_harness.py::test_merge_refuses_options` | Refused if only some chunks ran with --manual. | passed | 0.66 s |
+| `hardware_tests/test_harness.py::test_merge_refuses_wrong_tests` | Refused if a test is in no chunk's results, or in two, or isn't in the suite. | passed | 1.01 s |
+| `hardware_tests/test_harness.py::test_merge_refuses_long` | Refused, saying which to split, if a chunk took longer than the limit. | passed | 0.65 s |
+| `hardware_tests/test_harness.py::test_merge_latest_attempt` | A chunk run again counts as it was the last time, and the report lists what came before. | passed | 0.90 s |
+| `hardware_tests/test_harness.py::test_merge_other_directory` | Results made in another checkout are joined with --gte-results. | passed | 0.80 s |
+| `hardware_tests/test_harness.py::test_hook_uses_joined_report` | The hook commits a joined report of exactly what is staged, whatever its results and even with no hardware or GTE\_SKIP\_TESTS, and runs nothing. | passed | 0.68 s |
+| `hardware_tests/test_harness.py::test_hook_refuses_other_report[staged]` | A report of other changes or another parent, with unstaged changes about, or that isn't a joined one: the hook runs the suite, as if there were none. | passed | 0.81 s |
+| `hardware_tests/test_harness.py::test_hook_refuses_other_report[unstaged]` | A report of other changes or another parent, with unstaged changes about, or that isn't a joined one: the hook runs the suite, as if there were none. | passed | 0.79 s |
+| `hardware_tests/test_harness.py::test_hook_refuses_other_report[parent]` | A report of other changes or another parent, with unstaged changes about, or that isn't a joined one: the hook runs the suite, as if there were none. | passed | 0.81 s |
+| `hardware_tests/test_harness.py::test_hook_refuses_other_report[not joined]` | A report of other changes or another parent, with unstaged changes about, or that isn't a joined one: the hook runs the suite, as if there were none. | passed | 0.80 s |
+| `hardware_tests/test_harness.py::test_openocd_and_ports_guarded` | The real suite loads rigs.py, and everything that reaches the board (OpenOCD, the UART and SCPI ports) takes a rig, and the first two use that rig's STLINK. | passed | 0.00 s |
 | `hardware_tests/test_harness.py::test_spikes_not_collected` | The suite never collects the bring-up spikes. | passed | 0.32 s |
-| `hardware_tests/test_harness.py::test_every_test_described` | Every test has a docstring, which the report shows as what it checks. | passed | 0.05 s |
-| `hardware_tests/test_harness.py::test_python_style` | All of the repo's Python is black-formatted and passes flake8 (max line 88). | passed | 2.71 s |
-| `hardware_tests/test_harness.py::test_cpp_style` | Our C++ follows Google style: clang-format (Google) and a clean cpplint. Anything inside an @scpi documentation block is exempt. | passed | 2.13 s |
+| `hardware_tests/test_harness.py::test_every_test_described` | Every test has a docstring, which the report shows as what it checks. | passed | 0.06 s |
+| `hardware_tests/test_harness.py::test_python_style` | All of the repo's Python is black-formatted and passes flake8 (max line 88). | passed | 2.84 s |
+| `hardware_tests/test_harness.py::test_cpp_style` | Our C++ follows Google style: clang-format (Google) and a clean cpplint. Anything inside an @scpi documentation block is exempt. | passed | 1.99 s |
 | `hardware_tests/test_harness.py::test_build_ignores_outer_git` | Builds run PlatformIO without the outer git's GIT\_\* variables. Under the pre-commit hook, git sets GIT\_INDEX\_FILE (and in a worktree GIT\_DIR); a build that installs a git-pinned library (the Vrekrer SCPI parser) would otherwise clone into the commit's own index and break the commit (issue #50). | passed | 0.00 s |
-| `hardware_tests/test_i2c.py::test_probe` | The EEPROM and TMP102 ACK; the Board and IO Expander addresses don't (none are fitted). 500 probes of an absent address don't disturb the next read. | passed | 4.67 s |
-| `hardware_tests/test_i2c.py::test_read_known_registers` | The TMP102's limits read their power-on values in both byte orders, by byte, by word and as a block, and the EEPROM's factory ID reads through 2-byte addressing. | passed | 3.87 s |
-| `hardware_tests/test_i2c.py::test_write_read_back` | A 16-bit write to the TMP102's T\_HIGH reads back in the same byte order, and a byte write to a spare EEPROM address reads back; both are restored. | passed | 3.97 s |
-| `hardware_tests/test_i2c.py::test_data_nack` | Reading a block from an absent address gives -1 and nothing else happens. | passed | 3.72 s |
+| `hardware_tests/test_i2c.py::test_probe` | The EEPROM and TMP102 ACK; the Board and IO Expander addresses don't (none are fitted). 500 probes of an absent address don't disturb the next read. | passed | 15.26 s |
+| `hardware_tests/test_i2c.py::test_read_known_registers` | The TMP102's limits read their power-on values in both byte orders, by byte, by word and as a block, and the EEPROM's factory ID reads through 2-byte addressing. | passed | 3.62 s |
+| `hardware_tests/test_i2c.py::test_write_read_back` | A 16-bit write to the TMP102's T\_HIGH reads back in the same byte order, and a byte write to a spare EEPROM address reads back; both are restored. | passed | 3.72 s |
+| `hardware_tests/test_i2c.py::test_data_nack` | Reading a block from an absent address gives -1 and nothing else happens. | passed | 3.67 s |
 | `hardware_tests/test_i2c.py::test_failure_fatal[read8]` | A failed byte or word transfer while running is a Fatal Error naming the bus, address and register. | passed | 8.91 s |
-| `hardware_tests/test_i2c.py::test_failure_fatal[read16]` | A failed byte or word transfer while running is a Fatal Error naming the bus, address and register. | passed | 9.22 s |
-| `hardware_tests/test_i2c.py::test_failure_fatal[write8]` | A failed byte or word transfer while running is a Fatal Error naming the bus, address and register. | passed | 9.17 s |
-| `hardware_tests/test_i2c.py::test_failure_fatal[write16]` | A failed byte or word transfer while running is a Fatal Error naming the bus, address and register. | passed | 9.22 s |
-| `hardware_tests/test_i2c.py::test_failure_recorded` | Real EEPROM: the Fatal Error after a failed read is still saved over the same bus, and reported at the next boot. | passed | 17.38 s |
-| `hardware_tests/test_i2c.py::test_bus_shared_between_tasks` | 20 s of EEPROM reads and config saves in the SCPI task, with another task reading the TMP102 all the time: every value is right. | passed | 25.25 s |
-| `hardware_tests/test_i2c.py::test_scan` | The boot scan finds the EEPROM and TMP102 on the internal bus and nothing on CN7 and CN8 (nothing is plugged in), in CORE's Status Values and the boot log. | xfailed | 14.60 s |
-| `hardware_tests/test_i2c.py::test_scan_once_and_quick` | All three buses are scanned once, in under 100 ms, and not again. | passed | 8.80 s |
+| `hardware_tests/test_i2c.py::test_failure_fatal[read16]` | A failed byte or word transfer while running is a Fatal Error naming the bus, address and register. | passed | 8.71 s |
+| `hardware_tests/test_i2c.py::test_failure_fatal[write8]` | A failed byte or word transfer while running is a Fatal Error naming the bus, address and register. | passed | 8.71 s |
+| `hardware_tests/test_i2c.py::test_failure_fatal[write16]` | A failed byte or word transfer while running is a Fatal Error naming the bus, address and register. | passed | 8.72 s |
+| `hardware_tests/test_i2c.py::test_failure_recorded` | Real EEPROM: the Fatal Error after a failed read is still saved over the same bus, and reported at the next boot. | passed | 17.33 s |
+| `hardware_tests/test_i2c.py::test_scan` | The boot scan finds the EEPROM and TMP102 on the internal bus and nothing on CN7 and CN8 (nothing is plugged in), in CORE's Status Values and the boot log. | xfailed | 14.46 s |
+| `hardware_tests/test_i2c.py::test_scan_once_and_quick` | All three buses are scanned once, in under 100 ms, and not again. | passed | 8.60 s |
 | `hardware_tests/test_i2c.py::test_manual_user_bus[CN7]` | A person plugs an I2C device into CN7 (then CN8): it is listed on that bus only after a restart. With SDA shorted to GND the board still boots, quickly, and reports "bus stuck". | skipped | 0.00 s |
 | `hardware_tests/test_i2c.py::test_manual_user_bus[CN8]` | A person plugs an I2C device into CN7 (then CN8): it is listed on that bus only after a restart. With SDA shorted to GND the board still boots, quickly, and reports "bus stuck". | skipped | 0.00 s |
-| `hardware_tests/test_log_folders.py::test_folder_per_boot[sd]` | Each boot's folder is numbered one above the last, on each Volume by itself. | passed | 47.07 s |
-| `hardware_tests/test_log_folders.py::test_folder_per_boot[usb]` | Each boot's folder is numbered one above the last, on each Volume by itself. | passed | 38.22 s |
-| `hardware_tests/test_log_folders.py::test_folder_numbering` | Empty: 0001. The next is above the highest, not in a gap; 9999 is followed by 10000; other names are ignored, and neither overwritten nor deleted. | passed | 42.56 s |
-| `hardware_tests/test_log_folders.py::test_same_volume_returns` | PC Access on and off in one boot: the same folder, the same file. | passed | 24.71 s |
-| `hardware_tests/test_log_folders.py::test_other_volume_returns` | Formatted, or the folder deleted by the PC: a new folder, with headers. | passed | 36.99 s |
-| `hardware_tests/test_log_folders.py::test_file_limit_follows_capacity` | The limit is 1/32 of a small Volume: no file passes it. | passed | 35.54 s |
-| `hardware_tests/test_log_folders.py::test_split_data[sd]` | data\_001.csv goes on as data\_001\_2.csv and \_3, each with its header; no row is lost, repeated or split. | passed | 50.24 s |
-| `hardware_tests/test_log_folders.py::test_split_data[usb]` | data\_001.csv goes on as data\_001\_2.csv and \_3, each with its header; no row is lost, repeated or split. | passed | 62.03 s |
-| `hardware_tests/test_log_folders.py::test_split_log[sd]` | log.csv just below the Volume's limit (filled up by the PC): the next lines go on in log\_2.csv, with a header, and log.csv stays below it. | passed | 42.41 s |
-| `hardware_tests/test_log_folders.py::test_split_log[usb]` | log.csv just below the Volume's limit (filled up by the PC): the next lines go on in log\_2.csv, with a header, and log.csv stays below it. | passed | 57.37 s |
+| `hardware_tests/test_integration.py::test_ui_survives_update_storm` | Two tasks change Status Values at ~1 kHz for 20 s while keys are pressed: no Fatal Error, no watchdog reset, flushes keep completing, and the page shows the final values, as SCPI gives them. | passed | 49.13 s |
+| `hardware_tests/test_integration.py::test_cdc_soak` | 2,000 back-to-back queries: every reply complete and correct. | passed | 7.72 s |
+| `hardware_tests/test_integration.py::test_bus_shared_between_tasks` | 20 s of EEPROM reads and config saves in the SCPI task, with another task reading the TMP102 all the time: every value is right. | passed | 41.10 s |
+| `hardware_tests/test_integration.py::test_cleanup_responsive` | Deleting a folder of 1,000 files during a run: no row lost and no missed check-in. | passed | 374.10 s |
+| `hardware_tests/test_integration.py::test_clock_held` | A clock correction during Application Logging waits: the rows' times have no jump. It's applied on stop, on \*RST, and when the last Volume is lost. | passed | 51.58 s |
+| `hardware_tests/test_integration.py::test_services_run_during_format` | While the USB stick is formatted, SCPI answers in &lt; 250 ms, the LCD goes on being drawn, the SD card works, and no Service misses a check-in. | passed | 12.90 s |
+| `hardware_tests/test_integration.py::test_scpi_during_transfers` | While both drives are busy, every \*IDN? on USB is answered in &lt; 250 ms. | passed | 53.11 s |
+| `hardware_tests/test_integration.py::test_tcp_scpi_during_transfers` | The same over TCP. | passed | 45.87 s |
+| `hardware_tests/test_integration.py::test_lcd_during_transfers` | While both drives are busy, key presses act and frames are flushed. | passed | 35.83 s |
+| `hardware_tests/test_integration.py::test_scpi_during_requests` | With two clients requesting as fast as they can, SCPI answers within 250 ms, on USB and then on TCP, and a Soft Key still changes the LCD's page. | passed | 4.88 s |
+| `hardware_tests/test_integration.py::test_log_written_during_requests` | Three clients requesting as fast as they can for 30 s, with lines logged all the time: the Debug log's SD card and USB stick carry on (no I/O Warning), and no check-in is missed. | passed | 33.71 s |
+| `hardware_tests/test_log_folders.py::test_folder_per_boot[sd]` | Each boot's folder is numbered one above the last, on each Volume by itself. | passed | 33.50 s |
+| `hardware_tests/test_log_folders.py::test_folder_per_boot[usb]` | Each boot's folder is numbered one above the last, on each Volume by itself. | passed | 29.67 s |
+| `hardware_tests/test_log_folders.py::test_folder_numbering` | Empty: 0001. The next is above the highest, not in a gap; 9999 is followed by 10000; other names are ignored, and neither overwritten nor deleted. | passed | 42.75 s |
+| `hardware_tests/test_log_folders.py::test_same_volume_returns` | PC Access on and off in one boot: the same folder, the same file. | passed | 25.51 s |
+| `hardware_tests/test_log_folders.py::test_other_volume_returns` | Formatted, or the folder deleted by the PC: a new folder, with headers. | passed | 38.54 s |
+| `hardware_tests/test_log_folders.py::test_file_limit_follows_capacity` | The limit is 1/32 of a small Volume: no file passes it. | passed | 35.69 s |
+| `hardware_tests/test_log_folders.py::test_split_data[sd]` | data\_001.csv goes on as data\_001\_2.csv and \_3, each with its header; no row is lost, repeated or split. | passed | 51.08 s |
+| `hardware_tests/test_log_folders.py::test_split_data[usb]` | data\_001.csv goes on as data\_001\_2.csv and \_3, each with its header; no row is lost, repeated or split. | passed | 62.73 s |
+| `hardware_tests/test_log_folders.py::test_split_log[sd]` | log.csv just below the Volume's limit (filled up by the PC): the next lines go on in log\_2.csv, with a header, and log.csv stays below it. | passed | 43.78 s |
+| `hardware_tests/test_log_folders.py::test_split_log[usb]` | log.csv just below the Volume's limit (filled up by the PC): the next lines go on in log\_2.csv, with a header, and log.csv stays below it. | passed | 58.24 s |
 | `hardware_tests/test_log_folders.py::test_split_log_full_size` | As test\_split\_log at the 100 MB limit of a full-size stick (about 7 minutes; it needs no person). | skipped | 0.00 s |
-| `hardware_tests/test_log_folders.py::test_cleanup_oldest_first[sd]` | Too little room at the start: the lowest-numbered folders go, only as many as needed; the rest, and everything outside them, stays as it was. | passed | 115.68 s |
-| `hardware_tests/test_log_folders.py::test_cleanup_oldest_first[usb]` | Too little room at the start: the lowest-numbered folders go, only as many as needed; the rest, and everything outside them, stays as it was. | passed | 218.28 s |
-| `hardware_tests/test_log_folders.py::test_cleanup_not_needed` | Room for a whole file: nothing is deleted. | passed | 87.83 s |
-| `hardware_tests/test_log_folders.py::test_cleanup_on_data_and_split` | Room is also made for a new data file and for a continuation, and the current boot's folder is never deleted. | passed | 76.90 s |
-| `hardware_tests/test_log_folders.py::test_cleanup_cant_reach` | Other files fill the Volume: deleting every old folder wouldn't be enough, so none is deleted, and there's one Warning. | passed | 113.36 s |
-| `hardware_tests/test_log_folders.py::test_cleanup_responsive` | Deleting a folder of 1,000 files during a run: no row lost and no missed check-in. | passed | 329.16 s |
-| `hardware_tests/test_log_folders.py::test_volume_full[sd]` | Really full during a run: the Volume is dropped with a Warning, and everything before that is there, whole. | passed | 74.43 s |
-| `hardware_tests/test_log_folders.py::test_volume_full[usb]` | Really full during a run: the Volume is dropped with a Warning, and everything before that is there, whole. | passed | 89.20 s |
-| `hardware_tests/test_navigation.py::test_page_order` | Next goes through the Application's pages, one page per Service, then Warnings, and wraps back to the first page. | passed | 13.51 s |
-| `hardware_tests/test_navigation.py::test_service_page_rows` | A Service page lists its Config Parameters, then its Status Values, each with its label and value as the generic Display() formats it; secrets show as dots. CORE's page carries the About values. | passed | 14.92 s |
-| `hardware_tests/test_navigation.py::test_page_values_live` | A Status Value change, and a Config Parameter set over SCPI, both show on the open page within 0.5 s, with no key press. | passed | 12.61 s |
-| `hardware_tests/test_navigation.py::test_scroll_keys_only_on_long_pages` | A page that fits: Next - - Edit, and Soft Keys 2 and 3 do nothing. A long page: Next UP DOWN Edit; DOWN scrolls one row at a time and stops at the last row, UP goes back to the top, scrolling never selects, and leaving with Next and coming back starts at the top. | passed | 31.16 s |
-| `hardware_tests/test_navigation.py::test_select_mode` | Edit opens the selection list (UP DOWN - Back): the selection is clamped at both ends and kept in view; Edit (Soft Key 3) is blank on every row until the editors arrive (#57) and does nothing; Back returns to the page where it was. | passed | 24.91 s |
-| `hardware_tests/test_navigation.py::test_application_pages` | Each Application page has Next plus its own Soft Keys 2-4; a labelled key reaches the Application, an unlabelled one does nothing. | passed | 7.73 s |
-| `hardware_tests/test_navigation.py::test_no_app_pages[no_app]` | With no Application pages (the Core-only firmware, or an Application that registers none), the carousel starts at the first Service page. | passed | 10.40 s |
-| `hardware_tests/test_navigation.py::test_no_app_pages[no_pages]` | With no Application pages (the Core-only firmware, or an Application that registers none), the carousel starts at the first Service page. | passed | 11.70 s |
-| `hardware_tests/test_navigation.py::test_legend_always_visible_on_core_screens` | On Service pages, Warnings and the selection list the legend is still visible 7 s after the last press (the Application screens hide it after 5 s). | passed | 43.39 s |
-| `hardware_tests/test_navigation.py::test_legend_hides_on_application_screen` | On an Application page the legend hides 5.0 s +-0.2 s after the last press (firmware time), each press restarts that time, the first press after it hides only shows it again, and the next press works normally. | passed | 27.81 s |
-| `hardware_tests/test_navigation.py::test_legend_overlays_page` | Showing or hiding the legend doesn't move the page (the content keeps the whole 320 x 170), and the legend is four 80 px cells, cell n over key n. | passed | 19.17 s |
-| `hardware_tests/test_navigation.py::test_hold_fires_once` | On Warnings -> Edit, Clear all shows "hold 2 s: Back". While it's held the progress rises and its cell is highlighted; at 2 s Back happens once, and the release doesn't also run Clear all. | passed | 17.21 s |
-| `hardware_tests/test_navigation.py::test_warning_popup` | A new Warning pops up over the page within 0.2 s with "Warning &lt;code>", the message and the supplementary text, goes 2.0 s +-0.2 s later, and the page underneath hasn't changed. | passed | 7.98 s |
-| `hardware_tests/test_navigation.py::test_warning_popups_queue` | Three Warnings raised together show one after another, 2 s each, in the order raised. | passed | 12.01 s |
-| `hardware_tests/test_navigation.py::test_warning_update_no_popup` | Raising an active code again updates its row on the Warnings page but shows no new popup. | passed | 16.03 s |
-| `hardware_tests/test_navigation.py::test_warning_indicator` | The Warning count at the top right appears only while Warnings are active, and shows how many. | passed | 13.51 s |
-| `hardware_tests/test_navigation.py::test_warnings_page_list` | The Warnings page lists the active Warnings (code, message, supplementary text, time since boot), shows "No active warnings" when there are none, offers Edit only when the list isn't empty, and scrolls when long. | passed | 13.35 s |
-| `hardware_tests/test_navigation.py::test_warnings_clear_one` | Edit -> UP DOWN -> Clear removes the selected Warning (the UART logs it, the LED goes off after the last) and keeps a valid selection; clearing the last one returns to the Warnings page. | passed | 15.57 s |
-| `hardware_tests/test_navigation.py::test_warnings_clear_all` | Clear all clears every Warning; held for 2 s it is Back instead, and clears nothing. | passed | 17.42 s |
-| `hardware_tests/test_navigation.py::test_cleared_condition_reraised` | When a cleared Warning's condition is still present, its Service raises it again: it pops up again and is back in the list. | passed | 16.22 s |
+| `hardware_tests/test_log_folders.py::test_cleanup_oldest_first[sd]` | Too little room at the start: the lowest-numbered folders go, only as many as needed; the rest, and everything outside them, stays as it was. | passed | 118.25 s |
+| `hardware_tests/test_log_folders.py::test_cleanup_oldest_first[usb]` | Too little room at the start: the lowest-numbered folders go, only as many as needed; the rest, and everything outside them, stays as it was. | passed | 209.06 s |
+| `hardware_tests/test_log_folders.py::test_cleanup_not_needed` | Room for a whole file: nothing is deleted. | passed | 101.68 s |
+| `hardware_tests/test_log_folders.py::test_cleanup_on_data_and_split` | Room is also made for a new data file and for a continuation, and the current boot's folder is never deleted. | passed | 79.17 s |
+| `hardware_tests/test_log_folders.py::test_cleanup_cant_reach` | Other files fill the Volume: deleting every old folder wouldn't be enough, so none is deleted, and there's one Warning. | passed | 115.64 s |
+| `hardware_tests/test_log_folders.py::test_volume_full[sd]` | Really full during a run: the Volume is dropped with a Warning, and everything before that is there, whole. | passed | 76.66 s |
+| `hardware_tests/test_log_folders.py::test_volume_full[usb]` | Really full during a run: the Volume is dropped with a Warning, and everything before that is there, whole. | passed | 91.27 s |
+| `hardware_tests/test_navigation.py::test_page_order` | Next goes through the Application's pages, one page per Service, then Warnings, and wraps back to the first page. | passed | 29.32 s |
+| `hardware_tests/test_navigation.py::test_service_page_rows` | A Service page lists its Config Parameters, then its Status Values, each with its label and value as the generic Display() formats it; secrets show as dots. CORE's page carries the About values. | passed | 14.64 s |
+| `hardware_tests/test_navigation.py::test_page_values_live` | A Status Value change, and a Config Parameter set over SCPI, both show on the open page within 0.5 s, with no key press. | passed | 12.38 s |
+| `hardware_tests/test_navigation.py::test_scroll_keys_only_on_long_pages` | A page that fits: Next - - Edit, and Soft Keys 2 and 3 do nothing. A long page: Next UP DOWN Edit; DOWN scrolls one row at a time and stops at the last row, UP goes back to the top, scrolling never selects, and leaving with Next and coming back starts at the top. | passed | 30.68 s |
+| `hardware_tests/test_navigation.py::test_select_mode` | Edit opens the selection list (UP DOWN - Back): the selection is clamped at both ends and kept in view; Edit (Soft Key 3) is blank on every row until the editors arrive (#57) and does nothing; Back returns to the page where it was. | passed | 24.42 s |
+| `hardware_tests/test_navigation.py::test_application_pages` | Each Application page has Next plus its own Soft Keys 2-4; a labelled key reaches the Application, an unlabelled one does nothing. | passed | 7.57 s |
+| `hardware_tests/test_navigation.py::test_no_app_pages[no_app]` | With no Application pages (the Core-only firmware, or an Application that registers none), the carousel starts at the first Service page. | passed | 10.08 s |
+| `hardware_tests/test_navigation.py::test_no_app_pages[no_pages]` | With no Application pages (the Core-only firmware, or an Application that registers none), the carousel starts at the first Service page. | passed | 11.38 s |
+| `hardware_tests/test_navigation.py::test_legend_always_visible_on_core_screens` | On Service pages, Warnings and the selection list the legend is still visible 7 s after the last press (the Application screens hide it after 5 s). | passed | 43.00 s |
+| `hardware_tests/test_navigation.py::test_legend_hides_on_application_screen` | On an Application page the legend hides 5.0 s +-0.2 s after the last press (firmware time), each press restarts that time, the first press after it hides only shows it again, and the next press works normally. | passed | 27.87 s |
+| `hardware_tests/test_navigation.py::test_legend_overlays_page` | Showing or hiding the legend doesn't move the page (the content keeps the whole 320 x 170), and the legend is four 80 px cells, cell n over key n. | passed | 19.07 s |
+| `hardware_tests/test_navigation.py::test_hold_fires_once` | On Warnings -> Edit, Clear all shows "hold 2 s: Back". While it's held the progress rises and its cell is highlighted; at 2 s Back happens once, and the release doesn't also run Clear all. | passed | 16.69 s |
+| `hardware_tests/test_navigation.py::test_warning_popup` | A new Warning pops up over the page within 0.2 s with "Warning &lt;code>", the message and the supplementary text, goes 2.0 s +-0.2 s later, and the page underneath hasn't changed. | passed | 7.77 s |
+| `hardware_tests/test_navigation.py::test_warning_popups_queue` | Three Warnings raised together show one after another, 2 s each, in the order raised. | passed | 12.03 s |
+| `hardware_tests/test_navigation.py::test_warning_update_no_popup` | Raising an active code again updates its row on the Warnings page but shows no new popup. | passed | 15.84 s |
+| `hardware_tests/test_navigation.py::test_warning_indicator` | The Warning count at the top right appears only while Warnings are active, and shows how many. | passed | 13.55 s |
+| `hardware_tests/test_navigation.py::test_warnings_page_list` | The Warnings page lists the active Warnings (code, message, supplementary text, time since boot), shows "No active warnings" when there are none, offers Edit only when the list isn't empty, and scrolls when long. | passed | 12.88 s |
+| `hardware_tests/test_navigation.py::test_warnings_clear_one` | Edit -> UP DOWN -> Clear removes the selected Warning (the UART logs it, the LED goes off after the last) and keeps a valid selection; clearing the last one returns to the Warnings page. | passed | 15.09 s |
+| `hardware_tests/test_navigation.py::test_warnings_clear_all` | Clear all clears every Warning; held for 2 s it is Back instead, and clears nothing. | passed | 17.15 s |
+| `hardware_tests/test_navigation.py::test_cleared_condition_reraised` | When a cleared Warning's condition is still present, its Service raises it again: it pops up again and is back in the list. | passed | 15.84 s |
 | `hardware_tests/test_navigation.py::test_manual_display_looks_right` | A person checks how it looks: the startup screen, a Service page, a Warning popup and the Fatal Error screen. At each one, press Soft Key 1 if it looks right, Soft Key 4 if not. Look for: both logos, colours, legible text, legend cells above their keys, no garbage at power-on, an even backlight. | skipped | 0.00 s |
 | `hardware_tests/test_navigation.py::test_manual_real_keys_navigate` | Press the real Soft Key 1 three times: three page changes. This proves the button -> GPIO -> UI path that the override skips. | skipped | 0.00 s |
-| `hardware_tests/test_network.py::test_w5500_detected` | The version register reads 4, and the MAC is the EEPROM's. | passed | 4.83 s |
-| `hardware_tests/test_network.py::test_dhcp_lease` | A whole DISCOVER/OFFER/REQUEST/ACK, with our hostname, and what the GTE reports is what the server leased. | passed | 4.87 s |
-| `hardware_tests/test_network.py::test_ping` | 50 pings to the leased address are all answered. | passed | 4.87 s |
-| `hardware_tests/test_network.py::test_dhcp_renew` | DIAG:NETW:RENew asks the same server for the same address (no DISCOVER), and an open TCP session survives. | passed | 4.12 s |
-| `hardware_tests/test_network.py::test_dhcp_renews_itself` | Renewal at T1 (half the lease), unprompted. Needs the bench's 2-minute lease. | passed | 65.36 s |
-| `hardware_tests/test_network.py::test_dhcp_same_address_after_reset` | A restart asks for a lease again and gets the same address. | passed | 7.54 s |
-| `hardware_tests/test_network.py::test_static_address` | A static address after a restart: no DHCP at all, and the lease is not used. | passed | 24.57 s |
-| `hardware_tests/test_network.py::test_hostname` | Bad hostnames are refused; a good one reaches the DHCP server after a restart. | passed | 9.06 s |
-| `hardware_tests/test_network.py::test_address_parameters_validated` | Masks, addresses and NTP servers that make no sense are refused. | passed | 14.85 s |
-| `hardware_tests/test_network.py::test_defaults` | The shipping defaults (Core build), with the hostname from the MAC. NTP is then turned off again: the bench has no internet, so it would hold a Warning. | passed | 15.07 s |
-| `hardware_tests/test_network.py::test_parameter_defaults` | PAR:DEF gives back the hostname made from the MAC. | passed | 14.60 s |
-| `hardware_tests/test_network.py::test_link_down_up` | The PHY off (a real link drop): no address and no Warning; on again: back. | passed | 9.76 s |
-| `hardware_tests/test_network.py::test_no_lease` | No DHCP server: USB SCPI works at once and stays quick, a Warning is raised, and the rest is as if disconnected. The Warning clears on a lease. | passed | 40.97 s |
-| `hardware_tests/test_network.py::test_no_lease_warning_clears_when_unplugged` | The no-lease Warning clears when the link drops. | passed | 18.27 s |
-| `hardware_tests/test_network.py::test_diag_locked` | The network and idle-time DIAG commands need DIAG:UNLock. | passed | 3.92 s |
-| `hardware_tests/test_ntp.py::test_ntp_sync` | The clock goes from 1970 to the server's time, and the Status Values say so. | passed | 4.52 s |
-| `hardware_tests/test_ntp.py::test_ntp_request` | A version 4 client packet, once per sync. | passed | 7.94 s |
-| `hardware_tests/test_ntp.py::test_ntp_server_delay` | Time the server spends answering isn't network delay. | passed | 4.78 s |
-| `hardware_tests/test_ntp.py::test_ntp_network_delay` | 400 ms one-way can't be told from 200 ms each way: within that. | passed | 5.73 s |
-| `hardware_tests/test_ntp.py::test_ntp_bad_replies[origin]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.84 s |
-| `hardware_tests/test_ntp.py::test_ntp_bad_replies[mode]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.68 s |
-| `hardware_tests/test_ntp.py::test_ntp_bad_replies[kiss]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 4.63 s |
-| `hardware_tests/test_ntp.py::test_ntp_bad_replies[unsynchronised]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.63 s |
-| `hardware_tests/test_ntp.py::test_ntp_bad_replies[zero]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.63 s |
-| `hardware_tests/test_ntp.py::test_ntp_bad_replies[truncated]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.68 s |
-| `hardware_tests/test_ntp.py::test_ntp_bad_replies[port]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.63 s |
-| `hardware_tests/test_ntp.py::test_ntp_retry` | A silent server: one Warning, a retry a minute (no flood), and a sync clears the Warning once the server is back. | passed | 65.80 s |
-| `hardware_tests/test_ntp.py::test_ntp_interval` | Synced every ntpUpdateInterval; a sync can also put the clock back. | passed | 64.17 s |
-| `hardware_tests/test_ntp.py::test_ntp_parameters_are_live` | Turning NTP on, and changing the server, take effect at once. | passed | 5.33 s |
-| `hardware_tests/test_ntp.py::test_ntp_held` | While corrections are held a sync waits; releasing applies it, allowing for the time that passed. | passed | 7.84 s |
-| `hardware_tests/test_ntp.py::test_ntp_era` | 2040 is after NTP's 32-bit seconds wrap (2036). | passed | 4.18 s |
-| `hardware_tests/test_ntp.py::test_tasks_unaffected_by_clock` | The clock jumping doesn't change how often tasks run, upset the watchdog, or look like idle time to the session. | passed | 11.98 s |
-| `hardware_tests/test_ntp.py::test_ntp_dns` | A server given by name. | passed | 4.02 s |
-| `hardware_tests/test_ntp.py::test_ntp_no_dns_server` | A name with no DNS server to ask is a failed sync, not a hang. | skipped | 3.67 s |
-| `hardware_tests/test_ntp.py::test_ntp_not_tried_without_link` | Link down clears the NTP Warning and stops trying; link up syncs. | passed | 7.85 s |
-| `hardware_tests/test_oss_licences.py::test_service_registered[p0004-pcb-001_v1]` | Core firmware (no Application) and the test Application both have OSS\_LICENCES. | passed | 14.45 s |
-| `hardware_tests/test_oss_licences.py::test_service_registered[p0004-pcb-001_v1-test-ram]` | Core firmware (no Application) and the test Application both have OSS\_LICENCES. | passed | 14.35 s |
-| `hardware_tests/test_oss_licences.py::test_firmware_and_source` | The first two rows: the firmware's version (MIT) and where its source is. | passed | 3.87 s |
-| `hardware_tests/test_oss_licences.py::test_core_rows` | Every Core row, with the version of the package actually linked and its licence, in order. | passed | 3.82 s |
-| `hardware_tests/test_oss_licences.py::test_every_linked_component_listed` | Every framework part and library PlatformIO builds has a row, and every row is something that's built. Checked for the Core firmware and the test Application. | passed | 3.87 s |
-| `hardware_tests/test_oss_licences.py::test_licence_values` | Every value except the source URL is "&lt;licence> (&lt;links>)": each SPDX id is a known one with a link to its spdx.org page, anything else is a LicenseRef- with its own link. Where a package declares its licence, the row agrees. | passed | 3.82 s |
-| `hardware_tests/test_oss_licences.py::test_application_acknowledgements` | The test Application's own library row (added through Acknowledge()) comes after Core's rows. | passed | 3.87 s |
-| `hardware_tests/test_scpi_application.py::test_application_commands` | TEST:A and TEST:B share one handler with different contexts; each reads back its own value. | passed | 3.77 s |
-| `hardware_tests/test_scpi_application.py::test_numeric_suffix` | TEST:CHANnel2:VAL reaches the handler as channel 2; no suffix is channel 1; CHAN9 is out of range (-114). | passed | 4.32 s |
+| `hardware_tests/test_network.py::test_w5500_detected` | The version register reads 4, and the MAC is the EEPROM's. | passed | 20.07 s |
+| `hardware_tests/test_network.py::test_dhcp_lease` | A whole DISCOVER/OFFER/REQUEST/ACK, with our hostname, and what the GTE reports is what the server leased. | passed | 3.67 s |
+| `hardware_tests/test_network.py::test_ping` | 50 pings to the leased address are all answered. | passed | 5.87 s |
+| `hardware_tests/test_network.py::test_dhcp_renew` | DIAG:NETW:RENew asks the same server for the same address (no DISCOVER), and an open TCP session survives. | passed | 3.92 s |
+| `hardware_tests/test_network.py::test_dhcp_renews_itself` | Renewal at T1 (half the lease), unprompted. Needs the bench's 2-minute lease. | passed | 63.08 s |
+| `hardware_tests/test_network.py::test_dhcp_same_address_after_reset` | A restart asks for a lease again and gets the same address. | passed | 8.48 s |
+| `hardware_tests/test_network.py::test_static_address` | A static address after a restart: no DHCP at all, and the lease is not used. | passed | 29.68 s |
+| `hardware_tests/test_network.py::test_hostname` | Bad hostnames are refused; a good one reaches the DHCP server after a restart. | passed | 8.73 s |
+| `hardware_tests/test_network.py::test_address_parameters_validated` | Masks, addresses and NTP servers that make no sense are refused. | passed | 14.69 s |
+| `hardware_tests/test_network.py::test_defaults` | The shipping defaults (Core build), with the hostname from the MAC. NTP is then turned off again: the bench has no internet, so it would hold a Warning. | passed | 33.70 s |
+| `hardware_tests/test_network.py::test_parameter_defaults` | PAR:DEF gives back the hostname made from the MAC. | passed | 14.34 s |
+| `hardware_tests/test_network.py::test_link_down_up` | The PHY off (a real link drop): no address and no Warning; on again: back. | passed | 9.63 s |
+| `hardware_tests/test_network.py::test_no_lease` | No DHCP server: USB SCPI works at once and stays quick, a Warning is raised, and the rest is as if disconnected. The Warning clears on a lease. | passed | 41.02 s |
+| `hardware_tests/test_network.py::test_no_lease_warning_clears_when_unplugged` | The no-lease Warning clears when the link drops. | passed | 18.17 s |
+| `hardware_tests/test_network.py::test_diag_locked` | The network and idle-time DIAG commands need DIAG:UNLock. | passed | 3.63 s |
+| `hardware_tests/test_ntp.py::test_ntp_sync` | The clock goes from 1970 to the server's time, and the Status Values say so. | passed | 4.23 s |
+| `hardware_tests/test_ntp.py::test_ntp_request` | A version 4 client packet, once per sync. | passed | 6.74 s |
+| `hardware_tests/test_ntp.py::test_ntp_server_delay` | Time the server spends answering isn't network delay. | passed | 4.48 s |
+| `hardware_tests/test_ntp.py::test_ntp_network_delay` | 400 ms one-way can't be told from 200 ms each way: within that. | passed | 4.63 s |
+| `hardware_tests/test_ntp.py::test_ntp_bad_replies[origin]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.68 s |
+| `hardware_tests/test_ntp.py::test_ntp_bad_replies[mode]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.69 s |
+| `hardware_tests/test_ntp.py::test_ntp_bad_replies[kiss]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 4.58 s |
+| `hardware_tests/test_ntp.py::test_ntp_bad_replies[unsynchronised]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.64 s |
+| `hardware_tests/test_ntp.py::test_ntp_bad_replies[zero]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.64 s |
+| `hardware_tests/test_ntp.py::test_ntp_bad_replies[truncated]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.64 s |
+| `hardware_tests/test_ntp.py::test_ntp_bad_replies[port]` | A bad reply: the clock isn't touched, the NTP Warning is raised and the rest carries on. | passed | 6.69 s |
+| `hardware_tests/test_ntp.py::test_ntp_retry` | A silent server: one Warning, a retry a minute (no flood), and a sync clears the Warning once the server is back. | passed | 65.82 s |
+| `hardware_tests/test_ntp.py::test_ntp_interval` | Synced every ntpUpdateInterval; a sync can also put the clock back. | passed | 64.21 s |
+| `hardware_tests/test_ntp.py::test_ntp_parameters_are_live` | Turning NTP on, and changing the server, take effect at once. | passed | 5.23 s |
+| `hardware_tests/test_ntp.py::test_ntp_held` | While corrections are held a sync waits; releasing applies it, allowing for the time that passed. | passed | 7.54 s |
+| `hardware_tests/test_ntp.py::test_ntp_era` | 2040 is after NTP's 32-bit seconds wrap (2036). | passed | 5.33 s |
+| `hardware_tests/test_ntp.py::test_tasks_unaffected_by_clock` | The clock jumping doesn't change how often tasks run, upset the watchdog, or look like idle time to the session. | passed | 11.92 s |
+| `hardware_tests/test_ntp.py::test_ntp_dns` | A server given by name. | passed | 4.98 s |
+| `hardware_tests/test_ntp.py::test_ntp_no_dns_server` | A name with no DNS server to ask is a failed sync, not a hang. | skipped | 3.77 s |
+| `hardware_tests/test_ntp.py::test_ntp_not_tried_without_link` | Link down clears the NTP Warning and stops trying; link up syncs. | passed | 7.44 s |
+| `hardware_tests/test_oss_licences.py::test_service_registered[p0004-pcb-001_v1]` | Core firmware (no Application) and the test Application both have OSS\_LICENCES. | passed | 38.20 s |
+| `hardware_tests/test_oss_licences.py::test_service_registered[p0004-pcb-001_v1-test-ram]` | Core firmware (no Application) and the test Application both have OSS\_LICENCES. | passed | 19.70 s |
+| `hardware_tests/test_oss_licences.py::test_firmware_and_source` | The first two rows: the firmware's version (MIT) and where its source is. | passed | 3.66 s |
+| `hardware_tests/test_oss_licences.py::test_core_rows` | Every Core row, with the version of the package actually linked and its licence, in order. | passed | 3.81 s |
+| `hardware_tests/test_oss_licences.py::test_every_linked_component_listed` | Every framework part and library PlatformIO builds has a row, and every row is something that's built. Checked for the Core firmware and the test Application. | passed | 3.61 s |
+| `hardware_tests/test_oss_licences.py::test_licence_values` | Every value except the source URL is "&lt;licence> (&lt;links>)": each SPDX id is a known one with a link to its spdx.org page, anything else is a LicenseRef- with its own link. Where a package declares its licence, the row agrees. | passed | 3.81 s |
+| `hardware_tests/test_oss_licences.py::test_application_acknowledgements` | The test Application's own library row (added through Acknowledge()) comes after Core's rows. | passed | 3.61 s |
+| `hardware_tests/test_scpi_application.py::test_application_commands` | TEST:A and TEST:B share one handler with different contexts; each reads back its own value. | passed | 19.65 s |
+| `hardware_tests/test_scpi_application.py::test_numeric_suffix` | TEST:CHANnel2:VAL reaches the handler as channel 2; no suffix is channel 1; CHAN9 is out of range (-114). | passed | 4.11 s |
 | `hardware_tests/test_scpi_application.py::test_command_table_limits[scpi_table_full-SCPI command table full: TFULl:N\\d+]` | Registering past the table's limit, or a pair whose 32-bit hashes collide, is a Fatal Error at boot naming the header (open question 10). | passed | 1.61 s |
 | `hardware_tests/test_scpi_application.py::test_command_table_limits[scpi_collision-SCPI command hash collision or duplicate: TCOLlisionA:]` | Registering past the table's limit, or a pair whose 32-bit hashes collide, is a Fatal Error at boot naming the header (open question 10). | passed | 1.56 s |
-| `hardware_tests/test_scpi_common.py::test_idn` | Core: M0WUT,GTE Core,&lt;UID>,&lt;Core version>. Test Application: its own name and version. The UID is the one read over SWD (and the USB serial). | passed | 28.92 s |
-| `hardware_tests/test_scpi_common.py::test_rst` | \*RST calls the Application's reset hook, and leaves Config Parameters, the error queue and the status enables alone. | passed | 3.92 s |
-| `hardware_tests/test_scpi_common.py::test_cls` | \*CLS clears the error queue and the ESR, QUES and OPER event registers; the enables are kept. | passed | 3.77 s |
-| `hardware_tests/test_scpi_common.py::test_esr_ese` | The worked examples: after an unknown command \*ESR? gives 32, then 0. Execution errors set bit 4, device-specific errors (-350) bit 3. | passed | 3.82 s |
-| `hardware_tests/test_scpi_common.py::test_stb_sre` | \*STB? is 4 while the queue holds errors (the worked example); \*ESE 32 sets bit 5; \*SRE 32 then sets bit 6 (MSS); \*SRE 256 gives -222. | passed | 3.87 s |
-| `hardware_tests/test_scpi_common.py::test_opc_wai` | \*OPC? gives 1; \*OPC sets ESR bit 0; \*WAI is accepted. | passed | 3.77 s |
-| `hardware_tests/test_scpi_common.py::test_tst` | \*TST? gives 0 (no self-test designed yet). | passed | 3.82 s |
-| `hardware_tests/test_scpi_common.py::test_pyvisa_asrl` | PyVISA (pyvisa-py) opens the CDC port as an ASRL resource and gets \*IDN?, with LF terminations both ways (issue #6). | passed | 3.87 s |
-| `hardware_tests/test_scpi_diag.py::test_diag_locked` | Before DIAG:UNL every DIAG command gives -203 and does nothing; a wrong key gives -224 and doesn't unlock; after SYST:REB it is locked again. | passed | 9.24 s |
-| `hardware_tests/test_scpi_diag.py::test_diag_warning` | DIAG:WARN raises the CORE test Warning (UART and queue); DIAG:WARN:CLE clears it. | passed | 3.97 s |
-| `hardware_tests/test_scpi_diag.py::test_diag_fatal` | DIAG:FAT stops the device with Fatal Error 107 from CORE (on the UART), USB stops answering, and an SWD reset recovers. | passed | 13.43 s |
-| `hardware_tests/test_scpi_diag.py::test_diag_hang_watchdog` | Core firmware (the reset record needs the EEPROM, not DEBUG\_EEPROM): DIAG:HANG stops the SCPI task checking in; the watchdog resets the board, and the first SYST:ERR? afterwards names the Service. | passed | 24.58 s |
-| `hardware_tests/test_scpi_docs.py::test_every_command_documented` | Core firmware: the registered headers match Core's @scpi blocks, both ways. | passed | 4.08 s |
-| `hardware_tests/test_scpi_docs.py::test_application_commands_documented` | Test Application: registered = Core's blocks + the Application's blocks. | passed | 14.56 s |
+| `hardware_tests/test_scpi_common.py::test_idn` | Core: M0WUT,GTE Core,&lt;UID>,&lt;Core version>. Test Application: its own name and version. The UID is the one read over SWD (and the USB serial). | passed | 52.39 s |
+| `hardware_tests/test_scpi_common.py::test_rst` | \*RST calls the Application's reset hook, and leaves Config Parameters, the error queue and the status enables alone. | passed | 3.71 s |
+| `hardware_tests/test_scpi_common.py::test_cls` | \*CLS clears the error queue and the ESR, QUES and OPER event registers; the enables are kept. | passed | 3.76 s |
+| `hardware_tests/test_scpi_common.py::test_esr_ese` | The worked examples: after an unknown command \*ESR? gives 32, then 0. Execution errors set bit 4, device-specific errors (-350) bit 3. | passed | 3.81 s |
+| `hardware_tests/test_scpi_common.py::test_stb_sre` | \*STB? is 4 while the queue holds errors (the worked example); \*ESE 32 sets bit 5; \*SRE 32 then sets bit 6 (MSS); \*SRE 256 gives -222. | passed | 3.61 s |
+| `hardware_tests/test_scpi_common.py::test_opc_wai` | \*OPC? gives 1; \*OPC sets ESR bit 0; \*WAI is accepted. | passed | 3.76 s |
+| `hardware_tests/test_scpi_common.py::test_tst` | \*TST? gives 0 (no self-test designed yet). | passed | 3.61 s |
+| `hardware_tests/test_scpi_common.py::test_pyvisa_asrl` | PyVISA (pyvisa-py) opens the CDC port as an ASRL resource and gets \*IDN?, with LF terminations both ways (issue #6). | passed | 3.61 s |
+| `hardware_tests/test_scpi_diag.py::test_diag_locked` | Before DIAG:UNL every DIAG command gives -203 and does nothing; a wrong key gives -224 and doesn't unlock; after SYST:REB it is locked again. | passed | 9.23 s |
+| `hardware_tests/test_scpi_diag.py::test_diag_warning` | DIAG:WARN raises the CORE test Warning (UART and queue); DIAG:WARN:CLE clears it. | passed | 3.91 s |
+| `hardware_tests/test_scpi_diag.py::test_diag_fatal` | DIAG:FAT stops the device with Fatal Error 107 from CORE (on the UART), USB stops answering, and an SWD reset recovers. | passed | 13.44 s |
+| `hardware_tests/test_scpi_diag.py::test_diag_hang_watchdog` | Core firmware (the reset record needs the EEPROM, not DEBUG\_EEPROM): DIAG:HANG stops the SCPI task checking in; the watchdog resets the board, and the first SYST:ERR? afterwards names the Service. | passed | 37.40 s |
+| `hardware_tests/test_scpi_docs.py::test_every_command_documented` | Core firmware: the registered headers match Core's @scpi blocks, both ways. | passed | 27.68 s |
+| `hardware_tests/test_scpi_docs.py::test_application_commands_documented` | Test Application: registered = Core's blocks + the Application's blocks. | passed | 14.36 s |
 | `hardware_tests/test_scpi_docs.py::test_example_shape` | Every example is "command &#124; explanation", or "query &#124; response &#124; explanation" for a query, as the SCPI manual generator insists (no board needed). | passed | 0.01 s |
-| `hardware_tests/test_scpi_docs.py::test_worked_examples_accepted` | Every example in Core's blocks runs without a command (-1xx) error. Values aren't compared: they describe another Instrument. | passed | 14.77 s |
-| `hardware_tests/test_scpi_gte.py::test_service_catalog` | Exactly the registered Services, quoted, upper case, in ServiceId order. | passed | 14.41 s |
-| `hardware_tests/test_scpi_gte.py::test_parameter_catalog` | The worked example (CORE has "logLevel" and "powerOnCount"), the test Application's full list, and -224 for an unknown Service. | passed | 4.32 s |
-| `hardware_tests/test_scpi_gte.py::test_parameter_read` | One of each type, MIN/MAX/DEF, and the worked example (CORE logLevel INFO). | passed | 3.92 s |
+| `hardware_tests/test_scpi_docs.py::test_worked_examples_accepted` | Every example in Core's blocks runs without a command (-1xx) error. Values aren't compared: they describe another Instrument. | passed | 28.07 s |
+| `hardware_tests/test_scpi_gte.py::test_service_catalog` | Exactly the registered Services, quoted, upper case, in ServiceId order. | passed | 14.36 s |
+| `hardware_tests/test_scpi_gte.py::test_parameter_catalog` | The worked example (CORE has "logLevel" and "powerOnCount"), the test Application's full list, and -224 for an unknown Service. | passed | 4.07 s |
+| `hardware_tests/test_scpi_gte.py::test_parameter_read` | One of each type, MIN/MAX/DEF, and the worked example (CORE logLevel INFO). | passed | 3.67 s |
 | `hardware_tests/test_scpi_gte.py::test_parameter_set` | A valid set applies at once (side effect on the UART); enum names in any case; booleans ON/OFF/1/0; MIN/MAX/DEF as values; an IP address. | passed | 3.97 s |
-| `hardware_tests/test_scpi_gte.py::test_parameter_errors[count-105--222-Out of range 0 to 100]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.72 s |
-| `hardware_tests/test_scpi_gte.py::test_parameter_errors[count-12--224-Must be a multiple of 5 from 0]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.82 s |
-| `hardware_tests/test_scpi_gte.py::test_parameter_errors[gain-9.0--221-Gain above 8 dB needs Enabled OFF]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.87 s |
+| `hardware_tests/test_scpi_gte.py::test_parameter_errors[count-105--222-Out of range 0 to 100]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.67 s |
+| `hardware_tests/test_scpi_gte.py::test_parameter_errors[count-12--224-Must be a multiple of 5 from 0]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.62 s |
+| `hardware_tests/test_scpi_gte.py::test_parameter_errors[gain-9.0--221-Gain above 8 dB needs Enabled OFF]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.82 s |
 | `hardware_tests/test_scpi_gte.py::test_parameter_errors[count-abc--104-None]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.82 s |
-| `hardware_tests/test_scpi_gte.py::test_parameter_errors[count-"20"--104-None]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.82 s |
-| `hardware_tests/test_scpi_gte.py::test_parameter_errors[name-GTE2--104-None]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.87 s |
+| `hardware_tests/test_scpi_gte.py::test_parameter_errors[count-"20"--104-None]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.62 s |
+| `hardware_tests/test_scpi_gte.py::test_parameter_errors[name-GTE2--104-None]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.82 s |
 | `hardware_tests/test_scpi_gte.py::test_parameter_errors[name-"xxxxxxxxxxxxxxxxx"--222-None]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.82 s |
-| `hardware_tests/test_scpi_gte.py::test_parameter_errors[mode-BOGUS--224-None]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.87 s |
+| `hardware_tests/test_scpi_gte.py::test_parameter_errors[mode-BOGUS--224-None]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.62 s |
 | `hardware_tests/test_scpi_gte.py::test_parameter_errors[mode-MIN--224-None]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.82 s |
-| `hardware_tests/test_scpi_gte.py::test_parameter_errors[nope-1--224-None]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.87 s |
-| `hardware_tests/test_scpi_gte.py::test_unknown_service` | Setting a parameter of an unknown Service gives -224, naming that Service. | passed | 3.77 s |
-| `hardware_tests/test_scpi_gte.py::test_secret_parameter` | A secret can be written but not read (-221), and its value never appears in a response or on the UART. | passed | 4.37 s |
-| `hardware_tests/test_scpi_gte.py::test_parameter_defaults` | PAR:DEF restores every parameter of one Service, including its Log level; other Services keep theirs. | passed | 3.88 s |
-| `hardware_tests/test_scpi_gte.py::test_restart_required` | RES:REQ? is 0, and 1 after a change to a Reset-mode parameter, which is saved but not applied live (no side effect). | passed | 3.82 s |
+| `hardware_tests/test_scpi_gte.py::test_parameter_errors[nope-1--224-None]` | Each failure adds the agreed error (open question 7), with the reason where one is given, and changes nothing. | passed | 3.82 s |
+| `hardware_tests/test_scpi_gte.py::test_unknown_service` | Setting a parameter of an unknown Service gives -224, naming that Service. | passed | 3.57 s |
+| `hardware_tests/test_scpi_gte.py::test_secret_parameter` | A secret can be written but not read (-221), and its value never appears in a response or on the UART. | passed | 4.12 s |
+| `hardware_tests/test_scpi_gte.py::test_parameter_defaults` | PAR:DEF restores every parameter of one Service, including its Log level; other Services keep theirs. | passed | 3.82 s |
+| `hardware_tests/test_scpi_gte.py::test_restart_required` | RES:REQ? is 0, and 1 after a change to a Reset-mode parameter, which is saved but not applied live (no side effect). | passed | 3.62 s |
 | `hardware_tests/test_scpi_gte.py::test_status_values` | STAT:CAT? and the exact values (integer bytes, float, 1/0, quoted text); an unknown id gives -224. | passed | 4.32 s |
-| `hardware_tests/test_scpi_gte.py::test_labels_per_service[STAT]` | SYST:GTE:&lt;service>:STAT:LAB? and :PAR:LAB? list that Service's labels, one per id in CATalog?'s order, by short and long keyword ("" when it has none). | passed | 3.93 s |
-| `hardware_tests/test_scpi_gte.py::test_labels_per_service[PAR]` | SYST:GTE:&lt;service>:STAT:LAB? and :PAR:LAB? list that Service's labels, one per id in CATalog?'s order, by short and long keyword ("" when it has none). | passed | 3.87 s |
+| `hardware_tests/test_scpi_gte.py::test_labels_per_service[STAT]` | SYST:GTE:&lt;service>:STAT:LAB? and :PAR:LAB? list that Service's labels, one per id in CATalog?'s order, by short and long keyword ("" when it has none). | passed | 3.92 s |
+| `hardware_tests/test_scpi_gte.py::test_labels_per_service[PAR]` | SYST:GTE:&lt;service>:STAT:LAB? and :PAR:LAB? list that Service's labels, one per id in CATalog?'s order, by short and long keyword ("" when it has none). | passed | 3.82 s |
 | `hardware_tests/test_scpi_gte.py::test_labels_all[STAT]` | SYST:GTE:STAT:LAB? and :PAR:LAB? list every Service's labels, in SYST:GTE:CAT?'s order. | passed | 3.77 s |
-| `hardware_tests/test_scpi_gte.py::test_labels_all[PAR]` | SYST:GTE:STAT:LAB? and :PAR:LAB? list every Service's labels, in SYST:GTE:CAT?'s order. | passed | 3.82 s |
-| `hardware_tests/test_scpi_gte.py::test_label_errors` | A Service the Instrument doesn't have gives -113; a parameter gives -108. | passed | 5.02 s |
+| `hardware_tests/test_scpi_gte.py::test_labels_all[PAR]` | SYST:GTE:STAT:LAB? and :PAR:LAB? list every Service's labels, in SYST:GTE:CAT?'s order. | passed | 3.62 s |
+| `hardware_tests/test_scpi_gte.py::test_label_errors` | A Service the Instrument doesn't have gives -113; a parameter gives -108. | passed | 4.98 s |
 | `hardware_tests/test_scpi_gte.py::test_log_level_over_scpi` | The worked example: CORE's Log level to DEBUG makes its debug lines appear on the UART at once. | passed | 5.57 s |
-| `hardware_tests/test_scpi_parser.py::test_long_short_case` | Long and short forms, any case, and the optional NEXT, are one command. | passed | 3.72 s |
-| `hardware_tests/test_scpi_parser.py::test_compound_commands` | Responses from one line are joined by ';'; headers chain absolutely after ':' and relatively without it (SCPI-99 6.2.4). | passed | 3.82 s |
-| `hardware_tests/test_scpi_parser.py::test_quoted_strings` | A comma inside a quoted parameter stays in it; a doubled quote is one quote. | passed | 3.87 s |
-| `hardware_tests/test_scpi_parser.py::test_terminators` | LF and CRLF both work, empty lines are ignored, and every response ends with exactly one LF. | passed | 4.12 s |
+| `hardware_tests/test_scpi_parser.py::test_long_short_case` | Long and short forms, any case, and the optional NEXT, are one command. | passed | 3.77 s |
+| `hardware_tests/test_scpi_parser.py::test_compound_commands` | Responses from one line are joined by ';'; headers chain absolutely after ':' and relatively without it (SCPI-99 6.2.4). | passed | 3.77 s |
+| `hardware_tests/test_scpi_parser.py::test_quoted_strings` | A comma inside a quoted parameter stays in it; a doubled quote is one quote. | passed | 3.62 s |
+| `hardware_tests/test_scpi_parser.py::test_terminators` | LF and CRLF both work, empty lines are ignored, and every response ends with exactly one LF. | passed | 3.87 s |
 | `hardware_tests/test_scpi_parser.py::test_pipelined_lines` | Several commands in one USB write all run, in order. | passed | 3.77 s |
-| `hardware_tests/test_scpi_parser.py::test_split_line` | A command split across writes 500 ms apart still runs as one line. | passed | 5.38 s |
-| `hardware_tests/test_scpi_parser.py::test_undefined_header` | An unknown command or query adds -113, gives no reply, and the next command works. | passed | 4.43 s |
-| `hardware_tests/test_scpi_parser.py::test_overlong_line` | A line past the 255-character buffer gives one -363, none of it runs, and the next line works. | passed | 3.83 s |
-| `hardware_tests/test_scpi_session.py::test_needs_dtr` | With DTR low a set isn't applied and a query gets no reply; raising DTR opens the session. | passed | 4.97 s |
+| `hardware_tests/test_scpi_parser.py::test_split_line` | A command split across writes 500 ms apart still runs as one line. | passed | 5.07 s |
+| `hardware_tests/test_scpi_parser.py::test_undefined_header` | An unknown command or query adds -113, gives no reply, and the next command works. | passed | 4.17 s |
+| `hardware_tests/test_scpi_parser.py::test_overlong_line` | A line past the 255-character buffer gives one -363, none of it runs, and the next line works. | passed | 3.62 s |
+| `hardware_tests/test_scpi_session.py::test_needs_dtr` | With DTR low a set isn't applied and a query gets no reply; raising DTR opens the session. | passed | 4.98 s |
 | `hardware_tests/test_scpi_session.py::test_release_and_reopen` | Closing the port (DTR drops) releases the session; reopening works without a reset, and the error queue is kept. | passed | 3.82 s |
-| `hardware_tests/test_scpi_session.py::test_tcp_refused_while_usb_open` | A TCP client is closed unanswered, with one Warning, while USB has it. | passed | 3.77 s |
-| `hardware_tests/test_scpi_session.py::test_usb_refused_while_tcp_open` | USB gets no reply and nothing runs, with one Warning, while TCP has it. | passed | 4.97 s |
+| `hardware_tests/test_scpi_session.py::test_tcp_refused_while_usb_open` | A TCP client is closed unanswered, with one Warning, while USB has it. | passed | 3.97 s |
+| `hardware_tests/test_scpi_session.py::test_usb_refused_while_tcp_open` | USB gets no reply and nothing runs, with one Warning, while TCP has it. | passed | 4.73 s |
 | `hardware_tests/test_scpi_session.py::test_second_tcp_client_refused` | A second TCP client is refused while the first has the session. | passed | 3.77 s |
-| `hardware_tests/test_scpi_session.py::test_refused_attempts_dont_overflow` | 20 refusals are one active Warning (more than 8 active is a Fatal Error). | passed | 7.79 s |
-| `hardware_tests/test_scpi_session.py::test_tcp_release[close]` | A TCP client closing (FIN or RST) frees the session for USB, with no Warning. | passed | 4.18 s |
-| `hardware_tests/test_scpi_session.py::test_tcp_release[reset]` | A TCP client closing (FIN or RST) frees the session for USB, with no Warning. | passed | 5.07 s |
-| `hardware_tests/test_scpi_session.py::test_dtr_release` | Closing the CDC port frees the session for TCP, with no Warning. | passed | 3.92 s |
-| `hardware_tests/test_scpi_session.py::test_link_down_release` | The link dropping frees a TCP session. | passed | 4.12 s |
+| `hardware_tests/test_scpi_session.py::test_refused_attempts_dont_overflow` | 20 refusals are one active Warning (more than 8 active is a Fatal Error). | passed | 8.90 s |
+| `hardware_tests/test_scpi_session.py::test_tcp_release[close]` | A TCP client closing (FIN or RST) frees the session for USB, with no Warning. | passed | 3.88 s |
+| `hardware_tests/test_scpi_session.py::test_tcp_release[reset]` | A TCP client closing (FIN or RST) frees the session for USB, with no Warning. | passed | 3.98 s |
+| `hardware_tests/test_scpi_session.py::test_dtr_release` | Closing the CDC port frees the session for TCP, with no Warning. | passed | 3.67 s |
+| `hardware_tests/test_scpi_session.py::test_link_down_release` | The link dropping frees a TCP session. | passed | 3.92 s |
 | `hardware_tests/test_scpi_session.py::test_idle_release` | A session idle for the idle time (10 min; 3 s here) is released: TCP is closed, and USB gives way to TCP. Traffic restarts the time. | passed | 17.82 s |
-| `hardware_tests/test_scpi_session.py::test_waiting_usb_claims_after_release` | USB, turned away, is answered once TCP closes, without reopening the port. | passed | 4.68 s |
-| `hardware_tests/test_scpi_session.py::test_state_across_sessions` | Half a line from a closed session is dropped; the error queue is kept, and DIAG stays unlocked until a restart. | passed | 6.73 s |
-| `hardware_tests/test_scpi_session.py::test_split_usb_line_never_runs_in_part` | A USB command begun while TCP has the session, and finished after TCP closes, is dropped whole; the next whole line takes the session. | passed | 4.78 s |
-| `hardware_tests/test_scpi_system.py::test_syst_vers` | SYST:VERS? gives the SCPI version the firmware follows, 1999.0. | passed | 3.77 s |
-| `hardware_tests/test_scpi_system.py::test_error_queue` | Oldest first; SYST:ERR:COUN? counts; empty gives 0,"No error". | passed | 3.87 s |
-| `hardware_tests/test_scpi_system.py::test_error_queue_overflow` | Past 16 entries the newest becomes -350 and the oldest are kept. | passed | 3.87 s |
+| `hardware_tests/test_scpi_session.py::test_waiting_usb_claims_after_release` | USB, turned away, is answered once TCP closes, without reopening the port. | passed | 4.38 s |
+| `hardware_tests/test_scpi_session.py::test_state_across_sessions` | Half a line from a closed session is dropped; the error queue is kept, and DIAG stays unlocked until a restart. | passed | 7.85 s |
+| `hardware_tests/test_scpi_session.py::test_split_usb_line_never_runs_in_part` | A USB command begun while TCP has the session, and finished after TCP closes, is dropped whole; the next whole line takes the session. | passed | 5.89 s |
+| `hardware_tests/test_scpi_system.py::test_syst_vers` | SYST:VERS? gives the SCPI version the firmware follows, 1999.0. | passed | 3.62 s |
+| `hardware_tests/test_scpi_system.py::test_error_queue` | Oldest first; SYST:ERR:COUN? counts; empty gives 0,"No error". | passed | 3.57 s |
+| `hardware_tests/test_scpi_system.py::test_error_queue_overflow` | Past 16 entries the newest becomes -350 and the oldest are kept. | passed | 3.67 s |
 | `hardware_tests/test_scpi_system.py::test_warning_in_error_queue` | A raised Warning is queued as &lt;code>,"&lt;message>: &lt;supplementary>". | passed | 3.82 s |
-| `hardware_tests/test_scpi_system.py::test_ques_warning_bit` | QUES bit 9: COND? 512 while a Warning is active and 0 once cleared; EVEN? latches and clears on read; STAT:QUES:ENAB 512 sets STB bit 3. | passed | 3.87 s |
-| `hardware_tests/test_scpi_system.py::test_oper_register` | An Application OPERation bit (9): COND?, EVEN? (cleared by reading) and ENAB routing it to STB bit 7. | passed | 3.82 s |
-| `hardware_tests/test_scpi_system.py::test_enable_queries` | The enable registers read back; masks above 65535 give -222. | passed | 3.82 s |
-| `hardware_tests/test_scpi_system.py::test_stat_pres` | STAT:PRES returns both enable registers to 0. | passed | 3.82 s |
-| `hardware_tests/test_scpi_system.py::test_syst_reboot` | Real EEPROM: SYST:REB restarts (reset reason software), USB comes back, the pending Reset-mode change is applied and nothing is waiting any more. | passed | 19.74 s |
-| `hardware_tests/test_scpi_system.py::test_factory_reset` | Real EEPROM: SYST:SEC:IMM restores every Service's defaults (Log levels too) after a restart; the MAC is unchanged. | passed | 9.45 s |
-| `hardware_tests/test_scpi_tcp.py::test_tcp_idn` | \*IDN? over TCP is the same as over USB. | passed | 14.40 s |
-| `hardware_tests/test_scpi_tcp.py::test_tcp_line_reader` | LF and CRLF, empty lines, several lines in one segment, and a line split across segments; every reply ends with exactly one LF. | passed | 4.62 s |
-| `hardware_tests/test_scpi_tcp.py::test_tcp_overlong_line` | An overlong line gives -363 and none of it runs. | passed | 3.82 s |
-| `hardware_tests/test_scpi_tcp.py::test_tcp_long_reply` | Over the W5500's 2 KiB socket buffer, read quickly and then slowly. | passed | 6.88 s |
-| `hardware_tests/test_scpi_tcp.py::test_tcp_soak` | 2,000 back-to-back queries, all correct. | passed | 7.83 s |
-| `hardware_tests/test_scpi_tcp.py::test_tcp_half_close` | A client that sends and shuts its side (nc -N) still gets its replies. | passed | 4.07 s |
-| `hardware_tests/test_scpi_tcp.py::test_tcp_reconnect` | 50 connections, each straight after the last closes: no socket leaks, and none refused. | passed | 5.62 s |
-| `hardware_tests/test_scpi_tcp.py::test_pyvisa_socket` | PyVISA opens the port as a TCPIP SOCKET resource. | passed | 4.98 s |
-| `hardware_tests/test_scpi_tcp.py::test_tcp_reboot` | SYST:REB over TCP: the connection closes, and TCP works after the restart. | passed | 8.65 s |
-| `hardware_tests/test_storage.py::test_detected[sd]` | The Volume is GTE's, and its size and use agree with what Linux reports through PC Access; the boot log says what it is. | passed | 13.08 s |
-| `hardware_tests/test_storage.py::test_detected[usb]` | The Volume is GTE's, and its size and use agree with what Linux reports through PC Access; the boot log says what it is. | passed | 21.03 s |
-| `hardware_tests/test_storage.py::test_bytes_used_follows_writes[sd]` | A 1 MiB file raises bytes used by 1 MiB (to the cluster) and removing it puts it back. SCPI gives the exact number; the LCD shows it for people. | passed | 10.80 s |
-| `hardware_tests/test_storage.py::test_bytes_used_follows_writes[usb]` | A 1 MiB file raises bytes used by 1 MiB (to the cluster) and removing it puts it back. SCPI gives the exact number; the LCD shows it for people. | passed | 11.26 s |
-| `hardware_tests/test_storage.py::test_file_api[sd]` | Create, append, read back and list 4 MiB through the test Application: the content is right, a second create is refused, and no Service is held up. | passed | 10.74 s |
-| `hardware_tests/test_storage.py::test_file_api[usb]` | Create, append, read back and list 4 MiB through the test Application: the content is right, a second create is refused, and no Service is held up. | passed | 14.28 s |
-| `hardware_tests/test_storage.py::test_files_seen_by_pc[sd]` | A file the firmware wrote has the right content on Linux, and one Linux wrote has the right content in the firmware. | passed | 18.98 s |
-| `hardware_tests/test_storage.py::test_files_seen_by_pc[usb]` | A file the firmware wrote has the right content on Linux, and one Linux wrote has the right content in the firmware. | passed | 23.15 s |
-| `hardware_tests/test_storage.py::test_both_volumes_at_once` | Both Volumes written at the same time: both right, no missed check-in. | passed | 16.74 s |
-| `hardware_tests/test_storage.py::test_file_api_refused[sd]` | Bad and over-long names, missing files, too many open files, PC Access and an absent Volume each give their own error; nothing is left half-open. | passed | 12.23 s |
-| `hardware_tests/test_storage.py::test_file_api_refused[usb]` | Bad and over-long names, missing files, too many open files, PC Access and an absent Volume each give their own error; nothing is left half-open. | passed | 15.50 s |
-| `hardware_tests/test_storage.py::test_longest_name` | A 200-character name works. (A name over FAT's 255 can't be sent: SCPI lines end at 255 characters.) | passed | 4.83 s |
-| `hardware_tests/test_storage.py::test_long_and_unicode_names[sd]` | A long name and a non-ASCII one that Linux made list and read correctly. | passed | 11.87 s |
-| `hardware_tests/test_storage.py::test_long_and_unicode_names[usb]` | A long name and a non-ASCII one that Linux made list and read correctly. | passed | 14.13 s |
-| `hardware_tests/test_storage.py::test_removed_and_inserted[sd]` | Removed: Absent, 0 bytes, an open file's next write fails cleanly. Put back: usable without a restart. No Warning either way. The stick really disconnects (VBUS off); 10 times. | passed | 9.81 s |
-| `hardware_tests/test_storage.py::test_removed_and_inserted[usb]` | Removed: Absent, 0 bytes, an open file's next write fails cleanly. Put back: usable without a restart. No Warning either way. The stick really disconnects (VBUS off); 10 times. | passed | 20.83 s |
-| `hardware_tests/test_storage.py::test_removal_during_write[sd]` | Removed in the middle of a write: the writer gets one error, SCPI goes on answering, no Fatal Error or watchdog reset, and the Volume comes back. | passed | 7.29 s |
-| `hardware_tests/test_storage.py::test_removal_during_write[usb]` | Removed in the middle of a write: the writer gets one error, SCPI goes on answering, no Fatal Error or watchdog reset, and the Volume comes back. | passed | 9.61 s |
-| `hardware_tests/test_storage.py::test_vbus_fault` | The power switch's fault output (forced low over SWD) raises Warning 1001, again if it's cleared with the fault still there. Cutting VBUS ends it; with VBUS back on it returns, and releasing the pin clears it. | passed | 14.06 s |
-| `hardware_tests/test_storage.py::test_boot_without_media` | Started with neither medium: both Absent, no Warning, and SCPI works as usual; fitted afterwards, both are GTE's. | passed | 8.19 s |
-| `hardware_tests/test_storage.py::test_unusable_volume[sd]` | A Volume with no filesystem is unusable, with one Warning; PC Access still works, and Format makes it usable and clears the Warning. Erases the medium. | passed | 24.73 s |
-| `hardware_tests/test_storage.py::test_unusable_volume[usb]` | A Volume with no filesystem is unusable, with one Warning; PC Access still works, and Format makes it usable and clears the Warning. Erases the medium. | passed | 33.28 s |
-| `hardware_tests/test_storage.py::test_full[sd]` | A full Volume: "Volume full", the file keeps what fitted, and it can be removed. Erases the medium (a small filesystem is put on it, then it's formatted). | passed | 40.83 s |
-| `hardware_tests/test_storage.py::test_full[usb]` | A full Volume: "Volume full", the file keeps what fitted, and it can be removed. Erases the medium (a small filesystem is put on it, then it's formatted). | passed | 86.90 s |
-| `hardware_tests/test_storage.py::test_restart_keeps_files[sd]` | SYST:REB with a file open: what was written is there after the restart. | passed | 21.19 s |
-| `hardware_tests/test_storage.py::test_restart_keeps_files[usb]` | SYST:REB with a file open: what was written is there after the restart. | passed | 10.56 s |
-| `hardware_tests/test_storage_format.py::test_format[sd]` | All files gone, GTE mounts it, Linux mounts it and finds nothing wrong. | passed | 29.31 s |
-| `hardware_tests/test_storage_format.py::test_format[usb]` | All files gone, GTE mounts it, Linux mounts it and finds nothing wrong. | passed | 40.62 s |
-| `hardware_tests/test_storage_format.py::test_format_progress[sd]` | Progress never goes down, moves through at least 5 values and ends at 100. | passed | 5.43 s |
-| `hardware_tests/test_storage_format.py::test_format_progress[usb]` | Progress never goes down, moves through at least 5 values and ends at 100. | passed | 12.88 s |
-| `hardware_tests/test_storage_format.py::test_format_needs_confirmation[sd]` | Without "ERASE" nothing is written: -109, -224 or -104. | passed | 4.83 s |
-| `hardware_tests/test_storage_format.py::test_format_needs_confirmation[usb]` | Without "ERASE" nothing is written: -109, -224 or -104. | passed | 4.82 s |
-| `hardware_tests/test_storage_format.py::test_format_refused[sd]` | Refused (-221) with PC Access on, with the Volume absent, and while one is already running; nothing else changes. | passed | 13.18 s |
-| `hardware_tests/test_storage_format.py::test_format_refused[usb]` | Refused (-221) with PC Access on, with the Volume absent, and while one is already running; nothing else changes. | passed | 23.55 s |
-| `hardware_tests/test_storage_format.py::test_pc_access_refused_during_format[sd]` | PC Access on is refused, with a message, while a Format runs; works after. | passed | 14.84 s |
-| `hardware_tests/test_storage_format.py::test_pc_access_refused_during_format[usb]` | PC Access on is refused, with a message, while a Format runs; works after. | passed | 23.49 s |
-| `hardware_tests/test_storage_format.py::test_services_run_during_format` | While the USB stick is formatted, SCPI answers in &lt; 250 ms, the LCD goes on being drawn, the SD card works, and no Service misses a check-in. | passed | 13.15 s |
-| `hardware_tests/test_storage_format.py::test_format_overlay` | Started over SCPI, the LCD shows a progress overlay that agrees with SCPI; no key closes it or changes the page, the legend is blank, and it goes when the Format ends, with the same page underneath. On the USB stick, which takes longer. | passed | 15.23 s |
-| `hardware_tests/test_storage_format.py::test_format_refused_on_lcd` | Yes held after PC Access has come on: refused, and the message stays until OK. | passed | 25.66 s |
+| `hardware_tests/test_scpi_system.py::test_ques_warning_bit` | QUES bit 9: COND? 512 while a Warning is active and 0 once cleared; EVEN? latches and clears on read; STAT:QUES:ENAB 512 sets STB bit 3. | passed | 3.82 s |
+| `hardware_tests/test_scpi_system.py::test_oper_register` | An Application OPERation bit (9): COND?, EVEN? (cleared by reading) and ENAB routing it to STB bit 7. | passed | 3.62 s |
+| `hardware_tests/test_scpi_system.py::test_enable_queries` | The enable registers read back; masks above 65535 give -222. | passed | 3.77 s |
+| `hardware_tests/test_scpi_system.py::test_stat_pres` | STAT:PRES returns both enable registers to 0. | passed | 3.57 s |
+| `hardware_tests/test_scpi_system.py::test_syst_reboot` | Real EEPROM: SYST:REB restarts (reset reason software), USB comes back, the pending Reset-mode change is applied and nothing is waiting any more. | passed | 19.20 s |
+| `hardware_tests/test_scpi_system.py::test_factory_reset` | Real EEPROM: SYST:SEC:IMM restores every Service's defaults (Log levels too) after a restart; the MAC is unchanged. | passed | 9.25 s |
+| `hardware_tests/test_scpi_tcp.py::test_tcp_idn` | \*IDN? over TCP is the same as over USB. | passed | 14.36 s |
+| `hardware_tests/test_scpi_tcp.py::test_tcp_line_reader` | LF and CRLF, empty lines, several lines in one segment, and a line split across segments; every reply ends with exactly one LF. | passed | 4.63 s |
+| `hardware_tests/test_scpi_tcp.py::test_tcp_overlong_line` | An overlong line gives -363 and none of it runs. | passed | 3.88 s |
+| `hardware_tests/test_scpi_tcp.py::test_tcp_long_reply` | Over the W5500's 2 KiB socket buffer, read quickly and then slowly. | passed | 6.84 s |
+| `hardware_tests/test_scpi_tcp.py::test_tcp_soak` | 2,000 back-to-back queries, all correct. | passed | 7.69 s |
+| `hardware_tests/test_scpi_tcp.py::test_tcp_half_close` | A client that sends and shuts its side (nc -N) still gets its replies. | passed | 3.93 s |
+| `hardware_tests/test_scpi_tcp.py::test_tcp_reconnect` | 50 connections, each straight after the last closes: no socket leaks, and none refused. | passed | 4.52 s |
+| `hardware_tests/test_scpi_tcp.py::test_pyvisa_socket` | PyVISA opens the port as a TCPIP SOCKET resource. | passed | 3.93 s |
+| `hardware_tests/test_scpi_tcp.py::test_tcp_reboot` | SYST:REB over TCP: the connection closes, and TCP works after the restart. | passed | 6.53 s |
+| `hardware_tests/test_storage.py::test_detected[sd]` | The Volume is GTE's, and its size and use agree with what Linux reports through PC Access; the boot log says what it is. | passed | 29.33 s |
+| `hardware_tests/test_storage.py::test_detected[usb]` | The Volume is GTE's, and its size and use agree with what Linux reports through PC Access; the boot log says what it is. | passed | 54.21 s |
+| `hardware_tests/test_storage.py::test_bytes_used_follows_writes[sd]` | A 1 MiB file raises bytes used by 1 MiB (to the cluster) and removing it puts it back. SCPI gives the exact number; the LCD shows it for people. | passed | 10.70 s |
+| `hardware_tests/test_storage.py::test_bytes_used_follows_writes[usb]` | A 1 MiB file raises bytes used by 1 MiB (to the cluster) and removing it puts it back. SCPI gives the exact number; the LCD shows it for people. | passed | 10.95 s |
+| `hardware_tests/test_storage.py::test_file_api[sd]` | Create, append, read back and list 4 MiB through the test Application: the content is right, a second create is refused, and no Service is held up. | passed | 10.44 s |
+| `hardware_tests/test_storage.py::test_file_api[usb]` | Create, append, read back and list 4 MiB through the test Application: the content is right, a second create is refused, and no Service is held up. | passed | 14.23 s |
+| `hardware_tests/test_storage.py::test_files_seen_by_pc[sd]` | A file the firmware wrote has the right content on Linux, and one Linux wrote has the right content in the firmware. | passed | 19.88 s |
+| `hardware_tests/test_storage.py::test_files_seen_by_pc[usb]` | A file the firmware wrote has the right content on Linux, and one Linux wrote has the right content in the firmware. | passed | 23.87 s |
+| `hardware_tests/test_storage.py::test_both_volumes_at_once` | Both Volumes written at the same time: both right, no missed check-in. | passed | 16.69 s |
+| `hardware_tests/test_storage.py::test_file_api_refused[sd]` | Bad and over-long names, missing files, too many open files, PC Access and an absent Volume each give their own error; nothing is left half-open. | passed | 12.58 s |
+| `hardware_tests/test_storage.py::test_file_api_refused[usb]` | Bad and over-long names, missing files, too many open files, PC Access and an absent Volume each give their own error; nothing is left half-open. | passed | 15.74 s |
+| `hardware_tests/test_storage.py::test_longest_name` | A 200-character name works. (A name over FAT's 255 can't be sent: SCPI lines end at 255 characters.) | passed | 4.68 s |
+| `hardware_tests/test_storage.py::test_long_and_unicode_names[sd]` | A long name and a non-ASCII one that Linux made list and read correctly. | passed | 12.02 s |
+| `hardware_tests/test_storage.py::test_long_and_unicode_names[usb]` | A long name and a non-ASCII one that Linux made list and read correctly. | passed | 14.29 s |
+| `hardware_tests/test_storage.py::test_removed_and_inserted[sd]` | Removed: Absent, 0 bytes, an open file's next write fails cleanly. Put back: usable without a restart. No Warning either way. The stick really disconnects (VBUS off); 10 times. | passed | 9.50 s |
+| `hardware_tests/test_storage.py::test_removed_and_inserted[usb]` | Removed: Absent, 0 bytes, an open file's next write fails cleanly. Put back: usable without a restart. No Warning either way. The stick really disconnects (VBUS off); 10 times. | passed | 20.58 s |
+| `hardware_tests/test_storage.py::test_removal_during_write[sd]` | Removed in the middle of a write: the writer gets one error, SCPI goes on answering, no Fatal Error or watchdog reset, and the Volume comes back. | passed | 6.99 s |
+| `hardware_tests/test_storage.py::test_removal_during_write[usb]` | Removed in the middle of a write: the writer gets one error, SCPI goes on answering, no Fatal Error or watchdog reset, and the Volume comes back. | passed | 9.46 s |
+| `hardware_tests/test_storage.py::test_vbus_fault` | The power switch's fault output (forced low over SWD) raises Warning 1001, again if it's cleared with the fault still there. Cutting VBUS ends it; with VBUS back on it returns, and releasing the pin clears it. | passed | 14.02 s |
+| `hardware_tests/test_storage.py::test_boot_without_media` | Started with neither medium: both Absent, no Warning, and SCPI works as usual; fitted afterwards, both are GTE's. | passed | 8.20 s |
+| `hardware_tests/test_storage.py::test_unusable_volume[sd]` | A Volume with no filesystem is unusable, with one Warning; PC Access still works, and Format makes it usable and clears the Warning. Erases the medium. | passed | 24.98 s |
+| `hardware_tests/test_storage.py::test_unusable_volume[usb]` | A Volume with no filesystem is unusable, with one Warning; PC Access still works, and Format makes it usable and clears the Warning. Erases the medium. | passed | 33.69 s |
+| `hardware_tests/test_storage.py::test_full[sd]` | A full Volume: "Volume full", the file keeps what fitted, and it can be removed. Erases the medium (a small filesystem is put on it, then it's formatted). | passed | 41.28 s |
+| `hardware_tests/test_storage.py::test_full[usb]` | A full Volume: "Volume full", the file keeps what fitted, and it can be removed. Erases the medium (a small filesystem is put on it, then it's formatted). | passed | 86.84 s |
+| `hardware_tests/test_storage.py::test_restart_keeps_files[sd]` | SYST:REB with a file open: what was written is there after the restart. | passed | 25.37 s |
+| `hardware_tests/test_storage.py::test_restart_keeps_files[usb]` | SYST:REB with a file open: what was written is there after the restart. | passed | 10.42 s |
+| `hardware_tests/test_storage_format.py::test_format[sd]` | All files gone, GTE mounts it, Linux mounts it and finds nothing wrong. | passed | 19.12 s |
+| `hardware_tests/test_storage_format.py::test_format[usb]` | All files gone, GTE mounts it, Linux mounts it and finds nothing wrong. | passed | 42.43 s |
+| `hardware_tests/test_storage_format.py::test_format_progress[sd]` | Progress never goes down, moves through at least 5 values and ends at 100. | passed | 5.38 s |
+| `hardware_tests/test_storage_format.py::test_format_progress[usb]` | Progress never goes down, moves through at least 5 values and ends at 100. | passed | 12.78 s |
+| `hardware_tests/test_storage_format.py::test_format_needs_confirmation[sd]` | Without "ERASE" nothing is written: -109, -224 or -104. | passed | 4.88 s |
+| `hardware_tests/test_storage_format.py::test_format_needs_confirmation[usb]` | Without "ERASE" nothing is written: -109, -224 or -104. | passed | 4.87 s |
+| `hardware_tests/test_storage_format.py::test_format_refused[sd]` | Refused (-221) with PC Access on, with the Volume absent, and while one is already running; nothing else changes. | passed | 13.58 s |
+| `hardware_tests/test_storage_format.py::test_format_refused[usb]` | Refused (-221) with PC Access on, with the Volume absent, and while one is already running; nothing else changes. | passed | 23.91 s |
+| `hardware_tests/test_storage_format.py::test_pc_access_refused_during_format[sd]` | PC Access on is refused, with a message, while a Format runs; works after. | passed | 15.09 s |
+| `hardware_tests/test_storage_format.py::test_pc_access_refused_during_format[usb]` | PC Access on is refused, with a message, while a Format runs; works after. | passed | 23.84 s |
+| `hardware_tests/test_storage_format.py::test_format_overlay` | Started over SCPI, the LCD shows a progress overlay that agrees with SCPI; no key closes it or changes the page, the legend is blank, and it goes when the Format ends, with the same page underneath. On the USB stick, which takes longer. | passed | 14.88 s |
+| `hardware_tests/test_storage_format.py::test_format_refused_on_lcd` | Yes held after PC Access has come on: refused, and the message stays until OK. | passed | 25.75 s |
 | `hardware_tests/test_storage_format.py::test_format_from_lcd` | Storage page, Edit, Format SD card: asks first. No, and a 1 s hold of Yes, do nothing; holding Yes 3 s formats, with progress, and back to the list. | passed | 23.88 s |
-| `hardware_tests/test_storage_format.py::test_format_offered_only_while_gte_owns` | The Format row isn't there while PC Access is on. | passed | 10.80 s |
-| `hardware_tests/test_storage_format.py::test_pc_access_indicator` | The LCD's PC Access indicator (top right) shows only while a Volume has PC Access on. | passed | 14.10 s |
-| `hardware_tests/test_storage_format.py::test_storage_page[sd]` | The Storage page has rows for the Volume, and they follow it. | passed | 9.04 s |
-| `hardware_tests/test_storage_format.py::test_storage_page[usb]` | The Storage page has rows for the Volume, and they follow it. | passed | 9.75 s |
-| `hardware_tests/test_storage_format.py::test_format_medium_removed[sd]` | Removed part-way: a Warning, the overlay closes and the Volume is absent. Put back it is there again (perhaps unusable), and another Format works. | passed | 6.13 s |
-| `hardware_tests/test_storage_format.py::test_format_medium_removed[usb]` | Removed part-way: a Warning, the overlay closes and the Volume is absent. Put back it is there again (perhaps unusable), and another Format works. | passed | 14.68 s |
-| `hardware_tests/test_storage_pc.py::test_descriptors` | Two removable drives with their own names, drive 0 the SD card and drive 1 the USB stick, whether the Volume is GTE's, the PC's or absent. | passed | 8.50 s |
-| `hardware_tests/test_storage_pc.py::test_no_medium_by_default[sd]` | GTE owns the Volume after a restart: the drive is there with no medium. | passed | 4.83 s |
-| `hardware_tests/test_storage_pc.py::test_no_medium_by_default[usb]` | GTE owns the Volume after a restart: the drive is there with no medium. | passed | 4.87 s |
-| `hardware_tests/test_storage_pc.py::test_pc_access_on[sd]` | PC Access on: the drive has its medium within 5 s and is writable, the other drive stays empty, and the firmware refuses to touch the files. | passed | 14.18 s |
-| `hardware_tests/test_storage_pc.py::test_pc_access_on[usb]` | PC Access on: the drive has its medium within 5 s and is writable, the other drive stays empty, and the firmware refuses to touch the files. | passed | 17.26 s |
-| `hardware_tests/test_storage_pc.py::test_pc_access_off[sd]` | PC Access off: no medium again, GTE mounts it no sooner than 2 s after the PC's last write, and the PC's files are there. | passed | 12.02 s |
-| `hardware_tests/test_storage_pc.py::test_pc_access_off[usb]` | PC Access off: no medium again, GTE mounts it no sooner than 2 s after the PC's last write, and the PC's files are there. | passed | 16.25 s |
-| `hardware_tests/test_storage_pc.py::test_pc_access_off_waits_for_writes[sd]` | Switched off while the PC is still writing: GTE waits for it, everything the PC had written is there, and Linux finds nothing wrong with the filesystem. | passed | 38.77 s |
-| `hardware_tests/test_storage_pc.py::test_pc_access_off_waits_for_writes[usb]` | Switched off while the PC is still writing: GTE waits for it, everything the PC had written is there, and Linux finds nothing wrong with the filesystem. | passed | 70.98 s |
-| `hardware_tests/test_storage_pc.py::test_release_has_a_limit[sd]` | A PC that never stops writing loses the drive 30 s after PC Access goes off. | passed | 39.62 s |
-| `hardware_tests/test_storage_pc.py::test_release_has_a_limit[usb]` | A PC that never stops writing loses the drive 30 s after PC Access goes off. | passed | 41.38 s |
-| `hardware_tests/test_storage_pc.py::test_pc_access_back_on_while_releasing[sd]` | PC Access off then straight on again: the PC keeps its medium. | passed | 17.21 s |
-| `hardware_tests/test_storage_pc.py::test_pc_access_back_on_while_releasing[usb]` | PC Access off then straight on again: the PC keeps its medium. | passed | 20.33 s |
-| `hardware_tests/test_storage_pc.py::test_medium_changed_seen[sd]` | PC Access off, the firmware changes a file, PC Access on: Linux reads the new content rather than its cache. 5 times. | passed | 51.79 s |
-| `hardware_tests/test_storage_pc.py::test_medium_changed_seen[usb]` | PC Access off, the firmware changes a file, PC Access on: Linux reads the new content rather than its cache. 5 times. | passed | 64.68 s |
-| `hardware_tests/test_storage_pc.py::test_pc_access_resets_at_start` | Real EEPROM: PC Access saved on is off again after SYST:REB and after an SWD reset. | passed | 24.87 s |
-| `hardware_tests/test_storage_pc.py::test_pc_access_survives_removal[sd]` | On, then the medium is taken out and put back: still on, and the PC gets it. | passed | 26.84 s |
-| `hardware_tests/test_storage_pc.py::test_pc_access_survives_removal[usb]` | On, then the medium is taken out and put back: still on, and the PC gets it. | passed | 18.62 s |
-| `hardware_tests/test_storage_pc.py::test_pc_eject[sd]` | Ejected on the PC: no medium, PC Access stays on and GTE doesn't take it. Switching PC Access off then gives it to GTE at once; on again, the PC has it. | passed | 16.10 s |
-| `hardware_tests/test_storage_pc.py::test_pc_eject[usb]` | Ejected on the PC: no medium, PC Access stays on and GTE doesn't take it. Switching PC Access off then gives it to GTE at once; on again, the PC has it. | passed | 17.91 s |
-| `hardware_tests/test_storage_pc.py::test_bytes_used_while_pc_owns[sd]` | Bytes used follows a file the PC wrote within 70 s, and looking writes nothing (the drive's first 4 MiB, which hold the FATs' start, don't change). | passed | 73.54 s |
-| `hardware_tests/test_storage_pc.py::test_bytes_used_while_pc_owns[usb]` | Bytes used follows a file the PC wrote within 70 s, and looking writes nothing (the drive's first 4 MiB, which hold the FATs' start, don't change). | passed | 76.32 s |
-| `hardware_tests/test_storage_pc.py::test_pc_writes[sd]` | 16 MiB of random data written on the PC, remounted and read back; the firmware then reads the same. | passed | 77.27 s |
-| `hardware_tests/test_storage_pc.py::test_pc_writes[usb]` | 16 MiB of random data written on the PC, remounted and read back; the firmware then reads the same. | passed | 102.35 s |
-| `hardware_tests/test_storage_pc.py::test_throughput_write[sd]` | At least 400 KiB/s written to the Volume from the PC, with fsync. | passed | 26.37 s |
-| `hardware_tests/test_storage_pc.py::test_throughput_write[usb]` | At least 400 KiB/s written to the Volume from the PC, with fsync. | passed | 31.85 s |
-| `hardware_tests/test_storage_pc.py::test_throughput_read[sd]` | At least 600 KiB/s read from the SD card, 450 KiB/s from the stick. | passed | 31.83 s |
-| `hardware_tests/test_storage_pc.py::test_throughput_read[usb]` | At least 600 KiB/s read from the SD card, 450 KiB/s from the stick. | passed | 42.25 s |
-| `hardware_tests/test_storage_pc.py::test_both_drives_at_once` | Both drives read and written for 60 s: no errors, no missed check-in. | passed | 89.61 s |
-| `hardware_tests/test_storage_pc.py::test_scpi_during_transfers` | While both drives are busy, every \*IDN? on USB is answered in &lt; 250 ms. | passed | 50.96 s |
-| `hardware_tests/test_storage_pc.py::test_tcp_scpi_during_transfers` | The same over TCP. | passed | 41.93 s |
-| `hardware_tests/test_storage_pc.py::test_lcd_during_transfers` | While both drives are busy, key presses act and frames are flushed. | passed | 34.77 s |
-| `hardware_tests/test_storage_pc.py::test_pc_connected_status` | pcConnected is 1 while the PC has the device configured and 0 once it deconfigures it, read over TCP. | passed | 4.02 s |
-| `hardware_tests/test_storage_pc.py::test_restart_during_transfer[sd]` | SYST:REB while the PC is writing: the PC gets an error, the board comes back, and Linux can check the Volume and write to it again. | passed | 31.74 s |
-| `hardware_tests/test_storage_pc.py::test_restart_during_transfer[usb]` | SYST:REB while the PC is writing: the PC gets an error, the board comes back, and Linux can check the Volume and write to it again. | passed | 50.78 s |
-| `hardware_tests/test_storage_pc.py::test_read_past_the_end[sd]` | A read past the end of the medium fails, without a Warning or losing the medium; the last block reads. | passed | 9.25 s |
-| `hardware_tests/test_storage_pc.py::test_read_past_the_end[usb]` | A read past the end of the medium fails, without a Warning or losing the medium; the last block reads. | passed | 10.41 s |
+| `hardware_tests/test_storage_format.py::test_format_offered_only_while_gte_owns` | The Format row isn't there while PC Access is on. | passed | 10.68 s |
+| `hardware_tests/test_storage_format.py::test_pc_access_indicator` | The LCD's PC Access indicator (top right) shows only while a Volume has PC Access on. | passed | 13.94 s |
+| `hardware_tests/test_storage_format.py::test_storage_page[sd]` | The Storage page has rows for the Volume, and they follow it. | passed | 8.97 s |
+| `hardware_tests/test_storage_format.py::test_storage_page[usb]` | The Storage page has rows for the Volume, and they follow it. | passed | 9.78 s |
+| `hardware_tests/test_storage_format.py::test_format_medium_removed[sd]` | Removed part-way: a Warning, the overlay closes and the Volume is absent. Put back it is there again (perhaps unusable), and another Format works. | passed | 6.17 s |
+| `hardware_tests/test_storage_format.py::test_format_medium_removed[usb]` | Removed part-way: a Warning, the overlay closes and the Volume is absent. Put back it is there again (perhaps unusable), and another Format works. | passed | 15.84 s |
+| `hardware_tests/test_storage_pc.py::test_descriptors` | Two removable drives with their own names, drive 0 the SD card and drive 1 the USB stick, whether the Volume is GTE's, the PC's or absent. | passed | 19.00 s |
+| `hardware_tests/test_storage_pc.py::test_no_medium_by_default[sd]` | GTE owns the Volume after a restart: the drive is there with no medium. | passed | 4.76 s |
+| `hardware_tests/test_storage_pc.py::test_no_medium_by_default[usb]` | GTE owns the Volume after a restart: the drive is there with no medium. | passed | 4.71 s |
+| `hardware_tests/test_storage_pc.py::test_pc_access_on[sd]` | PC Access on: the drive has its medium within 5 s and is writable, the other drive stays empty, and the firmware refuses to touch the files. | passed | 14.64 s |
+| `hardware_tests/test_storage_pc.py::test_pc_access_on[usb]` | PC Access on: the drive has its medium within 5 s and is writable, the other drive stays empty, and the firmware refuses to touch the files. | passed | 17.80 s |
+| `hardware_tests/test_storage_pc.py::test_pc_access_off[sd]` | PC Access off: no medium again, GTE mounts it no sooner than 2 s after the PC's last write, and the PC's files are there. | passed | 14.14 s |
+| `hardware_tests/test_storage_pc.py::test_pc_access_off[usb]` | PC Access off: no medium again, GTE mounts it no sooner than 2 s after the PC's last write, and the PC's files are there. | passed | 16.34 s |
+| `hardware_tests/test_storage_pc.py::test_pc_access_off_waits_for_writes[sd]` | Switched off while the PC is still writing: GTE waits for it, everything the PC had written is there, and Linux finds nothing wrong with the filesystem. | passed | 42.21 s |
+| `hardware_tests/test_storage_pc.py::test_pc_access_off_waits_for_writes[usb]` | Switched off while the PC is still writing: GTE waits for it, everything the PC had written is there, and Linux finds nothing wrong with the filesystem. | passed | 76.88 s |
+| `hardware_tests/test_storage_pc.py::test_release_has_a_limit[sd]` | A PC that never stops writing loses the drive 30 s after PC Access goes off. | passed | 39.97 s |
+| `hardware_tests/test_storage_pc.py::test_release_has_a_limit[usb]` | A PC that never stops writing loses the drive 30 s after PC Access goes off. | passed | 41.57 s |
+| `hardware_tests/test_storage_pc.py::test_pc_access_back_on_while_releasing[sd]` | PC Access off then straight on again: the PC keeps its medium. | passed | 17.66 s |
+| `hardware_tests/test_storage_pc.py::test_pc_access_back_on_while_releasing[usb]` | PC Access off then straight on again: the PC keeps its medium. | passed | 20.88 s |
+| `hardware_tests/test_storage_pc.py::test_medium_changed_seen[sd]` | PC Access off, the firmware changes a file, PC Access on: Linux reads the new content rather than its cache. 5 times. | passed | 54.14 s |
+| `hardware_tests/test_storage_pc.py::test_medium_changed_seen[usb]` | PC Access off, the firmware changes a file, PC Access on: Linux reads the new content rather than its cache. 5 times. | passed | 66.69 s |
+| `hardware_tests/test_storage_pc.py::test_pc_access_resets_at_start` | Real EEPROM: PC Access saved on is off again after SYST:REB and after an SWD reset. | passed | 24.73 s |
+| `hardware_tests/test_storage_pc.py::test_pc_access_survives_removal[sd]` | On, then the medium is taken out and put back: still on, and the PC gets it. | passed | 27.34 s |
+| `hardware_tests/test_storage_pc.py::test_pc_access_survives_removal[usb]` | On, then the medium is taken out and put back: still on, and the PC gets it. | passed | 18.97 s |
+| `hardware_tests/test_storage_pc.py::test_pc_eject[sd]` | Ejected on the PC: no medium, PC Access stays on and GTE doesn't take it. Switching PC Access off then gives it to GTE at once; on again, the PC has it. | passed | 16.19 s |
+| `hardware_tests/test_storage_pc.py::test_pc_eject[usb]` | Ejected on the PC: no medium, PC Access stays on and GTE doesn't take it. Switching PC Access off then gives it to GTE at once; on again, the PC has it. | passed | 18.32 s |
+| `hardware_tests/test_storage_pc.py::test_bytes_used_while_pc_owns[sd]` | Bytes used follows a file the PC wrote within 70 s, and looking writes nothing (the drive's first 4 MiB, which hold the FATs' start, don't change). | passed | 74.58 s |
+| `hardware_tests/test_storage_pc.py::test_bytes_used_while_pc_owns[usb]` | Bytes used follows a file the PC wrote within 70 s, and looking writes nothing (the drive's first 4 MiB, which hold the FATs' start, don't change). | passed | 76.49 s |
+| `hardware_tests/test_storage_pc.py::test_pc_writes[sd]` | 16 MiB of random data written on the PC, remounted and read back; the firmware then reads the same. | passed | 82.13 s |
+| `hardware_tests/test_storage_pc.py::test_pc_writes[usb]` | 16 MiB of random data written on the PC, remounted and read back; the firmware then reads the same. | passed | 109.44 s |
+| `hardware_tests/test_storage_pc.py::test_throughput_write[sd]` | At least 400 KiB/s written to the Volume from the PC, with fsync. | passed | 28.03 s |
+| `hardware_tests/test_storage_pc.py::test_throughput_write[usb]` | At least 400 KiB/s written to the Volume from the PC, with fsync. | passed | 34.38 s |
+| `hardware_tests/test_storage_pc.py::test_throughput_read[sd]` | At least 600 KiB/s read from the SD card, 450 KiB/s from the stick. | passed | 33.41 s |
+| `hardware_tests/test_storage_pc.py::test_throughput_read[usb]` | At least 600 KiB/s read from the SD card, 450 KiB/s from the stick. | passed | 44.17 s |
+| `hardware_tests/test_storage_pc.py::test_both_drives_at_once` | Both drives read and written for 60 s: no errors, no missed check-in. | passed | 95.50 s |
+| `hardware_tests/test_storage_pc.py::test_pc_connected_status` | pcConnected is 1 while the PC has the device configured and 0 once it deconfigures it, read over TCP. | passed | 4.08 s |
+| `hardware_tests/test_storage_pc.py::test_restart_during_transfer[sd]` | SYST:REB while the PC is writing: the PC gets an error, the board comes back, and Linux can check the Volume and write to it again. | passed | 33.30 s |
+| `hardware_tests/test_storage_pc.py::test_restart_during_transfer[usb]` | SYST:REB while the PC is writing: the PC gets an error, the board comes back, and Linux can check the Volume and write to it again. | passed | 54.85 s |
+| `hardware_tests/test_storage_pc.py::test_read_past_the_end[sd]` | A read past the end of the medium fails, without a Warning or losing the medium; the last block reads. | passed | 9.51 s |
+| `hardware_tests/test_storage_pc.py::test_read_past_the_end[usb]` | A read past the end of the medium fails, without a Warning or losing the medium; the last block reads. | passed | 10.62 s |
 | `hardware_tests/test_storage_pc.py::test_real_removal[sd]` | Pull the real SD card or USB stick, then refit it: Absent, then GTE, and no Warning. | skipped | 0.00 s |
 | `hardware_tests/test_storage_pc.py::test_real_removal[usb]` | Pull the real SD card or USB stick, then refit it: Absent, then GTE, and no Warning. | skipped | 0.00 s |
-| `hardware_tests/test_usb_device.py::test_enumerates_core` | Core firmware: CAFE:4004, M0WUT, "GTE Core", serial = the UID read over SWD, bcdDevice = Core version, one CDC ACM and one MSC interface; within the timeout of a reset. | passed | 14.56 s |
-| `hardware_tests/test_usb_device.py::test_enumerates_application` | The test Application: Product = its Instrument name; the rest as for Core. | passed | 14.56 s |
-| `hardware_tests/test_usb_device.py::test_reenumerates_after_reset` | Three SWD resets in a row: each time the CDC port comes back and answers. | passed | 10.77 s |
-| `hardware_tests/test_usb_device.py::test_cdc_soak` | 2,000 back-to-back queries: every reply complete and correct. | passed | 7.83 s |
-| `hardware_tests/test_web_access.py::test_no_password_refuses_everything` | As delivered, with no password: every protected route is refused, and nothing logs in. | passed | 4.28 s |
-| `hardware_tests/test_web_access.py::test_set_first_password` | Too short or too long is refused; a good one works, once only, and logs in. | passed | 4.93 s |
-| `hardware_tests/test_web_access.py::test_longest_password` | 31 characters, including ones JSON escapes and non-ASCII, set and used. | passed | 3.77 s |
-| `hardware_tests/test_web_access.py::test_first_password_cross_site` | Another web site's page can't set the first password. | passed | 3.82 s |
-| `hardware_tests/test_web_access.py::test_guarded` | Password set, not logged in: every protected route is refused with 401, /config goes to the login page, and nothing is changed or revealed. | passed | 4.42 s |
+| `hardware_tests/test_usb_device.py::test_enumerates_core` | Core firmware: CAFE:4004, M0WUT, "GTE Core", serial = the UID read over SWD, bcdDevice = Core version, one CDC ACM and one MSC interface; within the timeout of a reset. | passed | 38.35 s |
+| `hardware_tests/test_usb_device.py::test_enumerates_application` | The test Application: Product = its Instrument name; the rest as for Core. | passed | 19.70 s |
+| `hardware_tests/test_usb_device.py::test_reenumerates_after_reset` | Three SWD resets in a row: each time the CDC port comes back and answers. | passed | 10.78 s |
+| `hardware_tests/test_web_access.py::test_no_password_refuses_everything` | As delivered, with no password: every protected route is refused, and nothing logs in. | passed | 21.46 s |
+| `hardware_tests/test_web_access.py::test_set_first_password` | Too short or too long is refused; a good one works, once only, and logs in. | passed | 3.87 s |
+| `hardware_tests/test_web_access.py::test_longest_password` | 31 characters, including ones JSON escapes and non-ASCII, set and used. | passed | 3.82 s |
+| `hardware_tests/test_web_access.py::test_first_password_cross_site` | Another web site's page can't set the first password. | passed | 3.77 s |
+| `hardware_tests/test_web_access.py::test_guarded` | Password set, not logged in: every protected route is refused with 401, /config goes to the login page, and nothing is changed or revealed. | passed | 4.22 s |
 | `hardware_tests/test_web_access.py::test_allowed_when_logged_in` | The same routes work once logged in (restarts are tested elsewhere). | passed | 3.82 s |
-| `hardware_tests/test_web_access.py::test_still_open` | Read-only API calls and the Application's page need no login. | passed | 3.87 s |
-| `hardware_tests/test_web_access.py::test_login_logout` | The cookie is HttpOnly and SameSite=Strict; a wrong password gives none; logout kills it. | passed | 3.77 s |
-| `hardware_tests/test_web_access.py::test_forged_cookie` | Made-up, truncated, extended and empty cookies are refused; tokens differ at each login. | passed | 3.82 s |
-| `hardware_tests/test_web_access.py::test_session_idle` | A login ends after its idle time (3 s here). Using it keeps it alive; what a page asks for by itself, about once a second, doesn't. | passed | 16.96 s |
-| `hardware_tests/test_web_access.py::test_session_ends_at_restart` | The password survives a restart; logins don't. | passed | 19.64 s |
-| `hardware_tests/test_web_access.py::test_password_change_ends_sessions` | Changing the password, over SCPI or the web, ends every session. | passed | 14.61 s |
-| `hardware_tests/test_web_access.py::test_password_rules` | Shorter than 8 characters is refused over SCPI and the web alike. | passed | 3.87 s |
-| `hardware_tests/test_web_access.py::test_too_many_sessions` | Four logins work at once; a fifth ends the least recently used. | passed | 5.17 s |
-| `hardware_tests/test_web_access.py::test_guessing_slowed` | After 5 wrong passwords every login is refused for 30 s, even the right one; other requests aren't delayed, existing logins still work, and there is no Warning. | passed | 34.84 s |
-| `hardware_tests/test_web_access.py::test_wrong_logins_forgotten` | A right password starts the count again. | passed | 3.82 s |
-| `hardware_tests/test_web_access.py::test_cross_site_write_refused` | A POST from another site's page, or that isn't JSON, changes nothing, even with the cookie. | passed | 3.77 s |
+| `hardware_tests/test_web_access.py::test_still_open` | Read-only API calls and the Application's page need no login. | passed | 3.92 s |
+| `hardware_tests/test_web_access.py::test_login_logout` | The cookie is HttpOnly and SameSite=Strict; a wrong password gives none; logout kills it. | passed | 4.87 s |
+| `hardware_tests/test_web_access.py::test_forged_cookie` | Made-up, truncated, extended and empty cookies are refused; tokens differ at each login. | passed | 3.72 s |
+| `hardware_tests/test_web_access.py::test_session_idle` | A login ends after its idle time (3 s here). Using it keeps it alive; what a page asks for by itself, about once a second, doesn't. | passed | 16.95 s |
+| `hardware_tests/test_web_access.py::test_session_ends_at_restart` | The password survives a restart; logins don't. | passed | 24.72 s |
+| `hardware_tests/test_web_access.py::test_password_change_ends_sessions` | Changing the password, over SCPI or the web, ends every session. | passed | 14.44 s |
+| `hardware_tests/test_web_access.py::test_password_rules` | Shorter than 8 characters is refused over SCPI and the web alike. | passed | 3.82 s |
+| `hardware_tests/test_web_access.py::test_too_many_sessions` | Four logins work at once; a fifth ends the least recently used. | passed | 4.12 s |
+| `hardware_tests/test_web_access.py::test_guessing_slowed` | After 5 wrong passwords every login is refused for 30 s, even the right one; other requests aren't delayed, existing logins still work, and there is no Warning. | passed | 34.85 s |
+| `hardware_tests/test_web_access.py::test_wrong_logins_forgotten` | A right password starts the count again. | passed | 4.97 s |
+| `hardware_tests/test_web_access.py::test_cross_site_write_refused` | A POST from another site's page, or that isn't JSON, changes nothing, even with the cookie. | passed | 3.67 s |
 | `hardware_tests/test_web_access.py::test_foreign_host_refused` | Only the address and the hostname (with or without a domain) are answered. | passed | 3.87 s |
-| `hardware_tests/test_web_access.py::test_password_recovery` | A forgotten password is cleared over SCPI; the next visitor sets a new one. | passed | 3.82 s |
-| `hardware_tests/test_web_access.py::test_defaults_clear_password` | Resetting WEB to its defaults clears the password and ends every login. | passed | 3.82 s |
-| `hardware_tests/test_web_access.py::test_scpi_tcp_still_open` | SCPI over TCP needs no password. | passed | 3.87 s |
+| `hardware_tests/test_web_access.py::test_password_recovery` | A forgotten password is cleared over SCPI; the next visitor sets a new one. | passed | 3.87 s |
+| `hardware_tests/test_web_access.py::test_defaults_clear_password` | Resetting WEB to its defaults clears the password and ends every login. | passed | 3.77 s |
+| `hardware_tests/test_web_access.py::test_scpi_tcp_still_open` | SCPI over TCP needs no password. | passed | 3.92 s |
 | `hardware_tests/test_web_api.py::test_services_complete` | Every Service in ServiceId order, with every Config Parameter and Status Value: ids, labels, limits and values all as SCPI reports them. | passed | 3.97 s |
-| `hardware_tests/test_web_api.py::test_parameter_description` | One of each type, in full. | passed | 3.92 s |
-| `hardware_tests/test_web_api.py::test_text_unchanged` | Quotes, backslashes, control characters and non-ASCII text come back as they were written, in strict JSON. | passed | 4.17 s |
+| `hardware_tests/test_web_api.py::test_parameter_description` | One of each type, in full. | passed | 4.87 s |
+| `hardware_tests/test_web_api.py::test_text_unchanged` | Quotes, backslashes, control characters and non-ASCII text come back as they were written, in strict JSON. | passed | 3.97 s |
 | `hardware_tests/test_web_api.py::test_not_utf8` | Bytes that aren't UTF-8 (set over SCPI) become U+FFFD; the JSON stays valid. | passed | 3.97 s |
-| `hardware_tests/test_web_api.py::test_secret_never_returned` | A secret's value is in no reply and on no UART line; only whether one is set. | passed | 3.97 s |
-| `hardware_tests/test_web_api.py::test_status_one_service` | One Service's Status Values equal SCPI's; the display text is for people. | passed | 3.77 s |
+| `hardware_tests/test_web_api.py::test_secret_never_returned` | A secret's value is in no reply and on no UART line; only whether one is set. | passed | 4.92 s |
+| `hardware_tests/test_web_api.py::test_status_one_service` | One Service's Status Values equal SCPI's; the display text is for people. | passed | 4.87 s |
 | `hardware_tests/test_web_api.py::test_status_errors` | A missing or malformed service is 400; an unknown one is 404. | passed | 3.82 s |
-| `hardware_tests/test_web_api.py::test_status_live` | A value changed over SCPI is in the next reply. | passed | 3.87 s |
-| `hardware_tests/test_web_api.py::test_not_a_number` | A Status Value that isn't finite is null, shown as text. | passed | 4.87 s |
-| `hardware_tests/test_web_api.py::test_summary` | The Instrument's name; the Warning count and restart-needed flag as they change. | passed | 3.87 s |
-| `hardware_tests/test_web_api.py::test_services_while_changing` | /api/services stays valid, strict JSON while values change at 1 kHz. | passed | 4.32 s |
-| `hardware_tests/test_web_api.py::test_system` | Versions and serial number as \*IDN? gives them; the MAC as NETWORK does. | passed | 3.83 s |
+| `hardware_tests/test_web_api.py::test_status_live` | A value changed over SCPI is in the next reply. | passed | 3.62 s |
+| `hardware_tests/test_web_api.py::test_not_a_number` | A Status Value that isn't finite is null, shown as text. | passed | 3.82 s |
+| `hardware_tests/test_web_api.py::test_summary` | The Instrument's name; the Warning count and restart-needed flag as they change. | passed | 4.92 s |
+| `hardware_tests/test_web_api.py::test_services_while_changing` | /api/services stays valid, strict JSON while values change at 1 kHz. | passed | 5.52 s |
+| `hardware_tests/test_web_api.py::test_system` | Versions and serial number as \*IDN? gives them; the MAC as NETWORK does. | passed | 3.67 s |
 | `hardware_tests/test_web_api.py::test_config_set[count-20-20-20]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.87 s |
-| `hardware_tests/test_web_api.py::test_config_set[count-25-25-25]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 4.92 s |
-| `hardware_tests/test_web_api.py::test_config_set[gain-3.5-3.5-3.5]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.82 s |
-| `hardware_tests/test_web_api.py::test_config_set[gain-4.0-4.0-4]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 5.02 s |
-| `hardware_tests/test_web_api.py::test_config_set[enabled-False-0-False]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.92 s |
-| `hardware_tests/test_web_api.py::test_config_set[enabled-ON-1-True]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.82 s |
-| `hardware_tests/test_web_api.py::test_config_set[name-Web name-Web name-Web name]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.87 s |
-| `hardware_tests/test_web_api.py::test_config_set[mode-FAST-FAST-FAST]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.82 s |
-| `hardware_tests/test_web_api.py::test_config_set[address-10.1.2.3-10.1.2.3-10.1.2.3]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 4.92 s |
-| `hardware_tests/test_web_api.py::test_config_persists` | One value of each type set from the web is in the EEPROM: still there after a restart. | passed | 19.88 s |
-| `hardware_tests/test_web_api.py::test_config_refused[count-105-Out of range 0 to 100]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 14.61 s |
-| `hardware_tests/test_web_api.py::test_config_refused[count-12-Must be a multiple of 5 from 0]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.87 s |
-| `hardware_tests/test_web_api.py::test_config_refused[count-abc-Not an integer]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 4.92 s |
-| `hardware_tests/test_web_api.py::test_config_refused[count-10.5-Not an integer]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 4.92 s |
-| `hardware_tests/test_web_api.py::test_config_refused[count-None-value: the new value]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.97 s |
-| `hardware_tests/test_web_api.py::test_config_refused[gain-9.0-Gain above 8 dB needs Enabled OFF]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.82 s |
-| `hardware_tests/test_web_api.py::test_config_refused[gain-nan-Not a number]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.87 s |
-| `hardware_tests/test_web_api.py::test_config_refused[enabled-maybe-Not ON or OFF]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 4.92 s |
+| `hardware_tests/test_web_api.py::test_config_set[count-25-25-25]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.82 s |
+| `hardware_tests/test_web_api.py::test_config_set[gain-3.5-3.5-3.5]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 4.92 s |
+| `hardware_tests/test_web_api.py::test_config_set[gain-4.0-4.0-4]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.82 s |
+| `hardware_tests/test_web_api.py::test_config_set[enabled-False-0-False]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.82 s |
+| `hardware_tests/test_web_api.py::test_config_set[enabled-ON-1-True]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 4.93 s |
+| `hardware_tests/test_web_api.py::test_config_set[name-Web name-Web name-Web name]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.77 s |
+| `hardware_tests/test_web_api.py::test_config_set[mode-FAST-FAST-FAST]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.88 s |
+| `hardware_tests/test_web_api.py::test_config_set[address-10.1.2.3-10.1.2.3-10.1.2.3]` | Each type applies at once, with its side effect, and reads back over SCPI. | passed | 3.82 s |
+| `hardware_tests/test_web_api.py::test_config_persists` | One value of each type set from the web is in the EEPROM: still there after a restart. | passed | 19.89 s |
+| `hardware_tests/test_web_api.py::test_config_refused[count-105-Out of range 0 to 100]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 14.41 s |
+| `hardware_tests/test_web_api.py::test_config_refused[count-12-Must be a multiple of 5 from 0]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.82 s |
+| `hardware_tests/test_web_api.py::test_config_refused[count-abc-Not an integer]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.88 s |
+| `hardware_tests/test_web_api.py::test_config_refused[count-10.5-Not an integer]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.82 s |
+| `hardware_tests/test_web_api.py::test_config_refused[count-None-value: the new value]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.82 s |
+| `hardware_tests/test_web_api.py::test_config_refused[gain-9.0-Gain above 8 dB needs Enabled OFF]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 4.93 s |
+| `hardware_tests/test_web_api.py::test_config_refused[gain-nan-Not a number]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.77 s |
+| `hardware_tests/test_web_api.py::test_config_refused[enabled-maybe-Not ON or OFF]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 4.93 s |
 | `hardware_tests/test_web_api.py::test_config_refused[name-xxxxxxxxxxxxxxxxx-Longer than 16 characters]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.77 s |
-| `hardware_tests/test_web_api.py::test_config_refused[name-long]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.77 s |
-| `hardware_tests/test_web_api.py::test_config_refused[mode-BOGUS-Not one of the allowed values]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.92 s |
-| `hardware_tests/test_web_api.py::test_config_refused[address-1.2.3-Not an IPv4 address]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.82 s |
-| `hardware_tests/test_web_api.py::test_config_bad_requests` | Unknown Services and parameters are 404; missing members are 400. | passed | 3.82 s |
-| `hardware_tests/test_web_api.py::test_config_reset_mode` | A Reset-mode parameter is saved, not applied: the reply says a restart is needed. | passed | 3.82 s |
-| `hardware_tests/test_web_api.py::test_config_from_both` | The web and SCPI setting one text 200 times each: it is always one of the two, never a mix. | failed | 10.22 s |
-| `hardware_tests/test_web_api.py::test_defaults` | One Service goes back to its defaults; others don't change. | passed | 3.92 s |
-| `hardware_tests/test_web_api.py::test_warnings_list` | Each active Warning with its code, message, text, source and time, as logged. | passed | 4.92 s |
-| `hardware_tests/test_web_api.py::test_warnings_clear` | Clear one, clear one that isn't active, clear all. | passed | 3.77 s |
+| `hardware_tests/test_web_api.py::test_config_refused[name-long]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.88 s |
+| `hardware_tests/test_web_api.py::test_config_refused[mode-BOGUS-Not one of the allowed values]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 3.82 s |
+| `hardware_tests/test_web_api.py::test_config_refused[address-1.2.3-Not an IPv4 address]` | Each refusal is 400 with the reason SCPI gives, and nothing changes. | passed | 4.93 s |
+| `hardware_tests/test_web_api.py::test_config_bad_requests` | Unknown Services and parameters are 404; missing members are 400. | passed | 3.72 s |
+| `hardware_tests/test_web_api.py::test_config_reset_mode` | A Reset-mode parameter is saved, not applied: the reply says a restart is needed. | passed | 3.83 s |
+| `hardware_tests/test_web_api.py::test_config_from_both` | The web and SCPI setting one text 200 times each: it is always one of the two, never a mix. | passed | 10.99 s |
+| `hardware_tests/test_web_api.py::test_defaults` | One Service goes back to its defaults; others don't change. | passed | 3.68 s |
+| `hardware_tests/test_web_api.py::test_warnings_list` | Each active Warning with its code, message, text, source and time, as logged. | passed | 4.98 s |
+| `hardware_tests/test_web_api.py::test_warnings_clear` | Clear one, clear one that isn't active, clear all. | passed | 3.72 s |
 | `hardware_tests/test_web_api.py::test_warnings_reraised` | A Warning whose condition is still present comes back after being cleared. | passed | 4.37 s |
-| `hardware_tests/test_web_api.py::test_reboot` | The reply arrives whole before the restart; the reset reason is software; every login has ended. | passed | 7.54 s |
-| `hardware_tests/test_web_api.py::test_factory_reset` | Needs {"confirm":"ERASE"}; then every Service is at its defaults, and the password has to be set again. | passed | 21.50 s |
+| `hardware_tests/test_web_api.py::test_reboot` | The reply arrives whole before the restart; the reset reason is software; every login has ended. | passed | 6.50 s |
+| `hardware_tests/test_web_api.py::test_factory_reset` | Needs {"confirm":"ERASE"}; then every Service is at its defaults, and the password has to be set again. | passed | 21.01 s |
 | `hardware_tests/test_web_api.py::test_app_endpoints` | The test Application's own endpoints: a query, a body, a long reply, and its errors. | passed | 14.41 s |
-| `hardware_tests/test_web_files.py::test_volumes` | Presence, capacity, used space and PC Access as SCPI reports them. | passed | 5.92 s |
-| `hardware_tests/test_web_files.py::test_absent_volume[sd]` | A removed Volume is "absent", with no space; its files give the reason; it comes back when refitted. | passed | 5.38 s |
-| `hardware_tests/test_web_files.py::test_absent_volume[usb]` | A removed Volume is "absent", with no space; its files give the reason; it comes back when refitted. | passed | 6.38 s |
-| `hardware_tests/test_web_files.py::test_listing[sd]` | Names (long, non-ASCII, with URL characters), sizes and folders as Linux wrote them; an empty folder is empty. | passed | 24.05 s |
-| `hardware_tests/test_web_files.py::test_listing[usb]` | Names (long, non-ASCII, with URL characters), sizes and folders as Linux wrote them; an empty folder is empty. | passed | 32.00 s |
-| `hardware_tests/test_web_files.py::test_listing_long[sd]` | 500 files with long names in one folder: each once. | passed | 79.53 s |
-| `hardware_tests/test_web_files.py::test_listing_long[usb]` | 500 files with long names in one folder: each once. | passed | 103.66 s |
-| `hardware_tests/test_web_files.py::test_download[sd]` | Empty, 1 byte, just around a sector and 5 MiB: the SHA-256 of what Linux wrote, with the right length and name. | passed | 32.89 s |
-| `hardware_tests/test_web_files.py::test_download[usb]` | Empty, 1 byte, just around a sector and 5 MiB: the SHA-256 of what Linux wrote, with the right length and name. | passed | 40.95 s |
-| `hardware_tests/test_web_files.py::test_download_speed[sd]` | At least 200 KiB/s. | passed | 28.11 s |
-| `hardware_tests/test_web_files.py::test_download_speed[usb]` | At least 200 KiB/s. | passed | 35.36 s |
-| `hardware_tests/test_web_files.py::test_two_downloads` | One from each Volume at once: both right, SCPI answers within 250 ms, and no missed check-in. | passed | 50.01 s |
-| `hardware_tests/test_web_files.py::test_download_interrupted[client-sd]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 44.65 s |
-| `hardware_tests/test_web_files.py::test_download_interrupted[client-usb]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 55.80 s |
-| `hardware_tests/test_web_files.py::test_download_interrupted[removed-sd]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 44.05 s |
-| `hardware_tests/test_web_files.py::test_download_interrupted[removed-usb]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 57.31 s |
-| `hardware_tests/test_web_files.py::test_download_interrupted[pc_access-sd]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 43.99 s |
-| `hardware_tests/test_web_files.py::test_download_interrupted[pc_access-usb]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 54.69 s |
-| `hardware_tests/test_web_files.py::test_bad_paths` | Climbing out, missing, a folder as a file, a file as a folder, bad characters, unknown or no Volume: each refused. | passed | 14.99 s |
-| `hardware_tests/test_web_files.py::test_pc_access[sd]` | Switched on and off from the web. While on, listing and download say why not, and the other Volume carries on. | passed | 17.26 s |
-| `hardware_tests/test_web_files.py::test_pc_access[usb]` | Switched on and off from the web. While on, listing and download say why not, and the other Volume carries on. | passed | 20.08 s |
-| `hardware_tests/test_web_files.py::test_format_refused` | Without the confirmation, for an unknown Volume, or with PC Access on: refused, and the files are still there. | passed | 17.41 s |
-| `hardware_tests/test_web_files.py::test_format[sd]` | Progress rises to 100 and the state says so; the Volume is then empty; the same over SCPI. | passed | 16.35 s |
-| `hardware_tests/test_web_files.py::test_format[usb]` | Progress rises to 100 and the state says so; the Volume is then empty; the same over SCPI. | passed | 26.37 s |
-| `hardware_tests/test_web_files.py::test_logging_shown` | Only the Volume being logged to says so, and Format isn't offered for it. | passed | 4.83 s |
-| `hardware_tests/test_web_files.py::test_refused_while_logging` | PC Access and Format are refused with Storage's own reason, and logging carries on. | passed | 6.03 s |
-| `hardware_tests/test_web_files.py::test_download_while_logging` | A data file being written downloads as far as its last flush, complete as far as it goes; logging at 100 rows/s loses no row and has no gap. | passed | 25.53 s |
-| `hardware_tests/test_web_pages.py::test_no_errors` | Every tab and page opens with no script error, no failed request, and nothing asked of any other host. | passed | 31.29 s |
-| `hardware_tests/test_web_pages.py::test_tabs` | One tab per Service in ServiceId order, by display name, then Warnings, Files and System; the tab survives a reload. | passed | 4.76 s |
-| `hardware_tests/test_web_pages.py::test_narrow_screen` | On a 400 px wide screen no page scrolls sideways. | passed | 24.81 s |
-| `hardware_tests/test_web_pages.py::test_edit_typed[count-25-25-25]` | A typed value is saved by Update (checked over SCPI) and shown as current. | passed | 4.12 s |
-| `hardware_tests/test_web_pages.py::test_edit_typed[gain-3.5-3.5-3.5 dB]` | A typed value is saved by Update (checked over SCPI) and shown as current. | passed | 4.07 s |
-| `hardware_tests/test_web_pages.py::test_edit_typed[name-From web-"From web"-From web]` | A typed value is saved by Update (checked over SCPI) and shown as current. | passed | 4.07 s |
-| `hardware_tests/test_web_pages.py::test_edit_typed[address-10.9.8.7-10.9.8.7-10.9.8.7]` | A typed value is saved by Update (checked over SCPI) and shown as current. | passed | 4.17 s |
-| `hardware_tests/test_web_pages.py::test_edit_chosen` | A checkbox for a boolean and a list for an enumeration, saved by Update. | passed | 5.48 s |
-| `hardware_tests/test_web_pages.py::test_current_follows_scpi` | A value set over SCPI meanwhile is there when its tab is shown again. | passed | 5.68 s |
-| `hardware_tests/test_web_pages.py::test_limits_shown` | Limits, step, unit and "needs a restart" beside each parameter. | passed | 4.07 s |
-| `hardware_tests/test_web_pages.py::test_edit_refused` | A refused value shows the Instrument's reason beside the row, and what was typed stays. | passed | 4.27 s |
-| `hardware_tests/test_web_pages.py::test_secret_row` | A secret shows only Set or Not set, in a password field that is emptied once saved. | passed | 5.58 s |
-| `hardware_tests/test_web_pages.py::test_defaults_button` | Reset to defaults asks first; Cancel does nothing; OK works and shows it. | passed | 4.53 s |
-| `hardware_tests/test_web_pages.py::test_hostile_text` | Text holding HTML and script is shown as text, in a parameter and in a Warning; nothing runs. | passed | 14.84 s |
-| `hardware_tests/test_web_pages.py::test_only_visible_tab_polled` | Only the visible tab's status and the summary are asked for, about once a second each; changing tab changes it; nothing while the page is hidden. | passed | 26.98 s |
-| `hardware_tests/test_web_pages.py::test_status_updates` | A value changed over SCPI shows within 2 s. | passed | 6.33 s |
-| `hardware_tests/test_web_pages.py::test_status_display_text` | Values show their display text: bytes, units, Yes and No. | passed | 4.02 s |
+| `hardware_tests/test_web_files.py::test_volumes` | Presence, capacity, used space and PC Access as SCPI reports them. | passed | 5.93 s |
+| `hardware_tests/test_web_files.py::test_absent_volume[sd]` | A removed Volume is "absent", with no space; its files give the reason; it comes back when refitted. | passed | 5.29 s |
+| `hardware_tests/test_web_files.py::test_absent_volume[usb]` | A removed Volume is "absent", with no space; its files give the reason; it comes back when refitted. | passed | 6.24 s |
+| `hardware_tests/test_web_files.py::test_listing[sd]` | Names (long, non-ASCII, with URL characters), sizes and folders as Linux wrote them; an empty folder is empty. | passed | 27.14 s |
+| `hardware_tests/test_web_files.py::test_listing[usb]` | Names (long, non-ASCII, with URL characters), sizes and folders as Linux wrote them; an empty folder is empty. | passed | 32.67 s |
+| `hardware_tests/test_web_files.py::test_listing_long[sd]` | 500 files with long names in one folder: each once. | passed | 80.34 s |
+| `hardware_tests/test_web_files.py::test_listing_long[usb]` | 500 files with long names in one folder: each once. | passed | 104.42 s |
+| `hardware_tests/test_web_files.py::test_download[sd]` | Empty, 1 byte, just around a sector and 5 MiB: the SHA-256 of what Linux wrote, with the right length and name. | passed | 35.42 s |
+| `hardware_tests/test_web_files.py::test_download[usb]` | Empty, 1 byte, just around a sector and 5 MiB: the SHA-256 of what Linux wrote, with the right length and name. | passed | 43.43 s |
+| `hardware_tests/test_web_files.py::test_download_speed[sd]` | At least 200 KiB/s. | passed | 30.19 s |
+| `hardware_tests/test_web_files.py::test_download_speed[usb]` | At least 200 KiB/s. | passed | 37.13 s |
+| `hardware_tests/test_web_files.py::test_two_downloads` | One from each Volume at once: both right, SCPI answers within 250 ms, and no missed check-in. | passed | 53.89 s |
+| `hardware_tests/test_web_files.py::test_download_interrupted[client-sd]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 48.35 s |
+| `hardware_tests/test_web_files.py::test_download_interrupted[client-usb]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 59.29 s |
+| `hardware_tests/test_web_files.py::test_download_interrupted[removed-sd]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 47.24 s |
+| `hardware_tests/test_web_files.py::test_download_interrupted[removed-usb]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 60.29 s |
+| `hardware_tests/test_web_files.py::test_download_interrupted[pc_access-sd]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 46.62 s |
+| `hardware_tests/test_web_files.py::test_download_interrupted[pc_access-usb]` | The client going away, the Volume being removed, and PC Access going on, all part-way: the download ends short, its file is closed, and the Volume can be handed over and used again. | passed | 57.96 s |
+| `hardware_tests/test_web_files.py::test_bad_paths` | Climbing out, missing, a folder as a file, a file as a folder, bad characters, unknown or no Volume: each refused. | passed | 15.65 s |
+| `hardware_tests/test_web_files.py::test_pc_access[sd]` | Switched on and off from the web. While on, listing and download say why not, and the other Volume carries on. | passed | 17.71 s |
+| `hardware_tests/test_web_files.py::test_pc_access[usb]` | Switched on and off from the web. While on, listing and download say why not, and the other Volume carries on. | passed | 20.58 s |
+| `hardware_tests/test_web_files.py::test_format_refused` | Without the confirmation, for an unknown Volume, or with PC Access on: refused, and the files are still there. | passed | 17.56 s |
+| `hardware_tests/test_web_files.py::test_format[sd]` | Progress rises to 100 and the state says so; the Volume is then empty; the same over SCPI. | passed | 16.56 s |
+| `hardware_tests/test_web_files.py::test_format[usb]` | Progress rises to 100 and the state says so; the Volume is then empty; the same over SCPI. | passed | 26.93 s |
+| `hardware_tests/test_web_files.py::test_logging_shown` | Only the Volume being logged to says so, and Format isn't offered for it. | passed | 4.93 s |
+| `hardware_tests/test_web_files.py::test_refused_while_logging` | PC Access and Format are refused with Storage's own reason, and logging carries on. | passed | 4.83 s |
+| `hardware_tests/test_web_files.py::test_download_while_logging` | A data file being written downloads as far as its last flush, complete as far as it goes; logging at 100 rows/s loses no row and has no gap. | passed | 25.22 s |
+| `hardware_tests/test_web_pages.py::test_no_errors` | Every tab and page opens with no script error, no failed request, and nothing asked of any other host. | passed | 31.21 s |
+| `hardware_tests/test_web_pages.py::test_tabs` | One tab per Service in ServiceId order, by display name, then Warnings, Files and System; the tab survives a reload. | passed | 4.52 s |
+| `hardware_tests/test_web_pages.py::test_narrow_screen` | On a 400 px wide screen no page scrolls sideways. | passed | 25.96 s |
+| `hardware_tests/test_web_pages.py::test_edit_typed[count-25-25-25]` | A typed value is saved by Update (checked over SCPI) and shown as current. | passed | 4.23 s |
+| `hardware_tests/test_web_pages.py::test_edit_typed[gain-3.5-3.5-3.5 dB]` | A typed value is saved by Update (checked over SCPI) and shown as current. | passed | 5.28 s |
+| `hardware_tests/test_web_pages.py::test_edit_typed[name-From web-"From web"-From web]` | A typed value is saved by Update (checked over SCPI) and shown as current. | passed | 4.18 s |
+| `hardware_tests/test_web_pages.py::test_edit_typed[address-10.9.8.7-10.9.8.7-10.9.8.7]` | A typed value is saved by Update (checked over SCPI) and shown as current. | passed | 4.08 s |
+| `hardware_tests/test_web_pages.py::test_edit_chosen` | A checkbox for a boolean and a list for an enumeration, saved by Update. | passed | 5.43 s |
+| `hardware_tests/test_web_pages.py::test_current_follows_scpi` | A value set over SCPI meanwhile is there when its tab is shown again. | passed | 5.63 s |
+| `hardware_tests/test_web_pages.py::test_limits_shown` | Limits, step, unit and "needs a restart" beside each parameter. | passed | 4.03 s |
+| `hardware_tests/test_web_pages.py::test_edit_refused` | A refused value shows the Instrument's reason beside the row, and what was typed stays. | passed | 4.23 s |
+| `hardware_tests/test_web_pages.py::test_secret_row` | A secret shows only Set or Not set, in a password field that is emptied once saved. | passed | 4.33 s |
+| `hardware_tests/test_web_pages.py::test_defaults_button` | Reset to defaults asks first; Cancel does nothing; OK works and shows it. | passed | 5.48 s |
+| `hardware_tests/test_web_pages.py::test_hostile_text` | Text holding HTML and script is shown as text, in a parameter and in a Warning; nothing runs. | passed | 14.69 s |
+| `hardware_tests/test_web_pages.py::test_only_visible_tab_polled` | Only the visible tab's status and the summary are asked for, about once a second each; changing tab changes it; nothing while the page is hidden. | passed | 25.82 s |
+| `hardware_tests/test_web_pages.py::test_status_updates` | A value changed over SCPI shows within 2 s. | passed | 6.14 s |
+| `hardware_tests/test_web_pages.py::test_status_display_text` | Values show their display text: bytes, units, Yes and No. | passed | 4.03 s |
 | `hardware_tests/test_web_pages.py::test_charts` | A chart for each numeric Status Value and none for the others. It gains a point a second, keeps its history when another tab is shown, and starts again after a reload. | passed | 12.88 s |
-| `hardware_tests/test_web_pages.py::test_chart_gap` | A value that isn't a number leaves a gap, not an error. | passed | 6.13 s |
-| `hardware_tests/test_web_pages.py::test_top_bar[/config]` | The Instrument's name, the Warning count (a link to Warnings), Settings, and the restart banner, on /config and on the test Application's page. | passed | 5.93 s |
-| `hardware_tests/test_web_pages.py::test_top_bar[/]` | The Instrument's name, the Warning count (a link to Warnings), Settings, and the restart banner, on /config and on the test Application's page. | passed | 6.18 s |
-| `hardware_tests/test_web_pages.py::test_banner_reboot` | The restart banner's Reboot asks, then restarts; Cancel does nothing. | passed | 6.58 s |
-| `hardware_tests/test_web_pages.py::test_application_page` | The test Application's page works without a login: live data and the bar; its Settings link leads to the password page. | passed | 3.77 s |
-| `hardware_tests/test_web_pages.py::test_warnings_page` | Warnings come and go without a reload; Clear and Clear all work. | passed | 6.13 s |
-| `hardware_tests/test_web_pages.py::test_system_page` | Versions, identity and the Boards, as CORE reports them; Reboot and Factory Reset ask first, and Cancel does nothing. | passed | 5.53 s |
-| `hardware_tests/test_web_pages.py::test_files_page[sd]` | Space, folders (down and up) and files with sizes and working download links. | passed | 12.52 s |
-| `hardware_tests/test_web_pages.py::test_files_page[usb]` | Space, folders (down and up) and files with sizes and working download links. | passed | 14.63 s |
-| `hardware_tests/test_web_pages.py::test_files_page_pc_access` | Switching PC Access on warns first; Cancel does nothing. While on, the page says the Volume is with the PC; off brings its files back. | passed | 8.64 s |
-| `hardware_tests/test_web_pages.py::test_files_page_format` | Format asks first; Cancel does nothing; then the progress bar shows, and it ends with "Formatted". | passed | 6.58 s |
-| `hardware_tests/test_web_pages.py::test_first_password_page` | With no password, /config asks for one: the two must match and be long enough; then the settings open. | passed | 4.98 s |
-| `hardware_tests/test_web_pages.py::test_login_page` | Log out leads to the login page; a wrong password says so; the right one opens the settings. | passed | 5.63 s |
-| `hardware_tests/test_web_pages.py::test_session_ends_on_page` | A session that ends while /config is open brings up the login page. | passed | 5.23 s |
+| `hardware_tests/test_web_pages.py::test_chart_gap` | A value that isn't a number leaves a gap, not an error. | passed | 6.14 s |
+| `hardware_tests/test_web_pages.py::test_top_bar[/config]` | The Instrument's name, the Warning count (a link to Warnings), Settings, and the restart banner, on /config and on the test Application's page. | passed | 6.14 s |
+| `hardware_tests/test_web_pages.py::test_top_bar[/]` | The Instrument's name, the Warning count (a link to Warnings), Settings, and the restart banner, on /config and on the test Application's page. | passed | 6.19 s |
+| `hardware_tests/test_web_pages.py::test_banner_reboot` | The restart banner's Reboot asks, then restarts; Cancel does nothing. | passed | 7.49 s |
+| `hardware_tests/test_web_pages.py::test_application_page` | The test Application's page works without a login: live data and the bar; its Settings link leads to the password page. | passed | 3.87 s |
+| `hardware_tests/test_web_pages.py::test_warnings_page` | Warnings come and go without a reload; Clear and Clear all work. | passed | 7.24 s |
+| `hardware_tests/test_web_pages.py::test_system_page` | Versions, identity and the Boards, as CORE reports them; Reboot and Factory Reset ask first, and Cancel does nothing. | passed | 5.49 s |
+| `hardware_tests/test_web_pages.py::test_files_page[sd]` | Space, folders (down and up) and files with sizes and working download links. | passed | 15.95 s |
+| `hardware_tests/test_web_pages.py::test_files_page[usb]` | Space, folders (down and up) and files with sizes and working download links. | passed | 14.99 s |
+| `hardware_tests/test_web_pages.py::test_files_page_pc_access` | Switching PC Access on warns first; Cancel does nothing. While on, the page says the Volume is with the PC; off brings its files back. | passed | 9.61 s |
+| `hardware_tests/test_web_pages.py::test_files_page_format` | Format asks first; Cancel does nothing; then the progress bar shows, and it ends with "Formatted". | passed | 6.74 s |
+| `hardware_tests/test_web_pages.py::test_first_password_page` | With no password, /config asks for one: the two must match and be long enough; then the settings open. | passed | 4.78 s |
+| `hardware_tests/test_web_pages.py::test_login_page` | Log out leads to the login page; a wrong password says so; the right one opens the settings. | passed | 4.58 s |
+| `hardware_tests/test_web_pages.py::test_session_ends_on_page` | A session that ends while /config is open brings up the login page. | passed | 4.93 s |
 | `hardware_tests/test_web_pages.py::test_device_gone` | With the link down the page says it has lost contact, and recovers by itself. | passed | 32.11 s |
-| `hardware_tests/test_web_pages.py::test_device_fatal` | After a Fatal Error the page says it has lost contact. | passed | 28.26 s |
-| `hardware_tests/test_web_pages.py::test_recovers_after_restart` | After a restart the page finds the Instrument again and asks for the password (which is lost here, with the config in RAM). | passed | 11.30 s |
+| `hardware_tests/test_web_pages.py::test_device_fatal` | After a Fatal Error the page says it has lost contact. | passed | 27.91 s |
+| `hardware_tests/test_web_pages.py::test_recovers_after_restart` | After a restart the page finds the Instrument again and asks for the password (which is lost here, with the config in RAM). | passed | 10.11 s |
 | `hardware_tests/test_web_pages.py::test_two_pages_at_once` | Two open pages, six requests at a time from one of them, all get through. | passed | 4.38 s |
-| `hardware_tests/test_web_pages.py::test_core_only` | The Core firmware (no Application): / leads to the settings, which work. | passed | 14.86 s |
-| `hardware_tests/test_web_server.py::test_config_served` | /config is gzipped HTML that unpacks to web/config.html byte for byte. | passed | 14.55 s |
-| `hardware_tests/test_web_server.py::test_static_files` | Every Core and test Application file is served as it is in the repo, with its type; uPlot is the pinned 1.6.32, and its licence file isn't served. | passed | 3.92 s |
-| `hardware_tests/test_web_server.py::test_etag` | If-None-Match with the file's ETag gives 304 and no body; a wrong one gives the file. | passed | 3.82 s |
-| `hardware_tests/test_web_server.py::test_root_redirects` | The Core firmware has no Application page: / redirects to /config. | passed | 14.46 s |
-| `hardware_tests/test_web_server.py::test_root_application_page` | / is the test Application's page, without a password being set. | passed | 14.35 s |
-| `hardware_tests/test_web_server.py::test_unknown_path` | 404, with the reason in JSON. | passed | 3.87 s |
-| `hardware_tests/test_web_server.py::test_wrong_method` | 405 with Allow, for endpoints and files. | passed | 3.87 s |
-| `hardware_tests/test_web_server.py::test_head` | HEAD has GET's headers, and no body. | passed | 3.82 s |
-| `hardware_tests/test_web_server.py::test_split_request` | A request arriving a byte at a time, and a head and body in separate segments. | passed | 5.07 s |
-| `hardware_tests/test_web_server.py::test_bad_requests` | Each malformed or oversized request gets its own 4xx or 5xx, and the next request works. | passed | 3.92 s |
-| `hardware_tests/test_web_server.py::test_slow_client` | A client that sends half a request is closed after 5 s without holding up another. Clients that send nothing at all give way to one that does. | passed | 10.06 s |
-| `hardware_tests/test_web_server.py::test_client_disappears` | A client that resets in the middle of a reply, 50 times, costs no socket. | passed | 4.83 s |
-| `hardware_tests/test_web_server.py::test_three_at_once` | Three requests at the same moment are all answered, 20 times. | passed | 6.32 s |
-| `hardware_tests/test_web_server.py::test_six_at_once` | A browser's burst of six is all answered, once refused ones are retried. | passed | 8.44 s |
-| `hardware_tests/test_web_server.py::test_soak` | 1,000 requests, all correct, with no heap lost and no missed check-in. | passed | 7.63 s |
-| `hardware_tests/test_web_server.py::test_scpi_during_requests` | With two clients requesting as fast as they can, SCPI answers within 250 ms, on USB and then on TCP, and a Soft Key still changes the LCD's page. | passed | 5.88 s |
-| `hardware_tests/test_web_server.py::test_download_speed_from_flash` | uPlot (about 22 KiB gzipped) arrives in under half a second. | passed | 4.07 s |
-| `hardware_tests/test_web_server.py::test_link_down_up` | The link dropping in the middle of a reply, then coming back: served again within 15 s, with no Warning. | passed | 9.31 s |
-| `hardware_tests/test_web_server.py::test_boot_without_network` | Starts, and answers SCPI, before there is any address; no Warning. | passed | 3.77 s |
-| `hardware_tests/test_web_server.py::test_fatal_stops_responding` | After a Fatal Error nothing answers; after a restart it does. | passed | 14.49 s |
-| `hardware_tests/test_web_server.py::test_rejected_route_count` | The requests Status Value counts requests, whatever their answer. | passed | 3.77 s |
-| `hardware_tests/test_web_server.py::test_diag_locked` | DIAG:WEB:IDLE needs DIAG:UNLock. | passed | 10.73 s |
+| `hardware_tests/test_web_pages.py::test_core_only` | The Core firmware (no Application): / leads to the settings, which work. | passed | 32.73 s |
+| `hardware_tests/test_web_server.py::test_config_served` | /config is gzipped HTML that unpacks to web/config.html byte for byte. | passed | 14.36 s |
+| `hardware_tests/test_web_server.py::test_static_files` | Every Core and test Application file is served as it is in the repo, with its type; uPlot is the pinned 1.6.32, and its licence file isn't served. | passed | 3.87 s |
+| `hardware_tests/test_web_server.py::test_etag` | If-None-Match with the file's ETag gives 304 and no body; a wrong one gives the file. | passed | 4.93 s |
+| `hardware_tests/test_web_server.py::test_root_redirects` | The Core firmware has no Application page: / redirects to /config. | passed | 27.71 s |
+| `hardware_tests/test_web_server.py::test_root_application_page` | / is the test Application's page, without a password being set. | passed | 14.36 s |
+| `hardware_tests/test_web_server.py::test_unknown_path` | 404, with the reason in JSON. | passed | 3.62 s |
+| `hardware_tests/test_web_server.py::test_wrong_method` | 405 with Allow, for endpoints and files. | passed | 3.83 s |
+| `hardware_tests/test_web_server.py::test_head` | HEAD has GET's headers, and no body. | passed | 3.87 s |
+| `hardware_tests/test_web_server.py::test_split_request` | A request arriving a byte at a time, and a head and body in separate segments. | passed | 6.13 s |
+| `hardware_tests/test_web_server.py::test_bad_requests` | Each malformed or oversized request gets its own 4xx or 5xx, and the next request works. | passed | 3.88 s |
+| `hardware_tests/test_web_server.py::test_slow_client` | A client that sends half a request is closed after 5 s without holding up another. Clients that send nothing at all give way to one that does. | passed | 10.01 s |
+| `hardware_tests/test_web_server.py::test_client_disappears` | A client that resets in the middle of a reply, 50 times, costs no socket. | passed | 4.93 s |
+| `hardware_tests/test_web_server.py::test_three_at_once` | Three requests at the same moment are all answered, 20 times. | passed | 5.13 s |
+| `hardware_tests/test_web_server.py::test_six_at_once` | A browser's burst of six is all answered, once refused ones are retried. | passed | 6.59 s |
+| `hardware_tests/test_web_server.py::test_soak` | 1,000 requests, all correct, with no heap lost and no missed check-in. | passed | 7.64 s |
+| `hardware_tests/test_web_server.py::test_download_speed_from_flash` | uPlot (about 22 KiB gzipped) arrives in under half a second. | passed | 3.93 s |
+| `hardware_tests/test_web_server.py::test_link_down_up` | The link dropping in the middle of a reply, then coming back: served again within 15 s, with no Warning. | passed | 8.10 s |
+| `hardware_tests/test_web_server.py::test_boot_without_network` | Starts, and answers SCPI, before there is any address; no Warning. | passed | 3.73 s |
+| `hardware_tests/test_web_server.py::test_fatal_stops_responding` | After a Fatal Error nothing answers; after a restart it does. | passed | 14.17 s |
+| `hardware_tests/test_web_server.py::test_rejected_route_count` | The requests Status Value counts requests, whatever their answer. | passed | 3.83 s |
+| `hardware_tests/test_web_server.py::test_diag_locked` | DIAG:WEB:IDLE needs DIAG:UNLock. | passed | 4.27 s |

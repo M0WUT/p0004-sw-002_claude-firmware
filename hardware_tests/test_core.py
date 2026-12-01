@@ -15,7 +15,7 @@ from conftest import (
 from test_config_storage import CORE, KEY1, KEY4, le16, parse
 from test_scpi_gte import quoted
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.core1]
 
 # Status Value ids and labels, in order
 STATUS = [

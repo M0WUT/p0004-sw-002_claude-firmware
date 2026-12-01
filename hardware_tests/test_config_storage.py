@@ -30,7 +30,7 @@ from conftest import (
     reset_with,
 )
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.core1]
 
 CORE, NETWORK, DISPLAY, UI, USB_DEVICE, SCPI = 0, 1, 3, 4, 8, 10
 WEB, STORAGE, USB_HOST = 2, 7, 9

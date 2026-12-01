@@ -7,15 +7,22 @@ Every test runs the real firmware on a real LCD Board through an STLINK-V3:
 Run:          hardware_tests/.venv/bin/pytest hardware_tests -v
 Skip flash:   ... --no-flash   (test whatever is already on the board)
 
-A run that needs the board takes the bench lock by itself (bench_lock.py).
+A run that needs the board takes a free rig at random by itself (rigs.py). Every test
+belongs to one chunk (gte_chunks.py). A test may assume nothing about the state it finds
+the board, its media or the network in, except that the fixtures put the right firmware
+on the board: it sets up what it needs, and needn't put anything back (but for a
+medium's GTE-TEST-MEDIA file, which is a person's permission to erase it).
 
 Bring-up spikes live in bringup/ and are never part of this suite.
 """
 
+import fcntl
 import glob
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -24,7 +31,7 @@ from pathlib import Path
 import pytest
 import serial
 
-pytest_plugins = ["gte_report", "bench_lock"]
+pytest_plugins = ["gte_report", "gte_chunks", "rigs"]
 
 
 def meta() -> dict:
@@ -35,11 +42,18 @@ def meta() -> dict:
     return gte_report.META
 
 
-def take_bench():
-    """Hold the bench until pytest ends (imported lazily, as meta())."""
-    import bench_lock
+def take_rig():
+    """This run's rig, held until pytest ends (imported lazily, as meta())."""
+    import rigs
 
-    bench_lock.take()
+    return rigs.take()
+
+
+def log_dir() -> Path:
+    """Where a test leaves files, by rig: two rigs' runs may share a checkout."""
+    d = HERE / "logs" / take_rig().stlink
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 
 
 HERE = Path(__file__).resolve().parent
@@ -47,7 +61,6 @@ REPO = HERE.parent
 ENV = "p0004-pcb-001_v1"
 PIO = Path.home() / ".platformio/penv/bin/pio"
 OPENOCD_DIR = Path.home() / ".platformio/packages/tool-openocd"
-STLINK_VCP_GLOB = "/dev/serial/by-id/usb-STMicroelectronics_STLINK-V3_*-if02"
 STM32H7_UID_ADDR = 0x1FF1E800
 
 
@@ -94,12 +107,8 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
-def stlink_present() -> bool:
-    return bool(glob.glob(STLINK_VCP_GLOB))
-
-
 def openocd(commands: str, timeout: float = 60) -> str:
-    take_bench()
+    rig = take_rig()
     r = subprocess.run(
         [
             str(OPENOCD_DIR / "bin/openocd"),
@@ -107,6 +116,8 @@ def openocd(commands: str, timeout: float = 60) -> str:
             str(OPENOCD_DIR / "openocd/scripts"),
             "-f",
             "interface/stlink.cfg",
+            "-c",
+            f"adapter serial {rig.stlink}",
             "-f",
             "target/stm32h7x.cfg",
             "-c",
@@ -123,7 +134,9 @@ def openocd(commands: str, timeout: float = 60) -> str:
 
 
 def reset_board():
-    openocd("init; reset run; shutdown")
+    """Reset, with nothing an earlier test left in the words pytest uses in RAM (held
+    Soft Keys, a scenario, a config action, a blocked restart)."""
+    reset_with()
 
 
 def read_uid() -> str:
@@ -144,6 +157,7 @@ class Firmware:
     env: str
     elf: Path
     version: str
+    timestamp: str
     flash_used: int
     flash_total: int
     ram_used: int
@@ -151,31 +165,40 @@ class Firmware:
 
 
 def build(env: str) -> Firmware:
+    """Build env, and keep this run's own copy of the ELF: another rig's run may build
+    in the same checkout."""
     # Without the outer git's GIT_* variables: under the pre-commit hook they
     # point at the commit's own index, and PlatformIO's git clone of a pinned
     # library would write into it.
     clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    r = subprocess.run(
-        [str(PIO), "run", "-d", str(REPO), "-e", env],
-        capture_output=True,
-        text=True,
-        timeout=900,
-        env=clean,
-    )
-    out = r.stdout + r.stderr
-    assert r.returncode == 0, f"build of {env} failed:\n{out[-4000:]}"
+    lock = REPO / ".pio" / "gte-build.lock"
+    lock.parent.mkdir(exist_ok=True)
+    with open(lock, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        r = subprocess.run(
+            [str(PIO), "run", "-d", str(REPO), "-e", env],
+            capture_output=True,
+            text=True,
+            timeout=900,
+            env=clean,
+        )
+        out = r.stdout + r.stderr
+        assert r.returncode == 0, f"build of {env} failed:\n{out[-4000:]}"
+        bdir = REPO / ".pio/build" / env
+        elf = Path(_elf_dir.name) / f"{env}.elf"
+        shutil.copy(bdir / "firmware.elf", elf)
+        header = (bdir / "generated/version.h").read_text()
     ram = re.search(r"RAM:.*used (\d+) bytes from (\d+) bytes", out)
     flash = re.search(r"Flash:.*used (\d+) bytes from (\d+) bytes", out)
     assert ram and flash, f"no size summary in the {env} build output"
-    bdir = REPO / ".pio/build" / env
-    ver = re.search(
-        r'#define VERSION_STRING "([^"]+)"', (bdir / "generated/version.h").read_text()
-    )
-    assert ver, f"no VERSION_STRING in {env}'s generated/version.h"
+    ver = re.search(r'#define VERSION_STRING "([^"]+)"', header)
+    stamp = re.search(r'#define BUILD_TIMESTAMP "([^"]+)"', header)
+    assert ver and stamp, f"no version in {env}'s generated/version.h"
     return Firmware(
         env,
-        bdir / "firmware.elf",
+        elf,
         ver.group(1),
+        stamp.group(1),
         int(flash.group(1)),
         int(flash.group(2)),
         int(ram.group(1)),
@@ -183,6 +206,7 @@ def build(env: str) -> Firmware:
     )
 
 
+_elf_dir = tempfile.TemporaryDirectory(prefix="gte-elf-")
 _built: dict = {}
 _on_board: dict = {}
 
@@ -196,8 +220,6 @@ def build_cached(env: str) -> Firmware:
 def put_on_board(request, fw: Firmware) -> Firmware:
     """Program fw unless it's already the image on the board (or --no-flash); record the
     board serial."""
-    if not stlink_present():
-        pytest.fail("STLINK-V3 not found - is the LCD Board attached?")
     if not request.config.getoption("--no-flash") and _on_board.get("env") != fw.env:
         out = openocd(f"program {fw.elf} verify reset exit", timeout=180)
         assert "Verified OK" in out, f"flash failed:\n{out[-3000:]}"
@@ -205,6 +227,7 @@ def put_on_board(request, fw: Firmware) -> Firmware:
         _on_board["env"] = fw.env
     if "board_serial" not in meta():
         meta()["board_serial"] = read_uid()
+    meta().setdefault("firmware_version", fw.version)
     return fw
 
 
@@ -222,9 +245,34 @@ def firmware() -> Firmware:
 
 
 @pytest.fixture
-def flashed(request, firmware) -> Firmware:
-    """The Core firmware, on the board."""
-    return put_on_board(request, firmware)
+def flashed(request, firmware, uart) -> Firmware:
+    """The Core firmware, on the board, with a known config."""
+    return put_core_on_board(request, uart)
+
+
+def fresh_config(request, uart):
+    """Start the test Application on its real EEPROM, with everything at its defaults
+    (NTP off) and no last-reset record, for firmware with no config action to boot
+    with next."""
+    if not request.config.getoption("--no-flash"):
+        put_on_board(request, build_cached(TEST_ENV))
+        uart.clear()
+        reset_with(SCENARIOS["normal"], config_action="fresh")
+        uart.wait_for(r"(?s)Config action: fresh.*starting the scheduler", 10)
+
+
+def put_core_on_board(request, uart) -> Firmware:
+    """The Core firmware, with a known config."""
+    fresh_config(request, uart)
+    return put_on_board(request, build_cached(ENV))
+
+
+@pytest.fixture
+def bench_network(rig):
+    """This PC's side of the rig's network, up (net_common.needs_network)."""
+    import net_common
+
+    net_common.bring_up()
 
 
 TEST_ENV = ENV + "-test"  # real EEPROM
@@ -239,6 +287,7 @@ CONFIG_ACTIONS = {"fresh": 1, "blank": 2, "corrupt_table": 3, "corrupt_aux": 4}
 CONFIG_IMAGE_SIZE = 0x6000  # config area 0x0000-0x5FBF, record page 0x5FC0
 PROMPT_RE = r"Hold Soft Key 4 for 3 s"
 SCENARIO_ADDR = 0x2001FFF0
+RESTART_BLOCK_ADDR = 0x2001FFEC
 # Boot scenarios of the test Application: what must be decided before SCPI exists.
 # Everything else is driven over SCPI (TEST and SYST:GTE).
 SCENARIOS = {
@@ -293,8 +342,7 @@ def read_config_image(fw: "Firmware") -> bytes:
     """The firmware's RAM copy of the config area (loaded from the EEPROM at boot,
     and kept in step with it)."""
     addr = symbol_address(fw.elf, "gte_config_image")
-    path = Path(HERE / "logs" / "config_image.bin")
-    path.parent.mkdir(exist_ok=True)
+    path = log_dir() / "config_image.bin"
     openocd(f"init; dump_image {path} {addr:#x} {CONFIG_IMAGE_SIZE}; shutdown")
     return path.read_bytes()
 
@@ -303,15 +351,20 @@ def reset_with(
     scenario: int | None = None, keys: int = 0, config_action: str | None = None
 ) -> None:
     """Reset with the core held while the scenario word, the Soft Key override
-    and a config action (see the test Application) are set up over SWD."""
-    cmds = ["init", "reset halt"]
-    if scenario is not None:
-        cmds.append(f"mww {SCENARIO_ADDR:#x} {(0x6765 << 16) | scenario:#x}")
-    cmds.append(f"mww {KEYS_OVERRIDE_ADDR:#x} {keys_value(keys):#x}")
-    if config_action:
-        value = (0x4346 << 16) | CONFIG_ACTIONS[config_action]
-        cmds.append(f"mww {CONFIG_ACTION_ADDR:#x} {value:#x}")
-    cmds += ["resume", "shutdown"]
+    and a config action (see the test Application) are set up over SWD. All of them are
+    written every time, as they outlive a reset."""
+    word = 0 if scenario is None else (0x6765 << 16) | scenario
+    action = (0x4346 << 16) | CONFIG_ACTIONS[config_action] if config_action else 0
+    cmds = [
+        "init",
+        "reset halt",
+        f"mww {SCENARIO_ADDR:#x} {word:#x}",
+        f"mww {KEYS_OVERRIDE_ADDR:#x} {keys_value(keys):#x}",
+        f"mww {CONFIG_ACTION_ADDR:#x} {action:#x}",
+        f"mww {RESTART_BLOCK_ADDR:#x} 0",
+        "resume",
+        "shutdown",
+    ]
     openocd("; ".join(cmds))
 
 
@@ -369,7 +422,7 @@ class UartCapture:
     arrival time."""
 
     def __init__(self, port: str, baud: int = 115200):
-        take_bench()
+        take_rig()
         self._s = serial.Serial(port, baud, timeout=0.05)
         self._raw = bytearray()
         self._partial = b""
@@ -455,19 +508,18 @@ class UartCapture:
 
 @pytest.fixture
 def uart(request):
-    """The debug UART (STLINK VCP). Saved to logs/<test>.uart.log afterwards."""
+    """The debug UART (STLINK VCP). Saved to logs/<rig>/<test>.uart.log afterwards."""
+    port = take_rig().vcp
     end = time.time() + 15
-    while not stlink_present() and time.time() < end:
+    while not os.path.exists(port) and time.time() < end:
         time.sleep(0.2)
-    ports = glob.glob(STLINK_VCP_GLOB)
-    if not ports:
+    if not os.path.exists(port):
         pytest.fail("STLINK-V3 VCP not found")
-    cap = UartCapture(ports[0])
+    cap = UartCapture(port)
     yield cap
     cap.close()
-    log = HERE / "logs" / f"{request.node.name}.uart.log"
-    log.parent.mkdir(exist_ok=True)
-    log.write_text(cap.text)
+    name = request.node.name.replace("/", "_")
+    (log_dir() / f"{name}.uart.log").write_text(cap.text)
 
 
 BOOT_RE = r"^GTE boot env=(\S+) version=(\S+)"
@@ -517,7 +569,7 @@ class Scpi:
     """One SCPI session on the CDC port: LF termination, 2 s timeout, DTR high."""
 
     def __init__(self, path: str, dtr: bool = True):
-        take_bench()
+        take_rig()
         end = time.time() + 5
         while True:
             try:
@@ -649,7 +701,8 @@ def scpi_board(request, uart):
     """start(env=TEST_RAM_ENV, scenario="normal", unlock=False, config="fresh") -> Scpi
 
     Puts the firmware on the board, resets it (into a test Application scenario,
-    unless env is the Core firmware), waits for USB and opens the SCPI session.
+    unless env is the Core firmware, which gets its fresh config from the test
+    Application: put_core_on_board), waits for USB and opens the SCPI session.
     Each session starts with *CLS. At the end, or when the same test starts again,
     the error queue must be empty, unless the test sets check_queue_at_end = False
     (e.g. after a restart)."""
@@ -663,7 +716,10 @@ def scpi_board(request, uart):
     ) -> Scpi:
         for old_session in sessions:
             old_session.finish()
-        fw = put_on_board(request, build_cached(env))
+        if env == ENV and config == "fresh":
+            fw = put_core_on_board(request, uart)
+        else:
+            fw = put_on_board(request, build_cached(env))
         no_app = env == ENV or scenario == "no_app"
         product = CORE_PRODUCT if no_app else TEST_PRODUCT
         old = cdc_path(product, board_uid())

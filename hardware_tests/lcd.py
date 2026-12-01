@@ -27,7 +27,13 @@ from pathlib import Path
 
 import pytest
 
-from conftest import HERE, KEYS_OVERRIDE_ADDR, Scpi, keys_value, openocd
+from conftest import (
+    KEYS_OVERRIDE_ADDR,
+    Scpi,
+    keys_value,
+    log_dir,
+    openocd,
+)
 
 W, H = 320, 170
 STATE_ADDR = 0x2001C000
@@ -36,7 +42,6 @@ STATE_MAGIC = 0x49555447  # "GTUI"
 SHADOW_ADDR = 0x20000000
 SHADOW_SIZE = W * H * 2
 
-LOGS = HERE / "logs"
 
 # Screens, page kinds and modes (ui_state.h)
 STARTUP, PROMPT, FACTORY_RESET, PAGE, FATAL = 1, 2, 3, 4, 5
@@ -54,9 +59,8 @@ WHITE = 0xFFFFFF
 AMBER = 0xFFC107  # LV_PALETTE_AMBER: Warnings
 RED = 0xF44336  # LV_PALETTE_RED: Fatal Errors
 
-# While this word holds RESTART_BLOCKED, the test Application's restart check for
-# Fatal Error 1451 refuses (reason "Test condition present").
-RESTART_BLOCK_ADDR = 0x2001FFEC
+# While the word at conftest.RESTART_BLOCK_ADDR holds this, the test Application's
+# restart check for Fatal Error 1451 refuses (reason "Test condition present").
 RESTART_BLOCKED = 0x424C4B31  # "BLK1"
 
 
@@ -210,8 +214,7 @@ class UiState:
 def read_state(retries: int = 20) -> UiState:
     """Read the state block consistently: the seq word is read again after the
     dump, and the read is retried if it changed or was odd (mid-write)."""
-    path = LOGS / "ui_state.bin"
-    path.parent.mkdir(exist_ok=True)
+    path = log_dir() / "ui_state.bin"
     for _ in range(retries):
         out = openocd(
             f"init; dump_image {path} {STATE_ADDR:#x} {STATE_SIZE}; "
@@ -309,13 +312,12 @@ def hold_sampling(
             t, released = ms, True
         cmds.append(f"sleep {at - t}")
         t = at
-        f = LOGS / f"ui_state_{i}.bin"
+        f = log_dir() / f"ui_state_{i}.bin"
         files.append(f)
         cmds.append(f"dump_image {f} {STATE_ADDR:#x} {STATE_SIZE}")
     if not released:
         cmds += [f"sleep {max(0, ms - t)}", f"mww {KEYS_OVERRIDE_ADDR:#x} 0"]
     cmds.append("shutdown")
-    LOGS.mkdir(exist_ok=True)
     openocd("; ".join(cmds), timeout=60 + max(sample_at + [ms]) / 1000)
     return [UiState.parse(f.read_bytes()) for f in files]
 
@@ -392,11 +394,10 @@ class Snapshot:
 
 def snapshot(name: str) -> Snapshot:
     """Dump the shadow framebuffer; saved as logs/<name>.png."""
-    LOGS.mkdir(exist_ok=True)
-    raw = LOGS / f"{name}.rgb565"
+    raw = log_dir() / f"{name}.rgb565"
     openocd(f"init; dump_image {raw} {SHADOW_ADDR:#x} {SHADOW_SIZE}; shutdown")
     snap = Snapshot(raw.read_bytes())
-    snap.save_png(LOGS / f"{name}.png")
+    snap.save_png(log_dir() / f"{name}.png")
     raw.unlink()
     return snap
 

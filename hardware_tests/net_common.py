@@ -1,21 +1,24 @@
 """The bench network (issue #46): an isolated USB Ethernet link to the GTE, with this
-PC as its DHCP server (the usb-dhcp systemd service, dnsmasq). Nothing here needs sudo:
-leases are read from that service's journal."""
+PC as its DHCP server (a dnsmasq systemd service). Nothing here needs sudo: leases are
+read from that service's journal.
 
+Each rig has its own (issue #67): the Ethernet adapter on the rig's hub, the
+NetworkManager profile for that adapter, and the dnsmasq service that serves it.
+"""
+
+import ipaddress
+import json
 import re
 import socket
 import subprocess
 import time
 from dataclasses import dataclass, field
+from functools import cache
 
 import pytest
 
-from conftest import ENUM_TIMEOUT, Scpi, ScpiError, UartCapture
+from conftest import ENUM_TIMEOUT, Scpi, ScpiError, UartCapture, take_rig
 
-HOST_IP = "10.42.0.1"
-NETMASK = "255.255.255.0"
-DHCP_UNIT = "usb-dhcp"
-NM_PROFILE = "usb-dhcp-server"  # NetworkManager's profile for the host side
 DNS_NAME = "ntp.gte.test"  # answered by the bench DNS, if it has one
 SCPI_PORT = 5025
 LEASE_TIMEOUT = 15
@@ -24,35 +27,122 @@ ADDRESS_RE = (
     r"DNS (?P<dns>\S+) \((?P<how>DHCP|static)\)"
 )
 
-
-def host_has_address() -> bool:
-    out = subprocess.run(["ip", "-4", "-br", "addr"], capture_output=True, text=True)
-    return f" {HOST_IP}/" in out.stdout
+# Brings the network up first; skips if the rig has none (conftest.bench_network)
+needs_network = pytest.mark.usefixtures("bench_network")
 
 
-needs_network = pytest.mark.skipif(
-    not host_has_address(), reason=f"this PC has no {HOST_IP} (bench network down)"
-)
+@dataclass(frozen=True)
+class HostNetwork:
+    """This PC's side of the rig's network."""
+
+    interface: str
+    profile: str  # NetworkManager's
+    address: ipaddress.IPv4Interface
+    unit: str  # the DHCP server's systemd service
+    dhcp: str  # and its command line
+
+    @property
+    def ip(self) -> str:
+        return str(self.address.ip)
+
+    @property
+    def netmask(self) -> str:
+        return str(self.address.netmask)
+
+    @property
+    def static_ip(self) -> str:
+        """An address for the GTE, outside the DHCP range."""
+        return str(self.address.network.network_address + 5)
 
 
-def dhcp_options() -> str:
-    """The DHCP server's command line."""
-    return subprocess.run(
-        ["systemctl", "show", DHCP_UNIT, "-p", "ExecStart"],
-        capture_output=True,
-        text=True,
-    ).stdout
+def output(*command: str) -> str:
+    return subprocess.run(command, capture_output=True, text=True).stdout
+
+
+def find_profile(interface: str) -> tuple[str, str] | None:
+    """The interface's NetworkManager profile with an address: its name and that."""
+    for line in output("nmcli", "-t", "-f", "UUID,TYPE", "con", "show").splitlines():
+        uuid, _, kind = line.partition(":")
+        if kind != "802-3-ethernet":
+            continue
+        fields = "connection.interface-name,ipv4.addresses,connection.id"
+        got = output("nmcli", "-g", fields, "con", "show", uuid).splitlines()
+        if len(got) == 3 and got[0] == interface and got[1]:
+            return got[2], got[1].split(",")[0].strip()
+    return None
+
+
+def find_dhcp(interface: str) -> tuple[str, str]:
+    """The running dnsmasq service for the interface, and its command line."""
+    shown = output(
+        "systemctl",
+        "show",
+        "*.service",
+        "--state=active",
+        "-p",
+        "Id",
+        "-p",
+        "ExecStart",
+    )
+    for block in shown.split("\n\n"):
+        unit = re.search(r"^Id=(.*)$", block, re.M)
+        start = re.search(r"^ExecStart=(.*dnsmasq.*)$", block, re.M)
+        if unit and start and f"--interface={interface} " in start.group(1):
+            return unit.group(1), start.group(1)
+    return "", ""
+
+
+@cache
+def host() -> HostNetwork:
+    """The rig's network as this PC is set up for it. Skips if there is none."""
+    interface = take_rig().network
+    if not interface:
+        pytest.skip("the rig has no Ethernet adapter")
+    found = find_profile(interface)
+    if not found:
+        pytest.skip(f"this PC has no NetworkManager profile for {interface}")
+    address = ipaddress.IPv4Interface(found[1])
+    return HostNetwork(interface, found[0], address, *find_dhcp(interface))
+
+
+def addresses() -> dict[str, list[ipaddress.IPv4Interface]]:
+    return {
+        link["ifname"]: [
+            ipaddress.IPv4Interface(f"{a['local']}/{a['prefixlen']}")
+            for a in link["addr_info"]
+        ]
+        for link in json.loads(output("ip", "-4", "-j", "addr") or "[]")
+        if link.get("ifname")
+    }
+
+
+def bring_up():
+    """The host's side up, however the last run left it."""
+    h = host()
+    for name, found in addresses().items():
+        if name != h.interface and any(
+            h.address.network.overlaps(a.network) for a in found
+        ):
+            pytest.fail(f"{name} has the same subnet as the rig's {h.interface}")
+    if h.address not in addresses().get(h.interface, []):
+        nmcli = ["nmcli", "-w", "20", "con", "up", h.profile]
+        subprocess.run(nmcli, check=True, capture_output=True)
+        wait_for(
+            f"{h.ip} on {h.interface}",
+            lambda: h.address in addresses().get(h.interface, []),
+            10,
+        )
 
 
 def bench_dns() -> str:
     """The DNS server the bench offers, "0.0.0.0" if none."""
-    m = re.search(r"--dhcp-option=6,(\S+)", dhcp_options())
+    m = re.search(r"--dhcp-option=6,(\S+)", host().dhcp)
     return m.group(1) if m else "0.0.0.0"
 
 
 def journal(since: float) -> list[str]:
     out = subprocess.run(
-        ["journalctl", "-u", DHCP_UNIT, "--since", f"@{since:.3f}", "-o", "cat"],
+        ["journalctl", "-u", host().unit, "--since", f"@{since:.3f}", "-o", "cat"],
         capture_output=True,
         text=True,
     )

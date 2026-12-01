@@ -23,9 +23,28 @@ hardware_tests/.venv/bin/pip install -r hardware_tests/requirements.txt
 git config core.hooksPath .githooks
 ```
 
-**Every commit runs the suite** through [.githooks/pre-commit](.githooks/pre-commit) and commits the results as [hardware_tests/REPORT.md](hardware_tests/REPORT.md) (plus `report.xml`). The report says what each test checks, taken from the first paragraph of its docstring (every test must have one). A failing test never blocks a commit: **read the report before pushing**. The hook runs nothing for docs-only commits, records "not run" when no STLINK-V3 is attached, and can be skipped with `GTE_SKIP_TESTS=1 git commit ...`. The latest report is also published with the SCPI manual.
+**Every commit runs the suite** through [.githooks/pre-commit](.githooks/pre-commit) and commits the results as [hardware_tests/REPORT.md](hardware_tests/REPORT.md) (plus `report.xml`). The report says what each test checks, taken from the first paragraph of its docstring (every test must have one). A failing test never blocks a commit: **read the report before pushing**. The hook uses a joined report of exactly the staged changes if there is one (see Chunks), runs nothing for docs-only commits, records "not run" when no STLINK-V3 is attached, and can be skipped with `GTE_SKIP_TESTS=1 git commit ...`. The latest report is also published with the SCPI manual.
 
-Run the suite by hand with `hardware_tests/.venv/bin/pytest hardware_tests -v`. A run that needs the board takes the bench lock (`/tmp/gte-bench.lock`) by itself, waiting up to 15 min (`GTE_BENCH_WAIT_S`), so two checkouts never use the bench at once; the hook takes it too. Anything else that touches the board (OpenOCD, `pio run -t upload`) needs `flock -w 900 /tmp/gte-bench.lock <command>`. Bring-up spikes live in [bringup/](bringup/) and are never part of the suite.
+Run the suite by hand with `hardware_tests/.venv/bin/pytest hardware_tests -v`. Bring-up spikes live in [bringup/](bringup/) and are never part of the suite.
+
+A test may assume nothing about the state it finds the board, its media or the network in, except that its fixtures put the right firmware on the board. It sets up what it needs, and needn't put anything back, except that a test that erases a medium puts back its `GTE-TEST-MEDIA` file (a person's permission to erase it). A *firmware* fault that needs a particular sequence gets a test that performs that sequence.
+
+### Rigs
+
+A rig is one USB hub and everything below it: an STLINK-V3, the LCD Board's USB device port, and the Ethernet adapter that leads to that LCD Board. A run that needs a board takes a free rig at random, waiting up to 1 h for one (`GTE_BENCH_WAIT_S`); nobody chooses the rig ([hardware_tests/rigs.py](hardware_tests/rigs.py)). Two rigs' runs can share a checkout. Anything else that touches a board takes a rig with `hardware_tests/.venv/bin/python hardware_tests/rigs.py run -- <command>`, which gives the command the rig's STLINK serial number as `GTE_STLINK`. (`pio run -t upload` takes no serial number, so with more than one rig use OpenOCD with `-c "adapter serial $GTE_STLINK"`.)
+
+### Chunks
+
+The whole suite takes longer than a background command may run (2 h), so every test has exactly one chunk mark, such as `pytest.mark.web1`: the Service it most exercises, `basic` for what everything rests on, or `integration` for what is about several Services at once ([hardware_tests/gte_chunks.py](hardware_tests/gte_chunks.py)).
+
+1. Stage the changes. Don't touch the checkout again until every chunk is done: a chunk is refused with unstaged changes, and doesn't count if the code changes while it runs.
+2. Run each chunk: `hardware_tests/.venv/bin/pytest hardware_tests --gte-chunk web1`. Its result is saved in `hardware_tests/logs/chunks`.
+3. Join them: `hardware_tests/.venv/bin/pytest hardware_tests --gte-merge`. It refuses unless every chunk's latest complete result is of the same code, firmware version and options, and together they hold every test exactly once. Boards may differ. `--gte-results=DIR` adds results from another checkout.
+4. Commit: the hook uses the joined `REPORT.md` and `report.xml` if they are of exactly what is staged.
+
+Agents run each chunk in a subagent of its own, at most two per rig at once (one running, one waiting), starting the next as each finishes. The top-level agent joins and commits. It opens a PR, unless the user says before the tests start that it may go to `main`.
+
+**A new test** goes in the last chunk for its mark (`storage2`) if that stays within 45 min, and otherwise starts the next (`storage3`). Take the times of untouched tests from the last commit's `report.xml`, and of the rest from your own runs. A chunk that grows past 58 min has to be split: the join refuses it.
 
 From the SCPI build on, tests drive the firmware over SCPI on the LCD Board's USB device port, so the bench also needs a USB cable from the IO Board connector (D+/D-/GND) to this PC. In a VM, add a USB filter for `CAFE:4004`.
 
@@ -37,7 +56,7 @@ The storage tests need a microSD card and a USB stick fitted. They only add and 
 SUBSYSTEM=="block", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4004", GROUP="plugdev", MODE="0660", ENV{UDISKS_AUTO}="0"
 ```
 
-The network tests also need an isolated Ethernet link to the LCD Board, with this PC at 10.42.0.1/24 as its DHCP server (dnsmasq, systemd unit `usb-dhcp`). They skip if the PC has no such address. To cover everything, that server should also offer 10.42.0.1 as DNS, resolve `ntp.gte.test` to it, and give 2-minute leases. Two tests take the NetworkManager profile `usb-dhcp-server` down for a while, so DHCP goes unanswered. The test Application starts with NTP off, because the bench has no internet.
+The network tests also need an isolated Ethernet link to the LCD Board, through the adapter on the rig's hub, with this PC as its DHCP server. Each rig's adapter has a NetworkManager profile of its own, tied to the interface, with a static address in a subnet of its own (`usb-dhcp-server`, 10.42.0.1/24), and a dnsmasq systemd service with `--interface=` that adapter (`usb-dhcp`). The tests bring the profile up if it's down, and skip if there's no adapter or profile. To cover everything, the DHCP server should also offer the PC's address as DNS, resolve `ntp.gte.test` to it, and give 2-minute leases. Two tests take the profile down for a while, so DHCP goes unanswered. The test Application starts with NTP off, because the bench has no internet.
 
 The web page tests drive this PC's Firefox, headless (Selenium, with the geckodriver that Firefox's snap includes). They skip if either is missing.
 

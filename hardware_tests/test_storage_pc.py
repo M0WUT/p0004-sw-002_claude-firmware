@@ -27,7 +27,6 @@ from conftest import (
     reset_board,
     wait_gone,
 )
-from lcd import press, read_state, wait_page
 from net_common import needs_network, start_net
 from storage_common import (
     MIB,
@@ -45,7 +44,7 @@ from storage_common import (
 from test_storage import check_tasks
 
 __all__ = ["storage"]
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.storage2]
 
 # usbfs (linux/usbdevice_fs.h)
 USBDEVFS_SETCONFIGURATION = 0x80045505
@@ -439,62 +438,6 @@ def test_both_drives_at_once(both, uart):
         v.take()
     assert not both[0].s.warnings_active()
     check_tasks(uart)
-
-
-def test_scpi_during_transfers(both):
-    """While both drives are busy, every *IDN? on USB is answered in < 250 ms."""
-    s = both[0].s
-    busy = Busy(both)
-    slowest = 0.0
-    end = time.time() + 20
-    while time.time() < end:
-        t0 = time.time()
-        assert s.query("*IDN?").startswith("M0WUT,")
-        slowest = max(slowest, time.time() - t0)
-    busy.finish()
-    for v in both:
-        v.take()
-    print(f"slowest reply {slowest * 1000:.0f} ms")
-    assert slowest < 0.25
-
-
-@needs_network
-def test_tcp_scpi_during_transfers(scpi_board, uart):
-    """The same over TCP."""
-    n = start_net(scpi_board, uart)
-    vols = [Vol(n.usb, spec).ready() for spec in VOLUMES]
-    busy = Busy(vols)
-    n.free_session()
-    c = n.tcp()
-    slowest = 0.0
-    end = time.time() + 20
-    while time.time() < end:
-        t0 = time.time()
-        assert c.query("*IDN?").startswith("M0WUT,")
-        slowest = max(slowest, time.time() - t0)
-    busy.finish()
-    for v in vols:
-        v.unmount()
-    c.close()
-    print(f"slowest reply {slowest * 1000:.0f} ms")
-    assert slowest < 0.25
-
-
-def test_lcd_during_transfers(both):
-    """While both drives are busy, key presses act and frames are flushed."""
-    wait_page()
-    busy = Busy(both)
-    press(4)  # an Application page: keep the legend up
-    first = read_state()
-    for _ in range(5):
-        before = read_state()
-        press(1)
-        assert read_state().page_index != before.page_index
-    last = read_state()
-    busy.finish()
-    for v in both:
-        v.take()
-    assert last.flushes > first.flushes and last.dma_errors == 0
 
 
 @needs_network

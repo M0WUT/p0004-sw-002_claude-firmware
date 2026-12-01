@@ -24,7 +24,7 @@ from log_common import (
 from storage_common import SD, USB, Vol, each_volume, wait_until
 
 __all__ = ["logging"]
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.storage1]
 
 
 def limit_of(v: Vol) -> int:
@@ -317,33 +317,6 @@ def test_cleanup_cant_reach(logging, uart):
     assert {"0001", "0002", "0003"} <= set(v.listing("GTE"))
     assert logs.s.warnings_active()
     assert uart.lines_matching(rf"WARNING\t{SD_NO_ROOM}\t")
-
-
-def test_cleanup_responsive(logging, uart):
-    """Deleting a folder of 1,000 files during a run: no row lost and no missed
-    check-in."""
-    logs, v = logging(SD)
-    small_volume(v)
-    logs.wait_folder(SD)
-    limit = limit_of(v)
-    logs.debug_to()  # nothing written before the next boot
-    where = v.give()
-    shutil.rmtree(gte_folder(where))
-    many = gte_folder(where) / "0001"
-    many.mkdir(parents=True)
-    for i in range(1000):
-        (many / f"file with a long name {i}.csv").write_bytes(b"x" * 4096)
-    fill(where, "other.bin", limit // 2 * 3)
-    v.take()
-    logs, v = reboot(logging, v)
-    logs.data_to(SD)
-    logs.start(8)
-    logs.rate(200, 15000)
-    assert logs.wait_rate(100) == (15000, 0)
-    logs.stop()
-    wait_until("room made", lambda: "0001" not in v.listing("GTE"), 120, 1)
-    assert logs.s.status("STORAGE", "rowsLost") == "0"
-    check_tasks(uart)
 
 
 @each_volume

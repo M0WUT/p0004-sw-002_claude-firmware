@@ -6,9 +6,9 @@ import time
 import pytest
 
 from conftest import DIAG_KEY, SESSION_RE, Scpi
-from net_common import HOST_IP, Net, TcpScpi, needs_network, start_net, wait_address
+from net_common import Net, TcpScpi, host, needs_network, start_net, wait_address
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 
 def test_needs_dtr(scpi, uart):
@@ -98,7 +98,7 @@ def test_tcp_refused_while_usb_open(net):
     """A TCP client is closed unanswered, with one Warning, while USB has it."""
     net.usb.ok("*ESE 7")
     assert closed_unanswered(net.ip)
-    refused_once(net.usb, f"TCP {HOST_IP}", "USB")
+    refused_once(net.usb, f"TCP {host().ip}", "USB")
     assert net.usb.query("*ESE?") == "7"
 
 
@@ -112,7 +112,7 @@ def test_usb_refused_while_tcp_open(net_free):
         usb.write("*ESE 99")
         usb.write("*IDN?")
         assert usb.no_reply(1)
-        refused_once(tcp, "USB", f"TCP {HOST_IP}")
+        refused_once(tcp, "USB", f"TCP {host().ip}")
         assert tcp.query("*ESE?") == "7"
     finally:
         usb.close()

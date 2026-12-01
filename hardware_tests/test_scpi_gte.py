@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 APP = '"APPLICATION_TEST"'
 

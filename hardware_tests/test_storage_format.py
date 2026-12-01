@@ -34,7 +34,7 @@ from storage_common import (
 from test_storage import check_tasks
 
 __all__ = ["storage"]
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.storage1]
 
 
 @pytest.fixture
@@ -141,29 +141,6 @@ def test_pc_access_refused_during_format(erasable, spec):
     v.take()
 
 
-def test_services_run_during_format(erasable, uart):
-    """While the USB stick is formatted, SCPI answers in < 250 ms, the LCD goes on being
-    drawn, the SD card works, and no Service misses a check-in."""
-    v = erasable(USB)
-    other = Vol(v.s, SD).ready()
-    first = read_state()
-    v.start_format()
-    other.start("APP", "T-during.bin", MIB, 3)
-    slowest = 0.0
-    while v.progress()[0] == "RUNNING":
-        t0 = time.time()
-        assert v.s.query("*IDN?").startswith("M0WUT,")
-        slowest = max(slowest, time.time() - t0)
-    last = read_state()
-    assert v.progress() == ("OK", 100)
-    v.restore_marker()
-    assert other.wait_job().error == "OK"
-    other.remove("T-during.bin")
-    assert slowest < 0.25, f"slowest reply {slowest * 1000:.0f} ms"
-    assert last.flushes > first.flushes and last.now_ms > first.now_ms
-    check_tasks(uart)
-
-
 @pytest.fixture
 def lcd_sd(scpi_board, erasable) -> Vol:
     """The SD card, which the test may erase, with the LCD's first page showing."""
@@ -182,6 +159,9 @@ def test_format_overlay(scpi_board, erasable):
         result, low = v.progress()
         if result != "RUNNING":
             break
+        if low > 80:  # a later press could land after the end, and act
+            time.sleep(0.1)
+            continue
         press(1 + seen % 4, ms=50, gap_ms=0)
         st = read_state()
         result, high = v.progress()

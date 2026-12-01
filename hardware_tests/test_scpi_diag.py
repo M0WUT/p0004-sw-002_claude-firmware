@@ -19,7 +19,7 @@ from conftest import (
     reset_board,
 )
 
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 LOCKED = [
     'DIAG:WARN "x"',

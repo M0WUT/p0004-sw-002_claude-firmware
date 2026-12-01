@@ -28,7 +28,7 @@ from storage_common import (
 )
 
 __all__ = ["storage"]
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.storage2]
 
 LATE = r"missed its check-in"
 GPIOD_MODER, GPIOD_ODR = 0x58020C00, 0x58020C14
@@ -44,6 +44,9 @@ def test_detected(storage, uart, spec):
     """The Volume is GTE's, and its size and use agree with what Linux reports through
     PC Access; the boot log says what it is."""
     v = storage(spec)
+    v.pc_access(True)
+    v.fsck(repair=True)  # whatever an earlier test's removals and restarts left
+    v.take()
     used, total = v.used, v.total
     uart.wait_for(rf"\[STORAGE\].*{spec.label}: .*blocks x 512 B = \d+ MiB", 1)
     if spec is USB:
