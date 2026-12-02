@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | Result | not run: skipped by GTE_SKIP_TESTS |
-| Parent commit | 6e06d236a274 |
-| Staged changes | sha256:6d51c8b6891d9ae5 |
-| Unstaged changes in working tree | yes |
+| Parent commit | 0d879e5ff868 |
+| Staged changes | sha256:0829de90dc94c0cb |
+| Unstaged changes in working tree | no |
 | Firmware version | unknown |
 | Board serial (STM32 UID) | unknown |
 | IO Board | unknown |

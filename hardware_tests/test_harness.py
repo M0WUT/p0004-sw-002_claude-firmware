@@ -215,6 +215,24 @@ def test_hook_skip_env(repo):
     assert "hardware_tests/REPORT.md" in committed_files(repo)
 
 
+def test_hook_pytest_missing(repo, tmp_path):
+    """When pytest can't start (say a worktree with no hardware_tests/.venv), the report
+    says the suite didn't run, never an earlier run's result."""
+    touch_test_file(repo)
+    commit(repo, "first", hook_env(GTE_HOOK_HARDWARE="present"))
+    no_pytest = tmp_path / "python"
+    no_pytest.write_text("#!/bin/sh\necho 'No module named pytest' >&2\nexit 1\n")
+    no_pytest.chmod(0o755)
+    touch_test_file(repo)
+    env = clean_env(GTE_HOOK_PYTHON=str(no_pytest), GTE_HOOK_HARDWARE="present")
+    r = commit(repo, "no pytest", env)
+    assert r.returncode == 0, r.stderr
+    report = (repo / "hardware_tests/REPORT.md").read_text()
+    assert "| Result | not run: pytest did not start (exit 1) |" in report, report
+    assert "passed" not in r.stdout, r.stdout
+    assert "hardware_tests/REPORT.md" in committed_files(repo)
+
+
 # ------------------------------------------------------------------------- rigs
 
 

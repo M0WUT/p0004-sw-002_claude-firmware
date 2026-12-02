@@ -11,6 +11,8 @@ untouched.
 exactly what is staged: adds it and report.xml to this commit, and runs nothing.
 - GTE_SKIP_TESTS=1: runs nothing, report says "not run: skipped by GTE_SKIP_TESTS".
 - No STLINK-V3 attached: runs nothing, report says "not run: no hardware attached".
+- pytest can't start (no hardware_tests/.venv, say, in a new worktree): report says
+"not run: pytest did not start".
 - Otherwise: pytest hardware_tests, writing REPORT.md and report.xml, then adds both to
 this commit.
 
@@ -106,6 +108,8 @@ def main() -> int:
         str(venv) if venv.exists() else sys.executable
     )
     print("pre-commit: running the hardware test suite (never blocks the commit)...")
+    # An earlier run's report must never stand in for this one.
+    (TESTS / gte_report.REPORT_NAME).unlink(missing_ok=True)
     r = subprocess.run(
         [
             python,
@@ -124,6 +128,10 @@ def main() -> int:
     )
     if r.returncode == RIGS_BUSY:
         gte_report.write_not_run(TESTS, ROOT, "bench busy")
+    elif not (TESTS / gte_report.REPORT_NAME).exists():
+        why = f"pytest did not start (exit {r.returncode})"
+        gte_report.write_not_run(TESTS, ROOT, why)
+        print(f"pre-commit: {why}; is {python} the right interpreter?")
     add_reports()
     return print_result()
 
