@@ -187,10 +187,10 @@ void PowerService::RegisterScpiCommands(ScpiRegistry *r) {
    * form: set
    * syntax: DIAGnostic:POWer:LED <source>,<value>
    * brief: Drive one of the IO Board's Source LEDs, in place of the IO Expander.
-   * details: The value is the IO Expander's LED format: bits 0-2 red, green and blue; bits 4-5 the mode (0 steady, 1 1 Hz, 2 4 Hz, 3 0.5 Hz). Lasts until DIAGnostic:POWer:LED:CLEar, an IO Expander reset or its watchdog expiring.
+   * details: The value is the IO Expander's LED format: bits 0-2 red, green and blue; bits 4-5 the mode (0 steady, 1 1 Hz, 2 4 Hz, 3 0.5 Hz). Lasts until DIAGnostic:POWer:LED:CLEar, an IO Expander reset or its watchdog expiring. -221 if no IO Board is fitted.
    * param: source | integer 0-3 | 0 barrel, 1 Powerpole, 2 USB-PD, 3 PoE
    * param: value | integer 0-255 | the LED register value
-   * errors: -203, -221 (no IO Board), -222
+   * errors: -203, -221, -222
    * group: Engineering
    * example: DIAG:POW:LED 3,20 | The PoE LED blinks blue at 1 Hz.
    */
@@ -201,8 +201,9 @@ void PowerService::RegisterScpiCommands(ScpiRegistry *r) {
    * form: set
    * syntax: DIAGnostic:POWer:LED:CLEar <source>
    * brief: Hand a Source LED back to the IO Expander.
+   * details: -221 if no IO Board is fitted.
    * param: source | integer 0-3 | 0 barrel, 1 Powerpole, 2 USB-PD, 3 PoE
-   * errors: -203, -221 (no IO Board), -222
+   * errors: -203, -221, -222
    * group: Engineering
    * example: DIAG:POW:LED:CLE 3 | The PoE LED shows the PoE source's state again.
    */

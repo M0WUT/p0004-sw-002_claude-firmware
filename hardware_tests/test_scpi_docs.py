@@ -102,6 +102,17 @@ def test_example_shape():
             assert len(parts) == (3 if "?" in parts[0] else 2) and all(parts), e
 
 
+def test_errors_shape():
+    """Every errors: line is a comma-separated list of error codes and nothing else,
+    as the SCPI manual generator insists: the code alone defines the error. Say when
+    it happens in details: (no board needed)."""
+    for b in blocks(core_sources() + app_sources()):
+        for line in b.get("errors", []):
+            codes = [c.strip() for c in line.split(",")]
+            assert all(re.fullmatch(r"-?\d+", c) for c in codes), line
+            assert len(codes) == len(set(codes)), f"a code listed twice: {line}"
+
+
 def test_worked_examples_accepted(scpi_board):
     """Every example in Core's blocks runs without a command (-1xx) error. Values
     aren't compared: they describe another Instrument."""
