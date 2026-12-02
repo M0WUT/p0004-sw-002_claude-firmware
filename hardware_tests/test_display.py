@@ -69,6 +69,8 @@ SERVICES = [
     "Core",
     "Display",
     "User Interface",
+    "Thermal",
+    "Power",
     "Network",
     "Storage",
     "USB Host",

@@ -17,10 +17,12 @@
 #include "gte/logging_helper.h"
 #include "gte/network_service.h"
 #include "gte/oss_licences_service.h"
+#include "gte/power_service.h"
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
 #include "gte/soft_keys.h"
 #include "gte/storage_service.h"
+#include "gte/thermal_service.h"
 #include "gte/time_helper.h"
 #include "gte/ui_service.h"
 #include "gte/usb_device_service.h"
@@ -282,9 +284,15 @@ void Start() {
   CheckTable();
   ReportLastReset();
 
+  // Before registration: THERMAL's defaults come from the Boards.
+  g_boards.Begin(&g_i2c);
+  thermal().CollectSensors();
+
   g_services.RegisterService(&g_core);
   g_services.RegisterService(&display());
   g_services.RegisterService(&ui());
+  g_services.RegisterService(&thermal());
+  g_services.RegisterService(&power());
   g_services.RegisterService(&network());
   g_services.RegisterService(&storage_service());
   g_services.RegisterService(&usb_host());
@@ -307,7 +315,6 @@ void Start() {
     HelperLog("ServiceHelper", LogLevel::kInfo, "No Application");
   }
 
-  g_boards.Begin(&g_i2c);
   if (app)
     g_boards.CheckAccepted(app->instrument_name(), app->AcceptedIoBoards(),
                            app->AcceptedInstrumentBoards());

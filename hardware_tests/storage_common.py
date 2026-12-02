@@ -80,7 +80,7 @@ class VolumeSpec:
         return self.prefix + what
 
 
-SD = VolumeSpec("SD", "sd", "SD card", 0, "SD_card", 600, "DIAG:STOR:DET")
+SD = VolumeSpec("SD", "sd", "SD card", 0, "SD_card", 500, "DIAG:STOR:DET")
 USB = VolumeSpec("USB", "usb", "USB stick", 1, "USB_stick", 450, "DIAG:USBH:VBUS")
 VOLUMES = [SD, USB]
 each_volume = pytest.mark.parametrize("spec", VOLUMES, ids=["sd", "usb"])

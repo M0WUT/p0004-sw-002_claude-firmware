@@ -18,7 +18,7 @@ def par(s, name: str, extra: str = "") -> str:
 def test_service_catalog(scpi):
     """Exactly the registered Services, quoted, upper case, in ServiceId order."""
     assert scpi.query("SYST:GTE:CAT?") == (
-        '"CORE","NETWORK","WEB","DISPLAY","UI",'
+        '"CORE","NETWORK","WEB","DISPLAY","UI","THERMAL","POWER",'
         '"STORAGE","USB_DEVICE","USB_HOST","SCPI",'
         '"APPLICATION_TEST","TEST_AUX","OSS_LICENCES"'
     )
@@ -183,6 +183,8 @@ KEYWORDS = {
     "WEB": ("WEB", "WEB"),
     "DISPLAY": ("DISPlay", "DISP"),
     "UI": ("UI", "UI"),
+    "THERMAL": ("THERmal", "THER"),
+    "POWER": ("POWer", "POW"),
     "STORAGE": ("STORage", "STOR"),
     "USB_DEVICE": ("USBDevice", "USBD"),
     "USB_HOST": ("USBHost", "USBH"),
@@ -232,7 +234,7 @@ def test_labels_all(scpi, tree):
 def test_label_errors(scpi):
     """A Service the Instrument doesn't have gives -113; a parameter gives -108."""
     for cmd, code in (
-        ("SYST:GTE:THER:STAT:LAB?", -113),
+        ("SYST:GTE:HOME:STAT:LAB?", -113),
         ("SYST:GTE:NOPE:PAR:LAB?", -113),
         ('SYST:GTE:STAT:LAB? "CORE"', -108),
         ('SYST:GTE:CORE:PAR:LAB? "logLevel"', -108),

@@ -11,6 +11,8 @@
 
 // This LCD Board, as CORE reports it
 #define GTE_LCD_BOARD "P0004-PCB-001 v1"
+// Its Sensors (src/lcd_boards/)
+#define GTE_LCD_BOARD_DEFINITION "lcd_boards/p0004_pcb_001_v1.h"
 
 // Debug UART: USART2, TX PD5 / RX PD6, to CN3 and the STLINK-V3 VCP. This is
 // Serial.

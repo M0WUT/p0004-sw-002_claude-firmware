@@ -29,7 +29,11 @@ struct ConfigParam {
   ParamType type = ParamType::kInteger;
   void *value = nullptr;  // int32_t / float / bool / char[text_capacity] /
                           // uint8_t / uint8_t[4]
-  double min = 0, max = 0, step = 0;
+  double min = 0, max = 0, step = 0;  // Float: in shown units (see scale)
+  // Float only: shown and entered as value * scale + offset, but stored, and
+  // handed to validate_config_field, as is (a temperature kept in °C and
+  // shown in °F, issue #52).
+  double scale = 1, offset = 0;
   uint8_t decimals = 0;  // Float display
   const char *unit = "";
   ApplyMode apply = ApplyMode::kLive;

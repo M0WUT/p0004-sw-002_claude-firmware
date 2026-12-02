@@ -63,6 +63,11 @@ class I2CDevice {
   // transfer / false on any failure.
   int ReadBytes(uint16_t reg, uint8_t *data, size_t len);
   bool WriteBytes(uint16_t reg, const uint8_t *data, size_t len);
+  // ReadBytes for the Fatal Error loop, where interrupts are masked and the
+  // scheduler is stopped: it drives the controller's registers directly, with
+  // loop-count timeouts, and takes no lock. On a failure it resets the
+  // controller, so the next try starts clean.
+  int ReadBytesPolled(uint16_t reg, uint8_t *data, size_t len);
 
   // A failure is a Fatal Error (issue #13).
   uint8_t Read8(uint16_t reg);

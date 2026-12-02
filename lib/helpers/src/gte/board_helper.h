@@ -66,6 +66,12 @@ class BoardHelper {
   const BoardIdentity &io_board() const { return io_; }
   const BoardIdentity &instrument_board() const { return instrument_; }
   FirmwareVersion io_board_firmware() const { return io_firmware_; }
+  // Core's definition of the fitted IO Board, or nullptr if none is fitted.
+  const IoBoardDefinition *io_board_definition() const { return io_def_; }
+  // The fitted IO Board's IO Expander (only meaningful when one is fitted).
+  I2CDevice io_expander() const {
+    return I2CDevice(bus_, io_expander::IO_EXPANDER_ADDR);
+  }
   // What is fitted, as text: a name ("P0004-PCB-002") or "Model n".
   const char *io_board_name() const { return io_name_; }
   const char *instrument_board_name() const { return instrument_name_; }
@@ -75,6 +81,8 @@ class BoardHelper {
   BoardIdentity io_;
   BoardIdentity instrument_;
   FirmwareVersion io_firmware_;
+  const IoBoardDefinition *io_def_ = nullptr;
+  I2CBus *bus_ = nullptr;
   const char *io_name_ = kNotFitted;
   char instrument_name_[32] = "not fitted";
 };

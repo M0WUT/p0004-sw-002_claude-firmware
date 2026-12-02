@@ -35,6 +35,7 @@
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
 #include "gte/storage_service.h"
+#include "gte/thermal_service.h"
 #include "gte/usb_host_service.h"
 
 using gte::ApplicationService;
@@ -76,8 +77,10 @@ enum Scenario : uint16_t {
   kNoApp = 9,
   kScpiTableFull = 11,
   kScpiCollision = 12,
-  kNoPages = 21,   // no Application pages (issue #50)
-  kNoMedia = 23,   // no SD card and no USB stick (issue #47)
+  kNoPages = 21,              // no Application pages (issue #50)
+  kNoMedia = 23,              // no SD card and no USB stick (issue #47)
+  kFansRequired = 24,         // the fan mapping says fans are required (#52)
+  kMappedSensorMissing = 25,  // the fan mapping names a Sensor that isn't there
   kSlowStart = 22  // Initialise() takes 6 s: the startup screen stays up
 };
 
@@ -478,6 +481,7 @@ class TestApp : public ApplicationService {
   }
 
   void Tick() override {
+    if (n_ == 0) ApplyFanMapping();
     n_++;
     if (g_sticky && !Active(kTestWarning4.code)) Warn(kTestWarning4, "sticky");
     LogInfof("tick %" PRIu32, n_);
@@ -498,6 +502,16 @@ class TestApp : public ApplicationService {
     for (size_t i = 0; i < n; i++)
       if (w[i].code == code) return true;
     return false;
+  }
+
+  // As an Instrument would, in its first Tick() (issue #11): fan 1 follows the
+  // LCD Board's TMP102, and the fans are optional.
+  static void ApplyFanMapping() {
+    const gte::FanMapping normal[] = {{0, "lcdTemperature"}};
+    const gte::FanMapping missing[] = {{0, "noSuchSensor"}};
+    gte::thermal().ApplyFanMapping(
+        g_scenario == kMappedSensorMissing ? missing : normal, 1,
+        g_scenario == kFansRequired);
   }
 
   AppConfig c_;

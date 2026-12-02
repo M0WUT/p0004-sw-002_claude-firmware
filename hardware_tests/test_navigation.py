@@ -44,6 +44,8 @@ SERVICES = [
     "Core",
     "Display",
     "User Interface",
+    "Thermal",
+    "Power",
     "Network",
     "Storage",
     "USB Host",
@@ -256,6 +258,8 @@ def test_no_app_pages(lcd, scenario):
             "Core",
             "Display",
             "User Interface",
+            "Thermal",
+            "Power",
             "Network",
             "Storage",
             "USB Host",
@@ -343,6 +347,15 @@ def test_legend_overlays_page(lcd):
     assert text[0] > 10 and text[3] > 10 and text[1] == 0 and text[2] == 0, text
 
 
+def new_actions(before: list[str], after: list[str]) -> list[str]:
+    """The actions logged between two reads of the state block. The log keeps only
+    the last 16, so once it is full each new action shifts the old ones out."""
+    for k in range(len(before) + 1):
+        if after[: len(before) - k] == before[k:]:
+            return after[len(before) - k :]  # noqa: E203
+    raise AssertionError(f"action logs don't overlap: {before} then {after}")
+
+
 def test_hold_fires_once(lcd):
     """On Warnings -> Edit, Clear all shows "hold 2 s: Back". While it's held the
     progress rises and its cell is highlighted; at 2 s Back happens once, and the
@@ -358,8 +371,7 @@ def test_hold_fires_once(lcd):
     assert 15 <= s1.hold_progress < s2.hold_progress < 100
     assert s1.held_key == 4 and s1.mode == SELECT
     assert s3.mode == BROWSE and s3.held_key == 0
-    seen = len(st.actions)
-    new = s3.actions[seen:]
+    new = new_actions(st.actions, s3.actions)
     assert new == ["back"], new
     assert s3.warning_indicator == 1, "Clear all ran"
 

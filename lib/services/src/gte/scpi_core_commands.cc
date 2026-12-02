@@ -897,7 +897,7 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * brief: Read a Status Value.
    * param: service | string | Service name
    * param: status value | string | Status Value id
-   * response: The value in its SI unit (numbers), 1/0 (booleans) or a quoted string
+   * response: The value in its unit (numbers: SI, except temperatures, which are in °C or °F as THERMAL's temperatureUnit says), 1/0 (booleans) or a quoted string
    * errors: -224
    * group: Generic settings and status
    */

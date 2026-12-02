@@ -83,8 +83,9 @@ void ConfigParam::Format(char *buf, size_t size) const {
       snprintf(buf, size, "%" PRId32, *static_cast<int32_t *>(value));
       break;
     case ParamType::kFloat:
-      snprintf(buf, size, "%.*f", decimals,
-               static_cast<double>(*static_cast<float *>(value)));
+      snprintf(
+          buf, size, "%.*f", decimals,
+          static_cast<double>(*static_cast<float *>(value)) * scale + offset);
       break;
     case ParamType::kBoolean:
       snprintf(buf, size, "%s", *static_cast<bool *>(value) ? "ON" : "OFF");
@@ -177,7 +178,7 @@ bool ParseConfigValue(const ConfigParam &p, const char *text, ConfigValue *out,
                  p.min);
         return false;
       }
-      out->number = static_cast<float>(x);
+      out->number = static_cast<float>((x - p.offset) / p.scale);
       return true;
     }
     case ParamType::kBoolean:

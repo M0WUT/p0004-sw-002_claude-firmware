@@ -82,6 +82,7 @@ bool AtLeast(FirmwareVersion have, FirmwareVersion want) {
 }  // namespace
 
 void BoardHelper::Begin(I2CBus *bus) {
+  bus_ = bus;
   io_ = ReadIdentity(bus, kIoBoardIdentityAddress, "IO Board");
   char firmware[24] = "";
   if (io_.fitted) {
@@ -101,6 +102,7 @@ void BoardHelper::Begin(I2CBus *bus) {
 void BoardHelper::CheckIoExpander(I2CBus *bus) {
   const IoBoardDefinition *def = FindIoBoard(io_.model);
   if (!def) Fail(errors::kIoBoardUnknown, "model %u", io_.model);
+  io_def_ = def;
   io_name_ = def->name;
   I2CDevice expander(bus, io_expander::IO_EXPANDER_ADDR);
   const uint8_t id = expander.Read8(io_expander::REG_ID);

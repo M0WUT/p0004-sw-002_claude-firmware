@@ -299,6 +299,8 @@ SCENARIOS = {
     "no_pages": 21,  # the test Application registers no Application pages (#50)
     "no_media": 23,  # no SD card and no USB stick (#47)
     "slow_start": 22,  # the test Application's Initialise takes 6 s (#50)
+    "fans_required": 24,  # its fan mapping requires fan 1 (#52)
+    "mapped_sensor_missing": 25,  # its fan mapping names no real Sensor (#52)
 }
 
 

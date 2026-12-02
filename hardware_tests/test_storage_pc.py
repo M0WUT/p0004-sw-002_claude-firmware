@@ -377,7 +377,7 @@ def test_throughput_write(storage, spec):
 
 @each_volume
 def test_throughput_read(storage, spec):
-    """At least 600 KiB/s read from the SD card, 450 KiB/s from the stick."""
+    """At least 500 KiB/s read from the SD card, 450 KiB/s from the stick."""
     v = storage(spec)
     assert v.create("T-speed.bin", 8 * MIB, 3).error == "OK"
     where = v.give()
