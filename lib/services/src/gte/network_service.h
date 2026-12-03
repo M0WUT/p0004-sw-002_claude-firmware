@@ -23,10 +23,12 @@ static_assert(CodeBelongsTo(kW5500NotDetected.code, ServiceId::kNetwork),
 
 class NetworkService : public BaseService {
  public:
-  // W5500 sockets: 0 DHCP, 1 DNS and NTP, 2-3 SCPI, 4-6 WEB, 7 free.
+  // W5500 sockets: 0 DHCP, 1 DNS and NTP, 2-3 SCPI, 4-6 WEB, 7 HOME_ASSISTANT
+  // (MQTT, and DNS for the broker's name).
   static constexpr uint8_t kFirstTcpSocket = 2;
   static constexpr uint8_t kScpiSockets[2] = {2, 3};
   static constexpr uint8_t kWebSockets[3] = {4, 5, 6};
+  static constexpr uint8_t kMqttSocket = 7;
 
   NetworkService()
       : BaseService(ServiceId::kNetwork, TaskSettings{10, 2048, 2}) {}
@@ -35,6 +37,7 @@ class NetworkService : public BaseService {
   // Core startup, before registration: the default hostname comes from the
   // MAC.
   void SetMac(const uint8_t mac[6]);
+  const uint8_t *mac() const { return mac_; }
 
   // TCP sockets. Each call takes the W5500's mutex and never waits
   // for the network.
@@ -48,12 +51,31 @@ class NetworkService : public BaseService {
   };
   TcpState GetTcpState(uint8_t socket);
   bool TcpListen(uint8_t socket, uint16_t port);  // false with no address
+  // Start connecting to ip:port from a random local port; false with no
+  // address. GetTcpState() then gives kBusy, and kOpen or kClosed.
+  bool TcpConnect(uint8_t socket, const uint8_t ip[4], uint16_t port);
   size_t TcpRead(uint8_t socket, uint8_t *buf, size_t size);
   size_t TcpWrite(uint8_t socket, const uint8_t *buf, size_t size);
   bool TcpDrained(uint8_t socket);     // all acknowledged
   void TcpDisconnect(uint8_t socket);  // FIN, after what was sent
   void TcpClose(uint8_t socket);       // at once
   void TcpPeer(uint8_t socket, char *buf, size_t size);  // "10.0.0.2"
+
+  // Looking up a name's IPv4 address with the DNS server in use, on a socket
+  // of the caller's (as UDP). An IPv4 address in dotted form is found at once,
+  // with no DNS. kFailed has a reason in `why`.
+  enum class LookupResult : uint8_t { kPending, kFound, kFailed };
+  struct Lookup {
+    uint16_t id = 0;
+    uint32_t sent_ms = 0;
+    const char *why = "";
+  };
+  LookupResult StartLookup(uint8_t socket, const char *name, Lookup *lookup,
+                           uint8_t ip[4]);
+  LookupResult PollLookup(uint8_t socket, Lookup *lookup, uint8_t ip[4]);
+
+  // A link and an address.
+  bool Online();
 
   // The address and hostname in use; "0.0.0.0" without an address.
   void Identity(char *ip, size_t ip_size, char *hostname, size_t hostname_size);

@@ -1,0 +1,21 @@
+# A real Home Assistant and an MQTT broker for the hardware tests (issue #53), started
+# by the home_assistant_server fixture (hardware_tests/ha_server.py), once per session.
+#
+# Both use the host's network, so Mosquitto can listen on the rig's bench address
+# (where the GTE connects) as well as on 127.0.0.1 (for Home Assistant). Each binds
+# only the addresses in its generated config, so nothing reaches the PC's other
+# networks. Home Assistant's config is a fresh volume each session.
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.1.4-alpine
+    network_mode: host
+    volumes:
+      - ${GTE_MOSQUITTO_CONF}:/mosquitto/config/mosquitto.conf:ro
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.12.0
+    network_mode: host
+    volumes:
+      - config:/config
+      - ${GTE_HA_CONFIGURATION}:/config/configuration.yaml:ro
+volumes:
+  config:

@@ -275,6 +275,25 @@ def bench_network(rig):
     net_common.bring_up()
 
 
+@pytest.fixture(scope="session")
+def home_assistant_server(rig):
+    """A real Home Assistant and an MQTT broker in Docker (ha_server.py), started once
+    per session. The broker is on the rig's bench address, port 1883. Skips if Docker
+    isn't installed."""
+    import net_common
+    from ha_server import HaServer
+
+    if not shutil.which("docker"):
+        pytest.skip("Docker isn't installed")
+    net_common.bring_up()
+    server = HaServer(net_common.host().ip)
+    try:
+        server.start()
+        yield server
+    finally:
+        server.stop()
+
+
 TEST_ENV = ENV + "-test"  # real EEPROM
 TEST_RAM_ENV = ENV + "-test-ram"  # DEBUG_EEPROM: config in RAM, lost at reset
 TEST_V2_ENV = ENV + "-test-v2"

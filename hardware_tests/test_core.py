@@ -38,6 +38,7 @@ STATUS = [
     ("i2cCn8", "CN8 I2C"),
     ("heapFree", "Free heap"),
     ("heapLowest", "Lowest free heap"),
+    ("activeWarnings", "Active Warnings"),
 ]
 COUNT = "powerOnCount"
 # The free heap Core keeps at idle (issue #77): for an Instrument's Application, and

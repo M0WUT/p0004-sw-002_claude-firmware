@@ -291,11 +291,12 @@ void StorageService::GetStatus(StatusList *list) {
   list->Boolean("usbStickConnected", "USB stick connected",
                 usb_host().stick_connected());
   static const char *const ids[kVolumeCount][4] = {
-      {"sdState", "sdPcAccess", "sdBytesUsed", "sdBytesTotal"},
-      {"usbState", "usbPcAccess", "usbBytesUsed", "usbBytesTotal"}};
+      {"sdState", "sdPcAccessActive", "sdBytesUsed", "sdBytesTotal"},
+      {"usbState", "usbPcAccessActive", "usbBytesUsed", "usbBytesTotal"}};
   static const char *const labels[kVolumeCount][4] = {
-      {"SD card", "SD card PC Access", "SD card used", "SD card size"},
-      {"USB stick", "USB stick PC Access", "USB stick used", "USB stick size"}};
+      {"SD card", "SD card PC Access active", "SD card used", "SD card size"},
+      {"USB stick", "USB stick PC Access active", "USB stick used",
+       "USB stick size"}};
   for (size_t i = 0; i < kVolumeCount; i++) {
     const Volume &v = volumes_[i];
     char state[48];

@@ -88,6 +88,8 @@ void CoreService::GetStatus(StatusList *list) {
                 DisplayHint::kBytes);
   list->Integer("heapLowest", "Lowest free heap",
                 static_cast<int64_t>(HeapLowest()), "B", DisplayHint::kBytes);
+  list->Integer("activeWarnings", "Active Warnings",
+                static_cast<int64_t>(log().WarningCount()));
 }
 
 void CoreService::Tick() {

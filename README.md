@@ -27,6 +27,8 @@ git config core.hooksPath .githooks
 
 Run the suite by hand with `hardware_tests/.venv/bin/pytest hardware_tests -v`. Bring-up spikes live in [bringup/](bringup/) and are never part of the suite.
 
+The Home Assistant tests that use a real Home Assistant need Docker ([docs/machine-setup.md](docs/machine-setup.md)). The session fixture `home_assistant_server` ([hardware_tests/ha_server.py](hardware_tests/ha_server.py)) starts Home Assistant and Mosquitto from [hardware_tests/ha/compose.yaml](hardware_tests/ha/compose.yaml) once per run. Mosquitto listens on the rig's bench address, port 1883. Without Docker those tests are skipped.
+
 A test may assume nothing about the state it finds the board, its media or the network in, except that its fixtures put the right firmware on the board. It sets up what it needs, and needn't put anything back, except that a test that erases a medium puts back its `GTE-TEST-MEDIA` file (a person's permission to erase it). A *firmware* fault that needs a particular sequence gets a test that performs that sequence.
 
 ### Rigs

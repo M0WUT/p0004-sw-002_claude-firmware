@@ -120,7 +120,14 @@ this example the adapter is `enx00e04cb64083`, so put in your rig's own.
 
 ## Docker
 
-The Home Assistant tests ([#53](https://github.com/M0WUT/p0004-sw-002_claude-firmware/issues/53)) run a real Home Assistant and Mosquitto in Docker, using the host's network. You need the `docker` group, the Docker service enabled (`systemctl is-enabled docker`), and internet access the first time, to pull the images.
+The real Home Assistant tests
+([#53](https://github.com/M0WUT/p0004-sw-002_claude-firmware/issues/53)) use the
+`home_assistant_server` fixture
+([hardware_tests/ha_server.py](../hardware_tests/ha_server.py)). It runs Home Assistant
+and Mosquitto from [hardware_tests/ha/compose.yaml](../hardware_tests/ha/compose.yaml),
+using the host's network. You need the `docker` group, the Docker service enabled
+(`systemctl is-enabled docker`), and internet access the first time, to pull the
+images.
 
 ## A VirtualBox VM
 

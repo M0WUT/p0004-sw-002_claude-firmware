@@ -48,6 +48,7 @@ CORE_TASKS = {
     "USB_DEVICE",
     "USB_HOST",
     "SCPI",
+    "HOME_ASSISTANT",
     "OSS_LICENCES",
     "SD card",
     "USB stick",

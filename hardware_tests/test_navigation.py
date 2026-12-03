@@ -52,6 +52,7 @@ SERVICES = [
     "Web",
     "USB Device",
     "SCPI",
+    "Home Assistant",
     "OSS Licences",
     "Test Aux",
     "Test Application",
@@ -266,6 +267,7 @@ def test_no_app_pages(lcd, scenario):
             "Web",
             "USB Device",
             "SCPI",
+            "Home Assistant",
             "OSS Licences",
             "Warnings",
         ]

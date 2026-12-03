@@ -83,7 +83,7 @@ enum Scenario : uint16_t {
   kMappedSensorMissing = 25,  // the fan mapping names a Sensor that isn't there
   kManyParams = 26,     // TEST_PARAMS: 32 Config Parameters, the limit (#75)
   kTooManyParams = 27,  // TEST_PARAMS: 33, a Fatal Error at boot
-  kSlowStart = 22  // Initialise() takes 6 s: the startup screen stays up
+  kSlowStart = 22       // Initialise() takes 6 s: the startup screen stays up
 };
 
 // Fatal Error 1451's restart check (issue #50): refused while pytest holds

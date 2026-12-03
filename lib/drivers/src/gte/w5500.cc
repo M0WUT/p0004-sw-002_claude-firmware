@@ -28,8 +28,9 @@ constexpr uint16_t kTxBytes = 2048;
 
 constexpr uint8_t kModeTcp = 0x21;  // TCP, no delayed ACK
 constexpr uint8_t kModeUdp = 0x02;
-constexpr uint8_t kCmdOpen = 0x01, kCmdListen = 0x02, kCmdDiscon = 0x08,
-                  kCmdClose = 0x10, kCmdSend = 0x20, kCmdRecv = 0x40;
+constexpr uint8_t kCmdOpen = 0x01, kCmdListen = 0x02, kCmdConnect = 0x04,
+                  kCmdDiscon = 0x08, kCmdClose = 0x10, kCmdSend = 0x20,
+                  kCmdRecv = 0x40;
 constexpr uint8_t kIrSendOk = 0x10, kIrTimeout = 0x08;
 constexpr uint8_t kKeepAlive5s = 2;  // x 5 s
 constexpr size_t kSpiInFlight = 8;   // in flight; SPI2's FIFO holds 16 bytes
@@ -196,6 +197,20 @@ bool W5500::Listen(uint8_t s, uint16_t port) {
   if (State(s) != kInit) return false;
   Command(s, kCmdListen);
   return State(s) == kListen;
+}
+
+bool W5500::Connect(uint8_t s, uint16_t local_port, const uint8_t ip[4],
+                    uint16_t port) {
+  Close(s);
+  Write8(kMr, SocketRegs(s), kModeTcp);
+  Write16(kPort, SocketRegs(s), local_port);
+  Write8(kKpalvtr, SocketRegs(s), kKeepAlive5s);
+  Command(s, kCmdOpen);
+  if (State(s) != kInit) return false;
+  Write(kDipr, SocketRegs(s), ip, 4);
+  Write16(kDport, SocketRegs(s), port);
+  Command(s, kCmdConnect);
+  return true;
 }
 
 void W5500::Peer(uint8_t s, uint8_t ip[4]) {
