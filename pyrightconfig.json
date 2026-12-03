@@ -4,7 +4,6 @@
     "hardware_tests",
     "bringup",
     "scripts",
-    "tools",
     ".githooks/pre-commit"
   ],
   "exclude": [

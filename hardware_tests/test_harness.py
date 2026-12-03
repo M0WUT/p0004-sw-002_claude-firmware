@@ -880,7 +880,8 @@ def python_files() -> list[str]:
 
 
 def test_python_style():
-    """All of the repo's Python is black-formatted and passes flake8 (max line 88)."""
+    """All of the repo's Python is black-formatted, passes flake8 (max line 88) and
+    pyright, and pyrightconfig.json names no missing paths."""
     files = python_files()
     venv_bin = Path(sys.executable).parent
     black = subprocess.run(
@@ -898,6 +899,11 @@ def test_python_style():
         [str(venv_bin / "pyright")], cwd=REPO, capture_output=True, text=True
     )
     assert pyright.returncode == 0, f"pyright (standard):\n{pyright.stdout}"
+    # A stale "include" entry is only a message, not a failure, to pyright.
+    output = pyright.stdout + pyright.stderr
+    assert (
+        "does not exist" not in output
+    ), f"pyrightconfig.json includes a missing path:\n{output}"
 
 
 # Third-party C++ kept as delivered: the FreeRTOS config copy (its name is fixed
