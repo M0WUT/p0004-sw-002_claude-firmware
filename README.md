@@ -15,7 +15,7 @@ pio run -e p0004-pcb-001_v1 -t upload
 
 ## Testing
 
-All testing is pytest, against the real firmware on a real LCD Board connected through an STLINK-V3 ([hardware_tests/](hardware_tests/)). One-time setup per clone:
+All testing is pytest, against the real firmware on a real LCD Board connected through an STLINK-V3 ([hardware_tests/](hardware_tests/)). Set the PC up once from [docs/machine-setup.md](docs/machine-setup.md): packages, groups, udev and polkit rules, the bench network and Docker. Then, once per clone:
 
 ```sh
 python3 -m venv hardware_tests/.venv
@@ -50,13 +50,9 @@ From the SCPI build on, tests drive the firmware over SCPI on the LCD Board's US
 
 No IO Board or Instrument Board exists yet, so tests that need one are expected to fail (xfail). Once the bench has them, `--require-io-board` and `--require-instrument-board` make those tests count.
 
-The storage tests need a microSD card and a USB stick fitted. They only add and remove their own files (`T-*`), except that the firmware itself writes a boot folder (`GTE/NNNN`) at every start and deletes the oldest when there's too little room, and except the Format tests and a few others, which **erase** a medium if its root holds a file named `GTE-TEST-MEDIA` and skip if it doesn't. Raw access to the two drives needs this udev rule (`/etc/udev/rules.d/70-gte-storage.rules`), which also keeps the desktop from mounting them:
+The storage tests need a microSD card and a USB stick fitted. They only add and remove their own files (`T-*`), except that the firmware itself writes a boot folder (`GTE/NNNN`) at every start and deletes the oldest when there's too little room, and except the Format tests and a few others, which **erase** a medium if its root holds a file named `GTE-TEST-MEDIA` and skip if it doesn't. Raw access to the two drives, and mounting them with no desktop session, needs the udev and polkit rules in [docs/machine-setup.md](docs/machine-setup.md).
 
-```
-SUBSYSTEM=="block", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4004", GROUP="plugdev", MODE="0660", ENV{UDISKS_AUTO}="0"
-```
-
-The network tests also need an isolated Ethernet link to the LCD Board, through the adapter on the rig's hub, with this PC as its DHCP server. Each rig's adapter has a NetworkManager profile of its own, tied to the interface, with a static address in a subnet of its own (`usb-dhcp-server`, 10.42.0.1/24), and a dnsmasq systemd service with `--interface=` that adapter (`usb-dhcp`). The tests bring the profile up if it's down, and skip if there's no adapter or profile. To cover everything, the DHCP server should also offer the PC's address as DNS, resolve `ntp.gte.test` to it, and give 2-minute leases. Two tests take the profile down for a while, so DHCP goes unanswered. The test Application starts with NTP off, because the bench has no internet.
+The network tests also need an isolated Ethernet link to the LCD Board, through the adapter on the rig's hub, with this PC as its DHCP server. Each rig's adapter has a NetworkManager profile and a dnsmasq service of its own ([docs/machine-setup.md](docs/machine-setup.md)). The tests bring the profile up if it's down, and skip if there's no adapter or profile. Two tests take the profile down for a while, so DHCP goes unanswered. The test Application starts with NTP off, because the bench has no internet.
 
 The web page tests drive this PC's Firefox, headless (Selenium, with the geckodriver that Firefox's snap includes). They skip if either is missing.
 
