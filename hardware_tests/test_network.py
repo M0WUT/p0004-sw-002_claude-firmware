@@ -155,7 +155,7 @@ def test_static_address(net_eeprom, uart):
     net, leased = net_eeprom, net_eeprom.ip
     static_ip = host().static_ip
     net.set("staticIp", f'"{static_ip}"')
-    net.set("subnetMask", f'"{host().netmask}"')
+    net.set("staticSubnetMask", f'"{host().netmask}"')
     net.set("useDhcp", "OFF")
     assert net.usb.query("SYST:GTE:RES:REQ?") == "1"
     assert pings(leased) == 1, "Reset mode: nothing changes until the restart"
@@ -191,15 +191,15 @@ def test_address_parameters_validated(net):
         assert net.par(name) == was
 
     for mask in ("255.0.255.0", "0.0.0.0", "255.255.255.255"):
-        refused("subnetMask", mask)
+        refused("staticSubnetMask", mask)
     for ip in ("0.0.0.0", "255.255.255.255", "224.0.0.1", "127.0.0.1"):
         refused("staticIp", ip)
     # The subnet's own broadcast and network addresses, whichever is set second.
     for ip in ("192.168.1.255", "192.168.1.0"):
         refused("staticIp", ip)
-    net.set("subnetMask", '"255.255.0.0"')
+    net.set("staticSubnetMask", '"255.255.0.0"')
     net.set("staticIp", '"192.168.1.255"')  # an ordinary host in a /16
-    refused("subnetMask", "255.255.255.0")
+    refused("staticSubnetMask", "255.255.255.0")
     refused("staticIp", "192.168.255.255")
     refused("staticIp", "192.168.0.0")
     for server in ("", "has space", "host:0", "host:70000", "host:x", ":123"):
@@ -219,16 +219,16 @@ def test_defaults(core_scpi):
         assert {
             name: value(name)
             for name in (
-                "useDhcp hostname staticIp subnetMask gateway dnsAddress useNtp "
-                "ntpServer ntpUpdateInterval"
+                "useDhcp hostname staticIp staticSubnetMask staticGateway "
+                "staticDnsAddress useNtp ntpServer ntpUpdateInterval"
             ).split()
         } == {
             "useDhcp": "1",
             "hostname": "gte-" + mac.replace(":", "")[-6:].lower(),
             "staticIp": "192.168.1.2",
-            "subnetMask": "255.255.255.0",
-            "gateway": "0.0.0.0",
-            "dnsAddress": "192.168.1.1",
+            "staticSubnetMask": "255.255.255.0",
+            "staticGateway": "0.0.0.0",
+            "staticDnsAddress": "192.168.1.1",
             "useNtp": "1",
             "ntpServer": "europe.pool.ntp.org",
             "ntpUpdateInterval": "60",

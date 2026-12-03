@@ -34,7 +34,7 @@ pytestmark = [pytest.mark.hardware, pytest.mark.core1]
 
 CORE, NETWORK, DISPLAY, UI, USB_DEVICE, SCPI = 0, 1, 3, 4, 8, 10
 WEB, THERMAL, POWER, STORAGE, USB_HOST = 2, 5, 6, 7, 9
-APP, AUX, OSS_LICENCES = 13, 14, 16
+HOME_ASSISTANT, APP, AUX, OSS_LICENCES = 11, 13, 14, 16
 KEY1, KEY4 = 1 << 0, 1 << 3
 
 
@@ -287,8 +287,8 @@ def test_factory_reset_keys_at_power_on(scpi_board, scpi_attach, uart):
 
     # Factory Reset with no Application registered: afterwards only Core's own
     # Services (CORE, NETWORK, WEB, DISPLAY, UI, THERMAL, POWER, STORAGE, USB_HOST,
-    # USB_DEVICE, SCPI, OSS_LICENCES) have blocks, so the Application's and
-    # TEST_AUX's blocks were reclaimed.
+    # USB_DEVICE, SCPI, HOME_ASSISTANT, OSS_LICENCES) have blocks, so the
+    # Application's and TEST_AUX's blocks were reclaimed.
     uart.clear()
     reset_with(SCENARIOS["no_app"], keys=KEY1 | KEY4)
     uart.wait_for(r"Factory Reset done; restarting$", 8)
@@ -308,6 +308,7 @@ def test_factory_reset_keys_at_power_on(scpi_board, scpi_attach, uart):
         WEB,
         USB_DEVICE,
         SCPI,
+        HOME_ASSISTANT,
         OSS_LICENCES,
     }, f"blocks after Factory Reset: {sorted(blocks)}"
 

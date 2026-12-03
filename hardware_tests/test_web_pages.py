@@ -609,7 +609,7 @@ def test_files_page_pc_access(page, storage):
     question = page.alert()
     assert "nothing is logged to it" in question.text
     question.dismiss()
-    assert v.status("PcAccess") == "0"
+    assert v.status("PcAccessActive") == "0"
     page.click(here + " .pc-access")
     page.alert().accept()
     page.wait_text(here + " .state", "^Passed through to the PC$", 10)

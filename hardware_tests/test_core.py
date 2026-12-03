@@ -33,6 +33,7 @@ STATUS = [
     ("i2cInternal", "Internal I2C"),
     ("i2cCn7", "CN7 I2C"),
     ("i2cCn8", "CN8 I2C"),
+    ("activeWarnings", "Active Warnings"),
 ]
 COUNT = "powerOnCount"
 MAX = 2147483647

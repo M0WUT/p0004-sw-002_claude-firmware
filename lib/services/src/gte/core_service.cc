@@ -82,6 +82,8 @@ void CoreService::GetStatus(StatusList *list) {
   list->StaticText("i2cInternal", "Internal I2C", devices_[0]);
   list->StaticText("i2cCn7", "CN7 I2C", devices_[1]);
   list->StaticText("i2cCn8", "CN8 I2C", devices_[2]);
+  list->Integer("activeWarnings", "Active Warnings",
+                static_cast<int64_t>(log().WarningCount()));
 }
 
 void CoreService::Tick() {

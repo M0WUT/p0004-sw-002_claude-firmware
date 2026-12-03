@@ -20,6 +20,7 @@ class W5500 {
     kClosed = 0x00,
     kInit = 0x13,
     kListen = 0x14,
+    kSynSent = 0x15,
     kEstablished = 0x17,
     kCloseWait = 0x1C,
     kUdp = 0x22,
@@ -38,8 +39,13 @@ class W5500 {
   SocketState State(uint8_t s);
   bool OpenUdp(uint8_t s, uint16_t port);
   bool Listen(uint8_t s, uint16_t port);  // TCP, with keep-alive
-  void Disconnect(uint8_t s);             // TCP: FIN
-  void Close(uint8_t s);                  // at once, without telling the peer
+  // TCP: start connecting from `local_port` to ip:port, with keep-alive. False
+  // if the socket wouldn't open; then State() says how it goes (kSynSent, then
+  // kEstablished, or kClosed if refused or timed out).
+  bool Connect(uint8_t s, uint16_t local_port, const uint8_t ip[4],
+               uint16_t port);
+  void Disconnect(uint8_t s);  // TCP: FIN
+  void Close(uint8_t s);       // at once, without telling the peer
   void Peer(uint8_t s, uint8_t ip[4]);
 
   size_t Available(uint8_t s);

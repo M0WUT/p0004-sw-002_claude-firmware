@@ -19,7 +19,7 @@ def test_service_catalog(scpi):
     """Exactly the registered Services, quoted, upper case, in ServiceId order."""
     assert scpi.query("SYST:GTE:CAT?") == (
         '"CORE","NETWORK","WEB","DISPLAY","UI","THERMAL","POWER",'
-        '"STORAGE","USB_DEVICE","USB_HOST","SCPI",'
+        '"STORAGE","USB_DEVICE","USB_HOST","SCPI","HOME_ASSISTANT",'
         '"APPLICATION_TEST","TEST_AUX","OSS_LICENCES"'
     )
 
@@ -168,7 +168,7 @@ def test_status_values(scpi):
         '"version","built","environment","lcdBoard","ioBoard","ioBoardRevision",'
         '"ioBoardSerial","ioBoardFirmware","instrumentBoard",'
         '"instrumentBoardRevision","instrumentBoardSerial","i2cInternal","i2cCn7",'
-        '"i2cCn8"'
+        '"i2cCn8","activeWarnings"'
     )
     assert scpi.query('SYST:GTE:STAT:CAT? "UI"') == '""'
     scpi.write(f'SYST:GTE:STAT? {APP},"nope"')
@@ -189,6 +189,7 @@ KEYWORDS = {
     "USB_DEVICE": ("USBDevice", "USBD"),
     "USB_HOST": ("USBHost", "USBH"),
     "SCPI": ("SCPI", "SCPI"),
+    "HOME_ASSISTANT": ("HOMEassistant", "HOME"),
     "APPLICATION_TEST": ("APPLication", "APPL"),
     "TEST_AUX": ("AUXiliary", "AUX"),
     "OSS_LICENCES": ("OSSlicences", "OSS"),
@@ -234,7 +235,7 @@ def test_labels_all(scpi, tree):
 def test_label_errors(scpi):
     """A Service the Instrument doesn't have gives -113; a parameter gives -108."""
     for cmd, code in (
-        ("SYST:GTE:HOME:STAT:LAB?", -113),
+        ("SYST:GTE:BIG:STAT:LAB?", -113),  # TEST_BIG: other scenarios only
         ("SYST:GTE:NOPE:PAR:LAB?", -113),
         ('SYST:GTE:STAT:LAB? "CORE"', -108),
         ('SYST:GTE:CORE:PAR:LAB? "logLevel"', -108),

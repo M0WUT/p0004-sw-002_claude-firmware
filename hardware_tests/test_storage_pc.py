@@ -119,7 +119,7 @@ def test_no_medium_by_default(storage, spec):
     v = storage(spec)
     assert v.state == "GTE" and v.sectors() == 0
     assert v.s.parameter(SERVICE, spec.id("PcAccess")) == "0"
-    assert v.status("PcAccess") == "0"
+    assert v.status("PcAccessActive") == "0"
 
 
 @each_volume
@@ -131,7 +131,7 @@ def test_pc_access_on(storage, spec):
     v.pc_access(True)
     v.wait_medium(True, 5)
     print(f"medium seen after {time.time() - t0:.1f} s")
-    assert v.state == "PC" and v.status("PcAccess") == "1"
+    assert v.state == "PC" and v.status("PcAccessActive") == "1"
     assert sysfs(v, "ro") == "0"
     other = Vol(v.s, USB if spec is SD else SD)
     assert other.sectors() == 0
@@ -311,7 +311,7 @@ def test_pc_eject(storage, spec):
     assert r.returncode == 0, r.stderr
     v.wait_medium(False)
     time.sleep(3)
-    assert v.state == "PC" and v.status("PcAccess") == "1"
+    assert v.state == "PC" and v.status("PcAccessActive") == "1"
     assert v.create("T-x.bin", 1).error == "PC Access is on"
     v.pc_access(False)
     v.wait_state("GTE", 3)

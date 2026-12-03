@@ -13,6 +13,7 @@
 #include "gte/core_service.h"
 #include "gte/display_service.h"
 #include "gte/fatal.h"
+#include "gte/home_assistant_service.h"
 #include "gte/i2c_bus.h"
 #include "gte/logging_helper.h"
 #include "gte/network_service.h"
@@ -299,6 +300,7 @@ void Start() {
   g_services.RegisterService(&web());
   g_services.RegisterService(&g_usb_device);
   g_services.RegisterService(&g_scpi);
+  g_services.RegisterService(&home_assistant());
   g_services.RegisterService(&g_oss_licences);
   ServiceList extra = GteExtraServices();
   for (size_t i = 0; i < extra.count; i++)

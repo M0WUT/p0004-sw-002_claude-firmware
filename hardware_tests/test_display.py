@@ -77,6 +77,7 @@ SERVICES = [
     "Web",
     "USB Device",
     "SCPI",
+    "Home Assistant",
     "OSS Licences",
     "Test Aux",
     "Test Application",

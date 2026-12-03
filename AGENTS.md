@@ -9,3 +9,7 @@ When a tool, command, service, documented procedure or piece of existing code do
 Carry on without asking when the failure is your own mistake (a typo, a wrong path or argument: correct it and rerun) or is the thing you were asked to work on (the bug being debugged, a test that's meant to fail first). If what you were asked to fix turns out to have a second, separate fault, that one is a new stop.
 
 Subagents can't ask the user: they stop and report points 1 and 2 to the agent that started them, which asks.
+
+# Machine setup
+
+[docs/machine-setup.md](docs/machine-setup.md) lists every change this PC needs beyond a fresh Ubuntu and T3 Code install. Read it when a tool or test fails for a reason outside the repo. When the user makes or approves a machine change (a package, group, udev or polkit rule, service, or network profile), add it there in the same change.

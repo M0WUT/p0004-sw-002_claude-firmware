@@ -25,6 +25,7 @@ constexpr uint8_t kNtpSocket = 1;
 constexpr uint32_t kLinkPollMs = 100;
 constexpr uint32_t kNoLeaseMs = 15000;    // link up this long without a lease
 constexpr uint32_t kNtpTimeoutMs = 2000;  // for a DNS or NTP reply
+constexpr uint32_t kLookupTimeoutMs = 2000;  // for another Service's lookup
 constexpr uint32_t kNtpRetryMs = 60000;
 constexpr uint32_t kMsPerMinute = 60000;
 constexpr uint16_t kDnsPort = 53, kNtpPort = 123;
@@ -447,6 +448,77 @@ bool NetworkService::TcpListen(uint8_t socket, uint16_t port) {
   return up_ && w5500_.Listen(socket, port);
 }
 
+bool NetworkService::TcpConnect(uint8_t socket, const uint8_t ip[4],
+                                uint16_t port) {
+  Mutex mutex(this);
+  // A new random port each time (49152-65535), so the peer never takes it for
+  // the last connection.
+  return up_ && w5500_.Connect(socket, static_cast<uint16_t>(0xC000 | Random()),
+                               ip, port);
+}
+
+NetworkService::LookupResult NetworkService::StartLookup(uint8_t socket,
+                                                         const char *name,
+                                                         Lookup *lookup,
+                                                         uint8_t ip[4]) {
+  Mutex mutex(this);
+  if (ParseIp(name, ip)) return LookupResult::kFound;
+  lookup->why = "";
+  if (!up_) {
+    lookup->why = "no network";
+  } else if (IsZero(dns_)) {
+    lookup->why = "no DNS server";
+  } else {
+    uint8_t buf[80];
+    lookup->id = static_cast<uint16_t>(Random());
+    const size_t n = BuildDnsQuery(buf, sizeof(buf), lookup->id, name);
+    if (!n) {
+      lookup->why = "bad name";
+    } else {
+      w5500_.OpenUdp(socket, static_cast<uint16_t>(0xC000 | Random()));
+      w5500_.SendTo(socket, dns_, kDnsPort, buf, n);
+      lookup->sent_ms = millis();
+      return LookupResult::kPending;
+    }
+  }
+  return LookupResult::kFailed;
+}
+
+NetworkService::LookupResult NetworkService::PollLookup(uint8_t socket,
+                                                        Lookup *lookup,
+                                                        uint8_t ip[4]) {
+  Mutex mutex(this);
+  uint8_t buf[512], from[4];
+  uint16_t port;
+  size_t n;
+  while ((n = w5500_.ReceiveFrom(socket, buf, sizeof(buf), from, &port)) > 0) {
+    if (port != kDnsPort || memcmp(from, dns_, 4)) continue;
+    switch (ParseDnsReply(buf, n, lookup->id, ip)) {
+      case DnsResult::kNotOurs:
+        continue;
+      case DnsResult::kNotFound:
+        w5500_.Close(socket);
+        lookup->why = "name not found";
+        return LookupResult::kFailed;
+      case DnsResult::kFound:
+        w5500_.Close(socket);
+        return LookupResult::kFound;
+    }
+  }
+  if (millis() - lookup->sent_ms < kLookupTimeoutMs)
+    return LookupResult::kPending;
+  w5500_.Close(socket);
+  lookup->why = "no reply from the DNS server";
+  return LookupResult::kFailed;
+}
+
+bool NetworkService::Online() {
+  Lock();
+  const bool up = up_;
+  Unlock();
+  return up;
+}
+
 size_t NetworkService::TcpRead(uint8_t socket, uint8_t *buf, size_t size) {
   Mutex mutex(this);
   return w5500_.Read(socket, buf, size);
@@ -518,9 +590,10 @@ void NetworkService::DeclareConfig(ConfigList *list) {
   ResetMode(list->Boolean("useDhcp", "Use DHCP", &c.use_dhcp));
   ResetMode(list->Text("hostname", "Hostname", c.hostname, sizeof(c.hostname)));
   ResetMode(list->Ip("staticIp", "Static IP address", c.static_ip));
-  ResetMode(list->Ip("subnetMask", "Subnet mask (static)", c.subnet_mask));
-  ResetMode(list->Ip("gateway", "Gateway (static)", c.gateway));
-  ResetMode(list->Ip("dnsAddress", "DNS server (static)", c.dns));
+  ResetMode(
+      list->Ip("staticSubnetMask", "Subnet mask (static)", c.subnet_mask));
+  ResetMode(list->Ip("staticGateway", "Gateway (static)", c.gateway));
+  ResetMode(list->Ip("staticDnsAddress", "DNS server (static)", c.dns));
   list->Boolean("useNtp", "Sync with NTP", &c.use_ntp);
   list->Text("ntpServer", "NTP server", c.ntp_server, sizeof(c.ntp_server));
   list->Integer("ntpUpdateInterval", "NTP update interval", &c.ntp_interval_min,
@@ -538,12 +611,12 @@ bool NetworkService::ValidateConfigField(const char *id, const ConfigValue &v,
       why = "Not an address an Instrument can have";
     else if (!IsHostIn(v.ip, config_.subnet_mask))
       why = "Network or broadcast address with the subnet mask set";
-  } else if (!strcmp(id, "subnetMask")) {
+  } else if (!strcmp(id, "staticSubnetMask")) {
     if (!IsMask(v.ip))
       why = "Not a subnet mask";
     else if (!IsHostIn(config_.static_ip, v.ip))
       why = "Makes the static IP a network or broadcast address";
-  } else if (!strcmp(id, "gateway") || !strcmp(id, "dnsAddress")) {
+  } else if (!strcmp(id, "staticGateway") || !strcmp(id, "staticDnsAddress")) {
     if (!IsZero(v.ip) && !IsUnicast(v.ip))
       why = "Not an address an Instrument can have (0.0.0.0 for none)";
   } else if (!strcmp(id, "ntpServer")) {
