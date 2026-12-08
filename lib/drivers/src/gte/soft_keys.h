@@ -5,12 +5,14 @@
 #pragma once
 #include <cstdint>
 
+#include "gte/ram_layout.h"
+
 namespace gte {
 
 class SoftKeys {
  public:
-  static constexpr uint32_t kOverrideAddr =
-      0x2001FFF4;  // DTCM, untouched by startup code
+  static constexpr uint32_t kOverrideAddr = ram::kSoftKeyOverride.address();
+  static_assert(kOverrideAddr == 0x2001FFF4, "pytest writes this address");
 
   void Begin();
   uint8_t Mask();  // bit n-1 set while Soft Key n is down

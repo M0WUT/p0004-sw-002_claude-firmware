@@ -1,6 +1,8 @@
 """The CORE Service (issue #45): its Status Values and the power-on count, on the real
 EEPROM where the count has to survive a restart."""
 
+import time
+
 import pytest
 
 from conftest import (
@@ -12,6 +14,7 @@ from conftest import (
     reopen,
     reset_with,
 )
+from storage_common import wait_until
 from test_config_storage import CORE, KEY1, KEY4, le16, parse
 from test_scpi_gte import quoted
 
@@ -33,8 +36,14 @@ STATUS = [
     ("i2cInternal", "Internal I2C"),
     ("i2cCn7", "CN7 I2C"),
     ("i2cCn8", "CN8 I2C"),
+    ("heapFree", "Free heap"),
+    ("heapLowest", "Lowest free heap"),
 ]
 COUNT = "powerOnCount"
+# The free heap Core keeps at idle (issue #77): for an Instrument's Application, and
+# for what allocates while running (storage jobs, FatFs, HOME_ASSISTANT's entities).
+# Core alone had 215,740 B free at idle (2026-12-03, both Volumes mounted).
+HEAP_BUDGET = 160 * 1024
 MAX = 2147483647
 
 
@@ -49,11 +58,26 @@ def restart(s, uart):
 
 
 def test_core_status_values(scpi):
-    """CORE's Status Values: ids, labels, and the LCD Board as its PCB and version."""
+    """CORE's Status Values: ids, labels, the LCD Board as its PCB and version, and
+    the free heap no less than its lowest (issue #77)."""
     ids = quoted(scpi.query('SYST:GTE:STAT:CAT? "CORE"'))
     labels = quoted(scpi.query("SYST:GTE:CORE:STAT:LAB?"))
     assert list(zip(ids, labels)) == STATUS
     assert scpi.status("CORE", "lcdBoard") == '"P0004-PCB-001 v1"'
+    free = int(scpi.status("CORE", "heapFree"))
+    lowest = int(scpi.status("CORE", "heapLowest"))
+    assert 0 < lowest <= free < 512 * 1024
+
+
+def test_heap_budget(core_scpi):
+    """Core alone, at idle with both Volumes mounted, keeps at least HEAP_BUDGET of
+    heap free for the Instrument (issue #77)."""
+    s = core_scpi
+    for volume in ("sdState", "usbState"):
+        wait_until(volume, lambda v=volume: s.status("STORAGE", v) == '"GTE"', 30)
+    time.sleep(5)  # whatever mounting borrowed is back
+    free = int(s.status("CORE", "heapFree"))
+    assert free >= HEAP_BUDGET, f"{free} B free, under the {HEAP_BUDGET} B budget"
 
 
 def test_power_on_count_increments(scpi_board, uart):

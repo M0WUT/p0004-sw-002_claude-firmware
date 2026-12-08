@@ -20,7 +20,8 @@ from log_common import (
     names,
     rate_row,
 )
-from storage_common import SD, USB, VOLUMES, Vol, each_volume, wait_until
+from storage_common import MIB, SD, USB, VOLUMES, Vol, each_volume, wait_until
+from test_scpi_diag import stalls
 
 __all__ = ["logging"]
 pytestmark = [pytest.mark.hardware, pytest.mark.storage2]
@@ -321,6 +322,35 @@ def test_throughput(logging, uart):
         (data,) = fetch(v, f"{logs.wait_folder(spec)}/data_001.csv")
         assert [r[1:] for r in data.rows] == [rate_row(i) for i in range(6000)]
     assert worst < 0.2
+    check_tasks(uart)
+
+
+@each_volume
+def test_rows_kept_during_big_write(logging, uart, spec):
+    """100 rows/s of 8 columns, with the Debug log on, while a storage job writes
+    16 MiB to the same Volume: the job doesn't keep the Volume from the log writer
+    (issue #78), so no row is lost, no Warning is raised, and the log writer never
+    waits 1 s for it."""
+    logs, v = logging(spec)
+    v.remove("T-big.bin")  # left by an earlier run that failed
+    logs.debug_to(spec)
+    logs.data_to(spec)
+    logs.start(8)
+    logs.rate(100, 6000)
+    time.sleep(1)
+    logs.s.ok("DIAG:LOG:RES")
+    v.start("CRE", "T-big.bin", 16 * MIB, 41)
+    job = v.wait_job(55)
+    assert job.error == "OK", job
+    assert stalls(logs.s)[v.spec.label] < 1000
+    assert logs.s.query("TEST:DATA:RATE?").startswith("1,"), "rows ended first"
+    assert logs.wait_rate(60) == (6000, 0)
+    logs.stop()
+    assert logs.s.status("STORAGE", "rowsLost") == "0"
+    assert logs.s.errors() == []
+    (data,) = fetch(v, f"{logs.wait_folder(spec)}/data_001.csv")
+    assert [r[1:] for r in data.rows] == [rate_row(i) for i in range(6000)]
+    assert v.remove("T-big.bin") == "OK"
     check_tasks(uart)
 
 

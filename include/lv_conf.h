@@ -74,6 +74,10 @@
  */
 #define LV_MEM_ADR 0x0
 
+/** GTE: the pool is a slot outside AXI SRAM (issue #77, ram_layout.h). */
+#define LV_MEM_POOL_INCLUDE "gte/lvgl_pool.h"
+#define LV_MEM_POOL_ALLOC gte_lvgl_pool
+
 #endif /*LV_USE_STDLIB_MALLOC == LV_STDLIB_BUILTIN*/
 
 /** Header for integer types (stdint) */

@@ -176,6 +176,8 @@ class Volume {
   void SetUnusable(const char *why);
   void SetSpace(uint64_t total, uint64_t used);
 
+  // Recursive, and fair: unlocking hands it to the task that has waited
+  // longest, whatever the priorities (issue #78).
   bool Lock(uint32_t timeout_ms);
   void Unlock();
   FileError Usable() const;
@@ -192,7 +194,13 @@ class Volume {
   Errors errors_;
   StorageService *service_ = nullptr;
   uint8_t index_ = 0;
-  void *mutex_ = nullptr;
+  // The lock: who holds it, how many times over, and the tasks waiting for it
+  // in the order they asked.
+  struct Waiter;
+  void *owner_ = nullptr;  // TaskHandle_t
+  uint32_t depth_ = 0;
+  Waiter *first_ = nullptr;
+  Waiter *last_ = nullptr;
   char root_[4] = "0:/";
   FATFS fs_;
   Slot slots_[kSlots];

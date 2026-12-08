@@ -8,6 +8,7 @@
 
 #include "gte/board_helper.h"
 #include "gte/gte.h"
+#include "gte/heap.h"
 #include "gte/logging_helper.h"
 
 namespace gte {
@@ -82,11 +83,16 @@ void CoreService::GetStatus(StatusList *list) {
   list->StaticText("i2cInternal", "Internal I2C", devices_[0]);
   list->StaticText("i2cCn7", "CN7 I2C", devices_[1]);
   list->StaticText("i2cCn8", "CN8 I2C", devices_[2]);
+
+  list->Integer("heapFree", "Free heap", static_cast<int64_t>(HeapFree()), "B",
+                DisplayHint::kBytes);
+  list->Integer("heapLowest", "Lowest free heap",
+                static_cast<int64_t>(HeapLowest()), "B", DisplayHint::kBytes);
 }
 
 void CoreService::Tick() {
   LogDebugf("Heartbeat: %u B heap free, %u Warnings active",
-            static_cast<unsigned>(xPortGetFreeHeapSize()),
+            static_cast<unsigned>(HeapFree()),
             static_cast<unsigned>(log().WarningCount()));
 }
 

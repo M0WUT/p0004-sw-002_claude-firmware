@@ -26,6 +26,12 @@ class RecordRing {
   void Skip(size_t reader);
   // How many records this reader has lost since the last call.
   uint32_t TakeLost(size_t reader);
+  // The most this reader has had waiting (bytes, with each record's 4-byte
+  // header) since Begin() or ResetMostHeld(): what sizes the ring (issue #77).
+  uint32_t MostHeld(size_t reader);
+  // Starts again from what the reader has waiting now.
+  void ResetMostHeld(size_t reader);
+  uint32_t size() const { return size_; }
 
  private:
   struct Header {
@@ -38,6 +44,7 @@ class RecordRing {
     uint32_t at = 0;
     uint32_t lost = 0;
     uint8_t tags = 0;
+    uint32_t most_held = 0;
   };
   void CopyIn(const void *data, size_t n);
   void CopyOut(uint32_t at, void *data, size_t n) const;

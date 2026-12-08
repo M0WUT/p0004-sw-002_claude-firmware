@@ -51,6 +51,22 @@ class LogFiles {
   // Volumes dropped from the destinations since the last call (a bit each).
   uint8_t TakeDropped();
 
+  // ---- Measuring the rings (DIAG, issue #77). Readers: the Debug log's
+  // log.csv and application_log.csv on each Volume, then each Volume's data.
+  static constexpr size_t kRingReaders = 6;
+  struct RingReader {
+    const char *name;    // "logSd"
+    uint32_t most_held;  // bytes, since the last reset
+    uint32_t size;       // of its ring
+  };
+  RingReader MeasureRing(size_t reader);
+  // The longest a Volume's writer has gone between steps (ms) since the last
+  // reset: as long as the ring has to hold what comes in.
+  uint32_t LongestGapMs(size_t volume) const {
+    return writers_[volume].longest_gap_ms;
+  }
+  void ResetMeasurements();
+
   // ---- Before a Volume is handed over: write what there is and close.
   void Release(size_t volume) { writers_[volume].release = true; }
   bool Released(size_t volume) const { return writers_[volume].released; }
@@ -91,6 +107,8 @@ class LogFiles {
     volatile bool release = false;
     volatile bool released = false;
     volatile bool quiet = false;  // nothing left to write (Shutdown())
+    uint32_t step_ms = 0;         // when the last step started
+    volatile uint32_t longest_gap_ms = 0;
   };
 
   static void Sink(void *self, const char *timestamp, const char *source,

@@ -1,7 +1,8 @@
 // The CORE Service. Its Log level also applies to the Helpers. Its LCD page
 // holds what an About page would (issue #50): the firmware version, build time
-// and environment. It reports the LCD Board, the Boards the Board Helper found
-// and the devices found on each I2C bus, and counts power-ons (issue #45).
+// and environment. It reports the LCD Board, the Boards the Board Helper found,
+// the devices found on each I2C bus and the free heap (issue #77), and counts
+// power-ons (issue #45).
 #pragma once
 #include "generated/version.h"
 #include "gte/base_service.h"

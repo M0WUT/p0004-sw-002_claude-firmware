@@ -27,7 +27,56 @@ LOCKED = [
     'DIAG:FAT "x"',
     "DIAG:HANG",
     "DIAG:COMM:CAT?",
+    "DIAG:MEM:STAC?",
+    "DIAG:MEM:RES",
+    "DIAG:LOG:RING?",
+    "DIAG:LOG:STAL?",
+    "DIAG:LOG:RES",
 ]
+RING_READERS = ["logSd", "appLogSd", "logUsb", "appLogUsb", "dataSd", "dataUsb"]
+
+# Every task Core starts, by its FreeRTOS name (issue #77)
+CORE_TASKS = {
+    "CORE",
+    "NETWORK",
+    "WEB",
+    "DISPLAY",
+    "UI",
+    "THERMAL",
+    "POWER",
+    "STORAGE",
+    "USB_DEVICE",
+    "USB_HOST",
+    "SCPI",
+    "OSS_LICENCES",
+    "SD card",
+    "USB stick",
+    "msc",
+    "logSd",
+    "logUsb",
+    "watchdog",
+    "keys",
+    "IDLE",
+    "Tmr Svc",
+}
+MIN_STACK_WORDS = 64
+
+
+def stacks(s) -> dict[str, int]:
+    """DIAG:MEM:STAC? (DIAG unlocked): each task's stack words never used."""
+    reply = s.query("DIAG:MEM:STAC?")
+    pairs = re.findall(r'"([^"]*)",(\d+)', reply)
+    assert reply == ",".join(f'"{n}",{w}' for n, w in pairs), reply
+    return {n: int(w) for n, w in pairs}
+
+
+def check_stacks(s):
+    """Every Core task is there, and none has come within MIN_STACK_WORDS of its
+    stack's end."""
+    words = stacks(s)
+    assert CORE_TASKS <= words.keys()
+    short = {n: w for n, w in words.items() if w < MIN_STACK_WORDS}
+    assert not short, f"stacks nearly used up (words never used): {short}"
 
 
 def test_diag_locked(scpi, uart):
@@ -94,6 +143,45 @@ def test_diag_fatal(scpi_diag, uart):
         assert s2.query("*OPC?") == "1"
     finally:
         s2.close()
+
+
+def test_diag_stacks(scpi_diag):
+    """DIAG:MEM:STAC? lists every task with the stack words it has never used
+    (issue #77); every Core task is there, with at least 64 words to spare."""
+    check_stacks(scpi_diag)
+
+
+def rings(s) -> dict[str, tuple[int, int]]:
+    """DIAG:LOG:RING? (DIAG unlocked): each ring reader's most held and ring size,
+    in bytes."""
+    reply = s.query("DIAG:LOG:RING?")
+    triples = re.findall(r'"([^"]*)",(\d+),(\d+)', reply)
+    assert reply == ",".join(f'"{n}",{m},{z}' for n, m, z in triples), reply
+    return {n: (int(m), int(z)) for n, m, z in triples}
+
+
+def stalls(s) -> dict[str, int]:
+    """DIAG:LOG:STAL? (DIAG unlocked): each Volume writer's longest gap, ms."""
+    reply = s.query("DIAG:LOG:STAL?")
+    pairs = re.findall(r'"([^"]*)",(\d+)', reply)
+    assert reply == ",".join(f'"{n}",{m}' for n, m in pairs), reply
+    return {n: int(m) for n, m in pairs}
+
+
+def test_diag_log_measurements(scpi_diag):
+    """DIAG:LOG:RING? gives each ring reader's most held and its ring's size;
+    DIAG:LOG:STAL? each Volume writer's longest gap between steps; DIAG:LOG:RES
+    starts both again (issue #77)."""
+    s = scpi_diag
+    held = rings(s)
+    assert list(held) == RING_READERS
+    assert all(0 <= m <= z for m, z in held.values())
+    assert held["logSd"][0] > 0, "the boot's lines waited for the SD card"
+    assert list(stalls(s)) == ["SD card", "USB stick"]
+    s.ok("DIAG:LOG:RES")
+    gaps = stalls(s)
+    assert all(g < 1000 for g in gaps.values()), gaps
+    assert all(m < 4096 for m, _ in rings(s).values())
 
 
 def test_diag_hang_watchdog(scpi_board, uart):

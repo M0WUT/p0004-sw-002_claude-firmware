@@ -168,7 +168,7 @@ def test_status_values(scpi):
         '"version","built","environment","lcdBoard","ioBoard","ioBoardRevision",'
         '"ioBoardSerial","ioBoardFirmware","instrumentBoard",'
         '"instrumentBoardRevision","instrumentBoardSerial","i2cInternal","i2cCn7",'
-        '"i2cCn8"'
+        '"i2cCn8","heapFree","heapLowest"'
     )
     assert scpi.query('SYST:GTE:STAT:CAT? "UI"') == '""'
     scpi.write(f'SYST:GTE:STAT? {APP},"nope"')

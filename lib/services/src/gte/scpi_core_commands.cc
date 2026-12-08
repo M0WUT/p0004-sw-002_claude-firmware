@@ -8,13 +8,16 @@
 #include <STM32FreeRTOS.h>
 #include <strings.h>
 
+#include <cinttypes>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "gte/application_service.h"
 #include "gte/core_errors.h"
 #include "gte/fatal.h"
 #include "gte/gte.h"
+#include "gte/heap.h"
 #include "gte/logging_helper.h"
 #include "gte/network_service.h"
 #include "gte/scpi_service.h"
@@ -511,6 +514,55 @@ void DiagScpiIdle(ScpiCall *c) {
   int32_t s;
   if (c->ExpectParams(1) && c->IntegerParam(0, 1, 86400, &s))
     Scpi(c)->set_idle_s(static_cast<uint32_t>(s));
+}
+
+void DiagMemoryStack(ScpiCall *c) {
+  if (!c->ExpectParams(0)) return;
+  // On the heap, only while it is printed: room for tasks started meanwhile.
+  const UBaseType_t room = uxTaskGetNumberOfTasks() + 4;
+  TaskStatus_t *tasks =
+      static_cast<TaskStatus_t *>(malloc(room * sizeof(TaskStatus_t)));
+  if (!tasks) return;
+  const UBaseType_t n = uxTaskGetSystemState(tasks, room, nullptr);
+  char entry[40];
+  for (UBaseType_t i = 0; i < n; i++) {
+    snprintf(entry, sizeof(entry), "%s\"%s\",%u", i ? "," : "",
+             tasks[i].pcTaskName,
+             static_cast<unsigned>(tasks[i].usStackHighWaterMark));
+    c->out()->print(entry);
+  }
+  free(tasks);
+}
+
+void DiagMemoryReset(ScpiCall *c) {
+  if (c->ExpectParams(0)) HeapResetLowest();
+}
+
+void DiagLogRing(ScpiCall *c) {
+  if (!c->ExpectParams(0)) return;
+  LogFiles &logs = storage_service().log_files();
+  char entry[48];
+  for (size_t i = 0; i < LogFiles::kRingReaders; i++) {
+    const LogFiles::RingReader r = logs.MeasureRing(i);
+    snprintf(entry, sizeof(entry), "%s\"%s\",%" PRIu32 ",%" PRIu32,
+             i ? "," : "", r.name, r.most_held, r.size);
+    c->out()->print(entry);
+  }
+}
+
+void DiagLogStall(ScpiCall *c) {
+  if (!c->ExpectParams(0)) return;
+  char entry[48];
+  for (size_t i = 0; i < LogFiles::kVolumes; i++) {
+    snprintf(entry, sizeof(entry), "%s\"%s\",%" PRIu32, i ? "," : "",
+             storage_service().volume(i).label(),
+             storage_service().log_files().LongestGapMs(i));
+    c->out()->print(entry);
+  }
+}
+
+void DiagLogReset(ScpiCall *c) {
+  if (c->ExpectParams(0)) storage_service().log_files().ResetMeasurements();
 }
 
 void DiagCommandCatalog(ScpiCall *c) {
@@ -1068,6 +1120,65 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    */
   r->Register("DIAGnostic:COMMand:CATalog?", DiagCommandCatalog, scpi,
               kScpiProtected);
+
+  /** @scpi
+   * command: DIAGnostic:MEMory:STACk
+   * form: query
+   * brief: List every task with the stack it has never used.
+   * details: In 32-bit words, the least that has been left since the task started (FreeRTOS's high-water mark). The free heap and its lowest are CORE Status Values.
+   * response: Comma-separated pairs: quoted task name, words never used
+   * errors: -203
+   * group: Engineering
+   * example: DIAG:MEM:STAC? | "SCPI",1210,"IDLE",98 | Two of the tasks (the full list is much longer).
+   */
+  r->Register("DIAGnostic:MEMory:STACk?", DiagMemoryStack, scpi,
+              kScpiProtected);
+
+  /** @scpi
+   * command: DIAGnostic:MEMory:RESet
+   * form: set
+   * brief: Start CORE's lowest free heap again from now.
+   * details: CORE's heapLowest Status Value becomes the free heap now, and goes down again with whatever allocates after.
+   * errors: -203
+   * group: Engineering
+   * example: DIAG:MEM:RES | The next heapLowest covers only what happens from here.
+   */
+  r->Register("DIAGnostic:MEMory:RESet", DiagMemoryReset, scpi, kScpiProtected);
+
+  /** @scpi
+   * command: DIAGnostic:LOG:RING
+   * form: query
+   * brief: List the most each log ring reader has had waiting.
+   * details: In bytes, each record with its 4-byte header, since the start or DIAGnostic:LOG:RESet, with the size of its ring. The readers are each Volume's log.csv and application_log.csv (the Debug log ring), then each Volume's Application Logging data (the data ring).
+   * response: Comma-separated triples: quoted reader, most held, ring size
+   * errors: -203
+   * group: Engineering
+   * example: DIAG:LOG:RING? | "logSd",5120,16384,"appLogSd",0,16384,"logUsb",4996,16384,"appLogUsb",0,16384,"dataSd",0,32768,"dataUsb",0,32768 | Only Debug log lines have waited, 5 KiB at most.
+   */
+  r->Register("DIAGnostic:LOG:RING?", DiagLogRing, scpi, kScpiProtected);
+
+  /** @scpi
+   * command: DIAGnostic:LOG:STALl
+   * form: query
+   * brief: List the longest each Volume's log writer has gone between steps.
+   * details: In ms, since the start or DIAGnostic:LOG:RESet. A writer steps every 100 ms when it can; for longer, the rings hold what comes in.
+   * response: Comma-separated pairs: quoted Volume, longest gap in ms
+   * errors: -203
+   * group: Engineering
+   * example: DIAG:LOG:STAL? | "SD card",412,"USB stick",187 | The SD card's writer once went 412 ms between steps.
+   */
+  r->Register("DIAGnostic:LOG:STALl?", DiagLogStall, scpi, kScpiProtected);
+
+  /** @scpi
+   * command: DIAGnostic:LOG:RESet
+   * form: set
+   * brief: Start DIAGnostic:LOG:RING? and DIAGnostic:LOG:STALl? again from now.
+   * details: A ring reader's most held starts again from what it has waiting now.
+   * errors: -203
+   * group: Engineering
+   * example: DIAG:LOG:RES | The next DIAG:LOG:RING? and DIAG:LOG:STAL? cover only what happens from here.
+   */
+  r->Register("DIAGnostic:LOG:RESet", DiagLogReset, scpi, kScpiProtected);
 }
 
 void RegisterServiceLabelCommands(ScpiRegistry *r, BaseService *service) {

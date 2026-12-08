@@ -12,6 +12,7 @@
 #include "gte/eeprom_24aa256uid.h"
 #include "gte/fatal.h"
 #include "gte/gte.h"
+#include "gte/ram_layout.h"
 
 namespace gte {}  // namespace gte
 
@@ -25,7 +26,9 @@ namespace gte {
 
 namespace {
 uint8_t *const g_img = gte_config_image;
-uint8_t g_scratch[ConfigStorage::kAreaSize];
+// Only while the store is rebuilt; outside AXI SRAM (ram_layout.h).
+using Scratch = uint8_t[ConfigStorage::kAreaSize];
+uint8_t *const g_scratch = ram::At<Scratch, ram::kConfigScratch>();
 Eeprom24AA256UID *g_chip = nullptr;
 
 uint16_t Le16(const uint8_t *p) {
@@ -86,6 +89,7 @@ void ConfigStorage::Unlock() {
 }
 
 void ConfigStorage::Begin(I2CBus *bus) {
+  ram::Enable(ram::kConfigScratch);  // config storage starts before any Service
   g_chip = new Eeprom24AA256UID(bus);
   if (!g_chip->Detect()) Fatal("ConfigStorage", errors::kEepromNotDetected);
 #ifdef DEBUG_EEPROM

@@ -29,6 +29,8 @@ constexpr uint16_t kGapX = 0, kGapY = 0x23;
 constexpr size_t kBufferLines = 34;  // 1/5 screen: 21,760 B per buffer
 constexpr size_t kBufferBytes = Tft::kWidth * kBufferLines * 2;
 constexpr uint32_t kFullFrame = Tft::kWidth * Tft::kHeight;
+static_assert(kFullFrame * 2 <= ram::kShadowFramebuffer.size,
+              "the shadow framebuffer holds a whole frame");
 
 // In AXI SRAM (.bss), where DMA1 can read them; aligned to the D-cache line.
 alignas(32) uint8_t g_buf1[kBufferBytes];

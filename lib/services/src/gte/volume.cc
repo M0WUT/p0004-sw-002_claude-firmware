@@ -3,7 +3,6 @@
 #include <Arduino.h>
 #include <STM32FreeRTOS.h>
 #include <ff_gen_drv.h>
-#include <semphr.h>
 
 #include <cinttypes>
 #include <cstdio>
@@ -29,6 +28,7 @@ constexpr uint32_t kPcQuietMs = 2000;     // the PC has stopped writing
 constexpr uint32_t kPcReleaseMs = 30000;  // however long it goes on
 constexpr uint32_t kRemovalMs = 400;  // an I/O error may be a removal starting
 constexpr uint32_t kLockMs = 20000;
+constexpr uint32_t kLockCheckinMs = 100;     // to the watchdog, while waiting
 constexpr uint32_t kTaskDeadlineMs = 10000;  // starting a card up can be slow
 constexpr int kMaxIoFailures = 3;
 constexpr uint32_t kWarnMs = 1000;
@@ -166,19 +166,75 @@ class Volume::Guard {
   bool held_ = false;
 };
 
+// A task waiting for the lock, on its own stack.
+struct Volume::Waiter {
+  TaskHandle_t task;
+  Waiter *next;
+};
+
+// Fair, unlike a FreeRTOS mutex, which goes to the highest-priority task that
+// asks once it is free: a storage job writing a big file took it back after
+// every write, and the lower-priority log writer waited for the whole file.
+// Here Unlock() hands the lock straight to the first task in the queue, which
+// sees it within a tick. There is no priority inheritance: a task waits for
+// the holder at the holder's priority.
 bool Volume::Lock(uint32_t timeout_ms) {
   if (xTaskGetSchedulerState() != taskSCHEDULER_RUNNING) return false;
-  const uint32_t start = millis();
-  while (xSemaphoreTakeRecursive(static_cast<SemaphoreHandle_t>(mutex_),
-                                 pdMS_TO_TICKS(100)) != pdTRUE) {
-    watchdog().CheckinCurrent();
-    if (millis() - start >= timeout_ms) return false;
+  TaskHandle_t me = xTaskGetCurrentTaskHandle();
+  Waiter waiter{me, nullptr};
+  taskENTER_CRITICAL();
+  if (!owner_ || owner_ == me) {  // free (so nobody is waiting), or mine
+    owner_ = me;
+    depth_++;
+    taskEXIT_CRITICAL();
+    return true;
   }
-  return true;
+  if (last_)
+    last_->next = &waiter;
+  else
+    first_ = &waiter;
+  last_ = &waiter;
+  taskEXIT_CRITICAL();
+  const uint32_t start = millis();
+  uint32_t checkin = start;
+  for (;;) {
+    vTaskDelay(1);
+    const uint32_t now = millis();
+    const bool late = now - start >= timeout_ms;
+    taskENTER_CRITICAL();
+    const bool mine = owner_ == me;  // handed over, and taken off the queue
+    if (!mine && late) {
+      Waiter **link = &first_;
+      Waiter *before = nullptr;
+      while (*link != &waiter) {
+        before = *link;
+        link = &(*link)->next;
+      }
+      *link = waiter.next;
+      if (last_ == &waiter) last_ = before;
+    }
+    taskEXIT_CRITICAL();
+    if (mine || late) return mine;
+    if (now - checkin >= kLockCheckinMs) {
+      checkin = now;
+      watchdog().CheckinCurrent();
+    }
+  }
 }
 
 void Volume::Unlock() {
-  xSemaphoreGiveRecursive(static_cast<SemaphoreHandle_t>(mutex_));
+  taskENTER_CRITICAL();
+  if (--depth_ == 0) {
+    Waiter *next = first_;
+    owner_ = nullptr;
+    if (next) {
+      first_ = next->next;
+      if (!first_) last_ = nullptr;
+      owner_ = next->task;
+      depth_ = 1;
+    }
+  }
+  taskEXIT_CRITICAL();
 }
 
 // ----------------------------------------------------------------- state
@@ -186,7 +242,6 @@ void Volume::Unlock() {
 void Volume::Begin(uint8_t index, StorageService *service) {
   index_ = index;
   service_ = service;
-  mutex_ = xSemaphoreCreateRecursiveMutex();
   g_volumes[index] = this;
   char path[4];
   FATFS_LinkDriverEx(&kDriver, path, index);

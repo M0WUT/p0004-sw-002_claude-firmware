@@ -11,6 +11,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "gte/ram_layout.h"
+
 namespace gte {
 
 enum class UiScreen : uint32_t {
@@ -100,7 +102,7 @@ struct UiState {
 };
 
 constexpr uint32_t kUiStateMagic = 0x49555447;  // "GTUI"
-constexpr uintptr_t kUiStateAddr = 0x2001C000;
+constexpr uintptr_t kUiStateAddr = ram::kUiState.address();
 static_assert(offsetof(UiState, title) == 128, "lcd.py layout");
 static_assert(offsetof(UiState, rows) == 624, "lcd.py layout");
 static_assert(offsetof(UiState, fatal) == 2832, "lcd.py layout");
@@ -108,11 +110,14 @@ static_assert(offsetof(UiState, popup_log) == 3028, "lcd.py layout");
 static_assert(offsetof(UiState, actions) == 3224, "lcd.py layout");
 static_assert(offsetof(UiState, full_frames) == 3480, "lcd.py layout");
 static_assert(offsetof(UiState, pc_access_indicator) == 3496, "lcd.py layout");
-static_assert(sizeof(UiState) <= 0xE00, "lcd.py reads 0xE00 bytes");
+static_assert(sizeof(UiState) <= ram::kUiState.size,
+              "lcd.py reads 0xE00 bytes");
 
 // The shadow framebuffer (GTE_TEST_HOOKS only): every pixel flushed to the
 // panel, RGB565 big-endian, 320 x 170, at the start of DTCM.
-constexpr uintptr_t kShadowAddr = 0x20000000;
+constexpr uintptr_t kShadowAddr = ram::kShadowFramebuffer.address();
+static_assert(kUiStateAddr == 0x2001C000 && kShadowAddr == 0x20000000,
+              "lcd.py reads these addresses");
 
 inline UiState &ui_state() {
   return *reinterpret_cast<UiState *>(kUiStateAddr);

@@ -74,6 +74,10 @@ void RecordRing::Append(const char *text, size_t length, uint8_t tag) {
   const Header h = {static_cast<uint16_t>(length), tag, 0};
   CopyIn(&h, sizeof(h));
   CopyIn(text, length);
+  for (size_t i = 0; i < reader_count_; i++) {
+    Reader &r = readers_[i];
+    if (head_ - r.at > r.most_held) r.most_held = head_ - r.at;
+  }
 }
 
 size_t RecordRing::Read(size_t reader, char *out, size_t capacity,
@@ -109,6 +113,16 @@ uint32_t RecordRing::TakeLost(size_t reader) {
   const uint32_t lost = readers_[reader].lost;
   readers_[reader].lost = 0;
   return lost;
+}
+
+uint32_t RecordRing::MostHeld(size_t reader) {
+  Guard guard(mutex_);
+  return readers_[reader].most_held;
+}
+
+void RecordRing::ResetMostHeld(size_t reader) {
+  Guard guard(mutex_);
+  readers_[reader].most_held = head_ - readers_[reader].at;
 }
 
 }  // namespace gte

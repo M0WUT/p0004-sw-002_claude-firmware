@@ -14,6 +14,7 @@
 #include "gte/csv.h"
 #include "gte/gte.h"
 #include "gte/logging_helper.h"
+#include "gte/ram_layout.h"
 #include "gte/storage_service.h"
 #include "gte/time_helper.h"
 #include "gte/watchdog.h"
@@ -23,9 +24,20 @@ namespace gte {
 namespace {
 
 constexpr uint8_t kTagLine = 1, kTagAppLine = 2, kTagRow = 1;
-constexpr uint32_t kDebugRing = 32768;
-constexpr uint32_t kDataRing = 65536;
+// The rings hold what comes in while a writer can't write (issue #77; sizes
+// are powers of two). Measured on the bench, 2026-12: the Debug log's lines
+// from boot until the USB stick mounts reached 9.6 KiB, and nothing else 2 KiB:
+// 16 KiB is 1.7 times that. 100 rows/s of 8 columns is about 10 KB/s, and the
+// longest a writer went between steps was 825 ms (deleting old folders on the
+// USB stick): 32 KiB rides out about 3.3 s, 4 times that (user's choice).
+constexpr uint32_t kDebugRing = 16384;
+constexpr uint32_t kDataRing = 32768;
+// What a writer reads from a ring and writes at once. Measured (issue #77,
+// 100 rows/s x 8 columns pushed 20x too fast): 4 KiB writes about 1,900 rows/s
+// to either Volume; 2 KiB writes 1,100 to the USB stick, 1 KiB 600.
 constexpr size_t kChunk = 4096;
+// A record longer than a chunk would start a new file.
+static_assert(kChunk >= RecordRing::kMaxRecord, "a record fits in a chunk");
 constexpr size_t kMaxChunks = 24;
 constexpr uint32_t kStepMs = 100;
 // Lines from the boot are kept this long for a Volume that hasn't appeared yet.
@@ -38,15 +50,13 @@ constexpr uint32_t kMaxFile = 100000000;
 constexpr uint32_t kMinFile = 65536;
 constexpr char kRoot[] = "GTE";
 
-// The buffers, in D2 SRAM1 (128 KB): the linker script leaves D2 empty, and AXI
-// SRAM is short. Only the CPU uses them.
+// The buffers, outside AXI SRAM (ram_layout.h). Only the CPU uses them.
 struct Buffers {
   char debug[kDebugRing];
   char data[kDataRing];
   char chunks[LogFiles::kVolumes][kChunk];
 };
-static_assert(sizeof(Buffers) <= 128 * 1024, "SRAM1 is 128 KB");
-Buffers &buffers() { return *reinterpret_cast<Buffers *>(D2_AHBSRAM_BASE); }
+Buffers &buffers() { return ram::At<Buffers, ram::kLogBuffers>(); }
 
 // The number of a boot folder's name, or 0 if it isn't one.
 uint32_t FolderNumber(const DirectoryEntry &e) {
@@ -90,7 +100,7 @@ void LogFiles::Begin(StorageService *service) {
   mutex_ = xSemaphoreCreateMutex();
   const uint8_t debug_tags[] = {kTagLine, kTagAppLine, kTagLine, kTagAppLine};
   const uint8_t data_tags[] = {kTagRow, kTagRow};
-  __HAL_RCC_D2SRAM1_CLK_ENABLE();
+  ram::Enable(ram::kLogBuffers);
   debug_.Begin(buffers().debug, kDebugRing, debug_tags, 4);
   data_.Begin(buffers().data, kDataRing, data_tags, 2);
   for (size_t i = 0; i < kVolumes; i++) {
@@ -295,6 +305,10 @@ void LogFiles::Task(void *arg) {
   Writer *w = static_cast<Writer *>(arg);
   for (;;) {
     watchdog().CheckinCurrent();
+    const uint32_t now = millis();
+    if (w->step_ms && now - w->step_ms > w->longest_gap_ms)
+      w->longest_gap_ms = now - w->step_ms;
+    w->step_ms = now;
     storage_service().log_files().Step(w);
     vTaskDelay(pdMS_TO_TICKS(kStepMs));
   }
@@ -337,6 +351,21 @@ void LogFiles::Step(Writer *w) {
   }
 }
 
+LogFiles::RingReader LogFiles::MeasureRing(size_t reader) {
+  static const char *const kNames[kRingReaders] = {
+      "logSd", "appLogSd", "logUsb", "appLogUsb", "dataSd", "dataUsb"};
+  constexpr size_t kDebugReaders = 2 * kVolumes;  // as Reader() numbers them
+  RecordRing &ring = reader < kDebugReaders ? debug_ : data_;
+  const size_t i = reader < kDebugReaders ? reader : reader - kDebugReaders;
+  return {kNames[reader], ring.MostHeld(i), ring.size()};
+}
+
+void LogFiles::ResetMeasurements() {
+  for (size_t i = 0; i < 2 * kVolumes; i++) debug_.ResetMostHeld(i);
+  for (size_t i = 0; i < kVolumes; i++) data_.ResetMostHeld(i);
+  for (Writer &w : writers_) w.longest_gap_ms = 0;
+}
+
 size_t LogFiles::Reader(const Writer &w, Kind kind) const {
   if (kind == kData) return w.index;
   return w.index * 2 + (kind == kAppLog ? 1 : 0);
@@ -367,7 +396,10 @@ void LogFiles::StepDebug(Writer *w, bool finish) {
 void LogFiles::StepData(Writer *w) {
   if (!IsDestination(w->index)) {
     w->data_open = false;
-    return;  // Start() skips what's in the ring
+    // Start() skips what's in the ring. Rows for the other Volume aren't this
+    // reader's to hold, so they don't count towards its most held.
+    data_.ResetMostHeld(w->index);
+    return;
   }
   if (!w->data_open) {
     w->data_open = true;

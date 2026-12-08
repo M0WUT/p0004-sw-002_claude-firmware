@@ -12,7 +12,7 @@ import zlib
 
 import pytest
 
-from conftest import TEST_ENV, openocd, reopen
+from conftest import DIAG_KEY, TEST_ENV, openocd, reopen
 from lcd import goto_page, presses, read_state, wait_page
 from storage_common import (
     MIB,
@@ -26,11 +26,13 @@ from storage_common import (
     storage,
     wait_until,
 )
+from test_scpi_diag import check_stacks
 
 __all__ = ["storage"]
 pytestmark = [pytest.mark.hardware, pytest.mark.storage2]
 
 LATE = r"missed its check-in"
+HEAP_MARGIN = 32 * 1024  # the least the heap may get down to (issue #77)
 GPIOD_MODER, GPIOD_ODR = 0x58020C00, 0x58020C14
 VBUS_FAULT_PIN = 15
 
@@ -69,8 +71,9 @@ def test_bytes_used_follows_writes(storage, spec):
     v = storage(spec)
     before = v.used
     assert v.create("T-used.bin", MIB).error == "OK"
-    wait_until("bytes used rises", lambda: v.used > before, 5)
-    assert MIB <= v.used - before <= MIB + 256 * 1024
+    # It may rise part way first: the Volume task counts it while the job writes.
+    wait_until("bytes used rises by 1 MiB", lambda: v.used - before >= MIB, 5)
+    assert v.used - before <= MIB + 256 * 1024
     assert v.remove("T-used.bin") == "OK"
     wait_until("bytes used falls", lambda: v.used == before, 5)
     wait_page()
@@ -117,7 +120,8 @@ def test_files_seen_by_pc(storage, spec):
 
 
 def test_both_volumes_at_once(storage, uart):
-    """Both Volumes written at the same time: both right, no missed check-in."""
+    """Both Volumes written at the same time: both right, no missed check-in, every
+    task's stack and the heap still with room to spare (issue #77)."""
     sd = storage(SD)
     usb = storage(USB, sd.s)
     vols = [sd, usb]
@@ -128,6 +132,31 @@ def test_both_volumes_at_once(storage, uart):
     for i, v in enumerate(vols):
         assert v.read("T-both.bin").crc == zlib.crc32(pattern(4 * MIB, 21 + i))
     check_tasks(uart)
+    sd.s.ok(f'DIAG:UNL "{DIAG_KEY}"')
+    check_stacks(sd.s)
+    lowest = int(sd.s.status("CORE", "heapLowest"))
+    assert lowest >= HEAP_MARGIN, f"the heap came within {lowest} B of running out"
+
+
+def test_heap_lowest_follows_storage_jobs(storage):
+    """CORE's lowest free heap (issue #77) starts again at DIAG:MEM:RES, takes in
+    most of what two storage jobs borrow at once (a stack and a buffer each, about
+    28 KiB), and never rises."""
+    sd = storage(SD)
+    usb = storage(USB, sd.s)
+    s = sd.s
+    s.ok(f'DIAG:UNL "{DIAG_KEY}"')
+    s.ok("DIAG:MEM:RES")
+    free = int(s.status("CORE", "heapFree"))
+    assert int(s.status("CORE", "heapLowest")) > free - 4096
+    for i, v in enumerate([sd, usb]):
+        v.start("CRE", "T-heap.bin", 1 * MIB, 31 + i)
+    for v in [sd, usb]:
+        assert v.wait_job(60).error == "OK"
+    lowest = int(s.status("CORE", "heapLowest"))
+    assert lowest <= free - 20 * 1024
+    assert int(s.status("CORE", "heapLowest")) <= lowest
+    assert int(s.status("CORE", "heapFree")) > lowest
 
 
 @each_volume

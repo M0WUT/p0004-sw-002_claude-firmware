@@ -16,6 +16,7 @@
 #include "gte/base_service.h"
 #include "gte/error_code.h"
 #include "gte/network_service.h"
+#include "gte/ram_layout.h"
 #include "gte/web.h"
 
 namespace gte {
@@ -121,11 +122,10 @@ class WebService : public BaseService, public WebRegistry {
   size_t CountSessions(uint32_t now);
 
   Config config_;
-  // In D2 SRAM2: the heap needs the main RAM (FatFs takes 32 KB in one piece to
-  // make a folder), and nothing else uses SRAM2. Only the CPU uses them.
+  // Outside AXI SRAM (ram_layout.h), which the heap needs. Only the CPU uses
+  // them.
   using Clients = Client[kMaxClients];
-  Clients &clients_ = *reinterpret_cast<Clients *>(D2_AHBSRAM_BASE + 0x20000);
-  static_assert(sizeof(Clients) <= 128 * 1024, "SRAM2 is 128 KB");
+  static Clients &clients() { return ram::At<Clients, ram::kWebClients>(); }
   Endpoint endpoints_[kMaxEndpoints] = {};
   size_t endpoint_count_ = 0;
   bool adding_application_ = false;

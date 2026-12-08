@@ -267,10 +267,10 @@ bool WebCall::NextPiece() {
 // ------------------------------------------------------------- WebService
 
 void WebService::Initialise() {
-  __HAL_RCC_D2SRAM2_CLK_ENABLE();
+  ram::Enable(ram::kWebClients);
   for (size_t i = 0; i < kMaxClients; i++) {
-    new (&clients_[i]) Client();
-    clients_[i].socket = NetworkService::kWebSockets[i];
+    new (&clients()[i]) Client();
+    clients()[i].socket = NetworkService::kWebSockets[i];
   }
   RegisterWebApi(this);
   RegisterWebStorageApi(this);
@@ -312,7 +312,7 @@ void WebService::Tick() {
   for (;;) {
     const uint32_t now = millis();
     bool progress = false, busy = false;
-    for (Client &c : clients_) {
+    for (Client &c : clients()) {
       progress |= Poll(&c, now);
       busy |= c.phase != Client::Phase::kListening;
     }
@@ -444,7 +444,7 @@ void WebService::EndReply(Client *c, uint32_t now, bool delivered) {
 
 void WebService::MakeRoom(uint32_t now) {
   Client *oldest = nullptr;
-  for (Client &c : clients_) {
+  for (Client &c : clients()) {
     if (c.phase == Client::Phase::kListening) return;
     if (c.phase == Client::Phase::kReading && c.call.request_.empty() &&
         now - c.since_ms > kMakeRoomMs &&
