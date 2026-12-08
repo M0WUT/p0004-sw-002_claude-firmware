@@ -54,29 +54,33 @@ SUBSYSTEM=="block", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4004", GROUP="pl
 
 Then `sudo udevadm control --reload && sudo udevadm trigger`.
 
-## polkit: mounting with no desktop session
+## polkit: mounting and the bench network with no desktop session
 
 The storage tests mount the GTE's drives with `udisksctl`. Polkit allows that without a
 password only for an active local (desktop) session. Agents often run with nobody
 logged in to the desktop, and every mount is then refused with "Not authorized"
-(issue #53). `/etc/polkit-1/rules.d/50-gte-hardware-tests.rules`:
+(issue #53). The network tests take the bench profile down and up with `nmcli`, which
+polkit refuses the same way (issue #77). `/etc/polkit-1/rules.d/50-gte-hardware-tests.rules`:
 
 ```js
 // GTE hardware tests (p0004-sw-002): let dan mount and unmount drives with
-// udisks when there is no desktop session (the test runner has no seat).
+// udisks, and take the bench network profiles down and up with nmcli, when
+// there is no desktop session (the test runner has no seat).
 polkit.addRule(function (action, subject) {
     if (subject.user == "dan" &&
         (action.id == "org.freedesktop.udisks2.filesystem-mount" ||
          action.id == "org.freedesktop.udisks2.filesystem-mount-other-seat" ||
-         action.id == "org.freedesktop.udisks2.filesystem-unmount-others")) {
+         action.id == "org.freedesktop.udisks2.filesystem-unmount-others" ||
+         action.id == "org.freedesktop.NetworkManager.network-control")) {
         return polkit.Result.YES;
     }
 });
 ```
 
 Replace `dan` with the user who runs the tests. Polkit picks the file up by itself. To
-check, `pkcheck --action-id org.freedesktop.udisks2.filesystem-mount --process $$`
-should print `polkit.result=yes`.
+check, `pkcheck --action-id org.freedesktop.udisks2.filesystem-mount --process $$` and
+`pkcheck --action-id org.freedesktop.NetworkManager.network-control --process $$` should
+each print `polkit.result=yes`.
 
 ## The bench network, per rig
 
