@@ -13,8 +13,9 @@ namespace gte {
 
 ConfigParam *ConfigList::Add(const char *id, const char *label, ParamType type,
                              void *value) {
+  declared_++;
   if (count_ >= kMaxConfigParams)
-    return &overflow_;  // ignored; ServiceHelper reports it at startup
+    return &overflow_;  // ignored; a Fatal Error at boot (ServiceHelper)
   ConfigParam *p = &params_[count_++];
   *p = ConfigParam{};
   p->id = id;

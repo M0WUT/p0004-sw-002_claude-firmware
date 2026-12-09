@@ -97,7 +97,9 @@ class ScpiService : public BaseService,
   static constexpr uint16_t kTcpPort = 5025;
   static constexpr uint32_t kDefaultIdleS = 600;
 
-  ScpiService() : BaseService(ServiceId::kScpi, TaskSettings{2, 2048, 2}) {}
+  // 2560 words (10 KiB): SYSTem:GTE:PARameter holds two ConfigLists (about
+  // 2.6 KiB each at 32 parameters) at once; 2048 left 178 free (issue #75).
+  ScpiService() : BaseService(ServiceId::kScpi, TaskSettings{2, 2560, 2}) {}
   const char *DisplayName() const override { return "SCPI"; }
 
   void Register(const char *header, ScpiHandler handler, void *context,

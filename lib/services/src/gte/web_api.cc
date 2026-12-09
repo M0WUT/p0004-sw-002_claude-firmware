@@ -184,7 +184,7 @@ WebPiece ServicesPiece(WebCall *call, JsonWriter *w) {
       return WebPiece::kDone;
     }
     if (s != loaded) {
-      g_config = ConfigList();
+      g_config.Clear();
       s->Config(&g_config);
       g_status = StatusList();
       s->Status(&g_status);
@@ -354,7 +354,7 @@ void PostConfig(WebCall *call) {
     call->Error(400, "id: a Config Parameter's id");
     return;
   }
-  g_config = ConfigList();
+  g_config.Clear();
   s->Config(&g_config);
   const ConfigParam *p = g_config.Find(id);
   if (!p) {

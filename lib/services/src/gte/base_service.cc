@@ -240,7 +240,9 @@ void BaseService::LoadConfig() {
 }
 
 void BaseService::PrintConfig() {
-  ConfigList list;
+  // Only before the scheduler (RunInitialise): kept off the main stack.
+  static ConfigList list;
+  list.Clear();
   Config(&list);
   LogInfo("Config:");
   for (size_t i = 0; i < list.count(); i++) {

@@ -301,6 +301,8 @@ SCENARIOS = {
     "slow_start": 22,  # the test Application's Initialise takes 6 s (#50)
     "fans_required": 24,  # its fan mapping requires fan 1 (#52)
     "mapped_sensor_missing": 25,  # its fan mapping names no real Sensor (#52)
+    "many_params": 26,  # TEST_PARAMS declares 32 Config Parameters, the limit (#75)
+    "too_many_params": 27,  # TEST_PARAMS declares 33 (#75)
 }
 
 

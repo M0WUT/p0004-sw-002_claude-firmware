@@ -4,6 +4,9 @@
 
 #include <cstdio>
 
+#include "gte/config.h"
+#include "gte/core_errors.h"
+#include "gte/fatal.h"
 #include "gte/gte.h"
 #include "gte/watchdog.h"
 
@@ -16,10 +19,25 @@ void ServiceHelper::RegisterService(BaseService *s) {
   }
 }
 
+// A parameter past kMaxConfigParams would be dropped from every interface.
+static void CheckConfigCount(BaseService *s) {
+  static ConfigList list;  // before the scheduler: off the main stack
+  list.Clear();
+  s->Config(&list);
+  if (list.declared() <= kMaxConfigParams) return;
+  char msg[64];
+  snprintf(msg, sizeof(msg), "%s declares %u, the limit is %u", s->name(),
+           static_cast<unsigned>(list.declared()),
+           static_cast<unsigned>(kMaxConfigParams));
+  Fatal("ServiceHelper", errors::kTooManyConfigParams, msg);
+}
+
 void ServiceHelper::InitialiseAll(void (*before)(BaseService *)) {
   for (size_t i = 0; i < count_; i++) {
     if (before) before(services_[i]);
     services_[i]->RunInitialise();
+    // After Initialise(): a Service may declare parameters for what it found.
+    CheckConfigCount(services_[i]);
   }
 }
 

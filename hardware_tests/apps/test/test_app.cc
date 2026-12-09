@@ -81,6 +81,8 @@ enum Scenario : uint16_t {
   kNoMedia = 23,              // no SD card and no USB stick (issue #47)
   kFansRequired = 24,         // the fan mapping says fans are required (#52)
   kMappedSensorMissing = 25,  // the fan mapping names a Sensor that isn't there
+  kManyParams = 26,     // TEST_PARAMS: 32 Config Parameters, the limit (#75)
+  kTooManyParams = 27,  // TEST_PARAMS: 33, a Fatal Error at boot
   kSlowStart = 22  // Initialise() takes 6 s: the startup screen stays up
 };
 
@@ -330,6 +332,37 @@ class TestBig : public BaseService {
 
  private:
   uint8_t blob_[30000] = {};
+};
+
+// Config Parameters up to the limit (issue #75): logLevel and "p1".."p31", or
+// one more. Registered only for kManyParams (no test uses it: it is for
+// measuring stacks by hand with DIAG:MEM:STAC?) and kTooManyParams.
+class TestParams : public BaseService {
+ public:
+  static constexpr size_t kMost = 32;  // the limit, with logLevel
+  TestParams() : BaseService(ServiceId::kTestParams) {}
+  const char *DisplayName() const override { return "Test Params"; }
+  void set_too_many(bool on) { too_many_ = on; }
+
+ protected:
+  void Initialise() override {}
+  gte::ConfigBlock GetConfigBlock() override {
+    return {values_, sizeof(values_), 1};
+  }
+  void DeclareConfig(ConfigList *l) override {
+    static const char *const kIds[kMost] = {
+        "p1",  "p2",  "p3",  "p4",  "p5",  "p6",  "p7",  "p8",
+        "p9",  "p10", "p11", "p12", "p13", "p14", "p15", "p16",
+        "p17", "p18", "p19", "p20", "p21", "p22", "p23", "p24",
+        "p25", "p26", "p27", "p28", "p29", "p30", "p31", "p32"};
+    const size_t n = too_many_ ? kMost : kMost - 1;
+    for (size_t i = 0; i < n; i++)
+      l->Integer(kIds[i], kIds[i], &values_[i], 0, 1000, 1);
+  }
+
+ private:
+  int32_t values_[kMost] = {};
+  bool too_many_ = false;
 };
 
 // APPLICATION_TEST config. Version 2 adds an offset (1->2 sets it to twice the
@@ -1787,7 +1820,9 @@ void TestApp::RegisterWebEndpoints(gte::WebRegistry *r) {
 static TestAux g_aux;
 static TestApp g_app;
 static TestBig g_big;
+static TestParams g_params;
 static BaseService *g_extra[] = {&g_aux, &g_big};
+static BaseService *g_extra_params[] = {&g_aux, &g_params};
 
 ApplicationService *GteApplication() {
   if (PeekScenario() == kNoApp) {
@@ -1803,6 +1838,11 @@ gte::ServiceList GteExtraServices() {
       return {};
     case kEepromFull:
       return {g_extra, 2};
+    case kTooManyParams:
+      g_params.set_too_many(true);
+      return {g_extra_params, 2};
+    case kManyParams:
+      return {g_extra_params, 2};
     default:
       return {g_extra, 1};
   }

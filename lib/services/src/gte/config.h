@@ -19,7 +19,9 @@ enum class ParamType : uint8_t {
 };
 enum class ApplyMode : uint8_t { kLive, kReset };
 
-constexpr size_t kMaxConfigParams = 24;
+// Per Service, logLevel included (issue #75). ServiceHelper stops at boot with
+// a Fatal Error if a Service declares more.
+constexpr size_t kMaxConfigParams = 32;
 constexpr size_t kConfigValueText = 48;  // longest display or text value
 
 struct ConfigParam {
@@ -76,6 +78,10 @@ class ConfigList {
   ConfigParam *Ip(const char *id, const char *label, uint8_t *v);
 
   size_t count() const { return count_; }
+  size_t declared() const { return declared_; }  // kept or not
+  // Empty again, in place: assigning a fresh ConfigList() can put a whole
+  // temporary list on the stack.
+  void Clear() { count_ = declared_ = 0; }
   const ConfigParam &operator[](size_t i) const { return params_[i]; }
   const ConfigParam *Find(const char *id) const;
 
@@ -85,6 +91,7 @@ class ConfigList {
   ConfigParam params_[kMaxConfigParams];
   ConfigParam overflow_;
   size_t count_ = 0;
+  size_t declared_ = 0;
 };
 
 // Modifiers for a declared parameter, e.g. ResetMode(list->Integer(...)),

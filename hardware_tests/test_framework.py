@@ -172,6 +172,19 @@ def test_config_printed_at_boot(run_scenario):
     assert "hunter2" not in u.text, "a secret was printed"
 
 
+def test_too_many_config_params_fatal(run_scenario, uart):
+    """A Service declaring more Config Parameters than the limit (32, issue #75)
+    is a Fatal Error at boot naming it, rather than a parameter silently
+    dropped."""
+    with pytest.raises(pytest.fail.Exception):
+        run_scenario("too_many_params")  # stops before APPLICATION_TEST starts
+    uart.wait_for(
+        r"\[ServiceHelper\]\s*\tERROR\t40\tToo many Config Parameters: "
+        r"TEST_PARAMS declares 33, the limit is 32$",
+        2,
+    )
+
+
 # --------------------------------------------------------------------- logging and time
 
 

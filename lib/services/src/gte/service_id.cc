@@ -38,6 +38,8 @@ const char *ServiceName(ServiceId id) {
       return "TEST_BIG";
     case ServiceId::kOssLicences:
       return "OSS_LICENCES";
+    case ServiceId::kTestParams:
+      return "TEST_PARAMS";
   }
   return "?";
 }
@@ -77,6 +79,8 @@ const char *ServiceKeyword(ServiceId id) {
       return "BIG";
     case ServiceId::kOssLicences:
       return "OSSlicences";
+    case ServiceId::kTestParams:
+      return "MANYparams";  // "PARams" would clash with PARameter
   }
   return "?";
 }

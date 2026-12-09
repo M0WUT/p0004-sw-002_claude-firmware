@@ -294,7 +294,7 @@ void UiService::BuildRows() {
   status_text_[0] = 0;
   action_count_ = 0;
   if (p.kind == UiPageKind::kService) {
-    config = ConfigList();
+    config.Clear();
     status = StatusList();
     p.service->Config(&config);
     p.service->Status(&status);

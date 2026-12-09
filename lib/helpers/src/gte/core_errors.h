@@ -21,6 +21,7 @@ GTE_ERROR_CODE(kInstrumentBoardNotAccepted, 33, kFatal,
 GTE_ERROR_CODE(kIoExpanderWrongId, 34, kFatal, "IO Expander ID wrong");
 GTE_ERROR_CODE(kIoExpanderProtocol, 35, kFatal,
                "IO Expander protocol version wrong");
+GTE_ERROR_CODE(kTooManyConfigParams, 40, kFatal, "Too many Config Parameters");
 
 // CORE Service
 GTE_ERROR_CODE(kTooManyWarnings, 101, kFatal, "More than 8 Warnings active");
