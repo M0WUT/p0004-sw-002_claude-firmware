@@ -141,6 +141,8 @@ class BaseService {
   void Warnf(const ErrorCode &code, const char *fmt, ...)
       __attribute__((format(printf, 3, 4)));
   void ClearWarning(const ErrorCode &code);
+  // Warn unless that Warning is already active.
+  void WarnOnce(const ErrorCode &code, const char *supplementary = nullptr);
   [[noreturn]] void FatalError(const ErrorCode &code,
                                const char *supplementary = nullptr);
   [[noreturn]] void FatalErrorf(const ErrorCode &code, const char *fmt, ...)

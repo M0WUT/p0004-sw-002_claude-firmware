@@ -12,6 +12,7 @@ import re
 import socket
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache
 
@@ -162,14 +163,18 @@ def dhcp_events(since: float, mac: str) -> list[tuple[str, str, str]]:
     return events
 
 
-def wait_for(what: str, condition, timeout: float, interval: float = 0.2):
+def wait_for(
+    what: str | Callable[[], str], condition, timeout: float, interval: float = 0.2
+):
+    """Poll `condition` until it is true, and return it. `what` names it in the
+    failure; as a function, it is called only then (to say what was seen)."""
     end = time.time() + timeout
     while time.time() < end:
         result = condition()
         if result:
             return result
         time.sleep(interval)
-    pytest.fail(f"{what}: not within {timeout} s")
+    pytest.fail(f"{what() if callable(what) else what}: not within {timeout} s")
 
 
 def pings(ip: str, count: int = 1, timeout: int = 1) -> int:

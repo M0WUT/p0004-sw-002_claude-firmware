@@ -156,15 +156,22 @@ void HomeAssistantService::ApplyConfig(const Config &c, uint32_t now) {
   else
     broker_[0] = 0;
   Unlock();
-  if (c.enabled) {
+  if (c.enabled && c.broker_host[0]) {
+    ClearWarning(kNoBrokerHost);
     phase_ = Phase::kWaiting;
     retry_ms_ = now;
     SetStatus("connecting");
+    return;
+  }
+  phase_ = Phase::kOff;
+  ClearWarning(kBrokerRefused);
+  ClearWarning(kBrokerUnreachable);
+  if (c.enabled) {  // the host was cleared after enabling
+    SetStatus("no broker");
+    WarnOnce(kNoBrokerHost);
   } else {
-    phase_ = Phase::kOff;
     SetStatus("disabled");
-    ClearWarning(kBrokerRefused);
-    ClearWarning(kBrokerUnreachable);
+    ClearWarning(kNoBrokerHost);
   }
 }
 
@@ -179,20 +186,16 @@ void HomeAssistantService::Poll(uint32_t now) {
         retry_ms_ = now + 500;
         return;
       }
-      if (!active_.broker_host[0]) {
-        SetStatus("no broker");
-        retry_ms_ = now + 500;
-        return;
-      }
       uint8_t ip[4];
-      Lookup(now,
-             network().StartLookup(kSocket, active_.broker_host, &lookup_, ip),
-             ip);
+      OnLookup(
+          now,
+          network().StartLookup(kSocket, active_.broker_host, &lookup_, ip),
+          ip);
       return;
     }
     case Phase::kResolving: {
       uint8_t ip[4];
-      Lookup(now, network().PollLookup(kSocket, &lookup_, ip), ip);
+      OnLookup(now, network().PollLookup(kSocket, &lookup_, ip), ip);
       return;
     }
     case Phase::kConnecting:
@@ -201,12 +204,13 @@ void HomeAssistantService::Poll(uint32_t now) {
           SendConnect(now);
           return;
         case NetworkService::TcpState::kBusy:
-          if (Reached(now, deadline_ms_)) Fail(now, false, "no answer");
+          if (Reached(now, deadline_ms_))
+            Fail(now, kBrokerUnreachable, "no answer");
           return;
         default:
           // Just after the command the socket may not have left INIT yet.
           if (now - connect_ms_ >= kConnectGraceMs)
-            Fail(now, false, "connection refused");
+            Fail(now, kBrokerUnreachable, "connection refused");
           return;
       }
     case Phase::kAwaitingConnack:
@@ -219,7 +223,8 @@ void HomeAssistantService::Poll(uint32_t now) {
       // whatever was half-sent.
       Flush();
       if (!goodbye_) goodbye_ = Send(availability_, "offline", true);
-      if (goodbye_ && !disconnect_sent_) disconnect_sent_ = SendDisconnect();
+      if (goodbye_ && !disconnect_sent_)
+        disconnect_sent_ = Queue(MqttDisconnect);
       Flush();
       if (network().GetTcpState(kSocket) != NetworkService::TcpState::kOpen ||
           Reached(now, deadline_ms_) ||
@@ -232,9 +237,9 @@ void HomeAssistantService::Poll(uint32_t now) {
   }
 }
 
-void HomeAssistantService::Lookup(uint32_t now,
-                                  NetworkService::LookupResult result,
-                                  const uint8_t ip[4]) {
+void HomeAssistantService::OnLookup(uint32_t now,
+                                    NetworkService::LookupResult result,
+                                    const uint8_t ip[4]) {
   switch (result) {
     case NetworkService::LookupResult::kFound:
       Connect(now, ip);
@@ -243,7 +248,7 @@ void HomeAssistantService::Lookup(uint32_t now,
       phase_ = Phase::kResolving;
       break;
     case NetworkService::LookupResult::kFailed:
-      Fail(now, false, lookup_.why);
+      Fail(now, kBrokerUnreachable, lookup_.why);
       break;
   }
 }
@@ -251,7 +256,7 @@ void HomeAssistantService::Lookup(uint32_t now,
 void HomeAssistantService::Connect(uint32_t now, const uint8_t ip[4]) {
   if (!network().TcpConnect(kSocket, ip,
                             static_cast<uint16_t>(active_.broker_port))) {
-    Fail(now, false, "no network");
+    Fail(now, kBrokerUnreachable, "no network");
     return;
   }
   Lock();  // the address in use, once a name is resolved
@@ -295,7 +300,7 @@ void HomeAssistantService::ReadIncoming(uint32_t now) {
         const uint8_t code =
             reader_.body_size() >= 2 ? reader_.body()[1] : 0xFF;
         if (code) {
-          Fail(now, true, MqttConnackText(code));
+          Fail(now, kBrokerRefused, MqttConnackText(code));
           return;
         }
         Connected(now);
@@ -306,13 +311,13 @@ void HomeAssistantService::ReadIncoming(uint32_t now) {
   }
   if (state != NetworkService::TcpState::kOpen) {
     if (phase_ == Phase::kAwaitingConnack)
-      Fail(now, false, "closed by the broker");
+      Fail(now, kBrokerUnreachable, "closed by the broker");
     else
       Lost(now);
     return;
   }
   if (phase_ == Phase::kAwaitingConnack && Reached(now, deadline_ms_)) {
-    Fail(now, false, "no answer to CONNECT");
+    Fail(now, kBrokerUnreachable, "no answer to CONNECT");
     return;
   }
   if (phase_ == Phase::kConnected) {
@@ -321,7 +326,7 @@ void HomeAssistantService::ReadIncoming(uint32_t now) {
       Lost(now);
       return;
     }
-    if (now - ping_ms_ >= kPingMs && SendPing()) {
+    if (now - ping_ms_ >= kPingMs && Queue(MqttPingRequest)) {
       ping_ms_ = now;
     }
   }
@@ -331,7 +336,7 @@ void HomeAssistantService::Connected(uint32_t now) {
   phase_ = Phase::kConnected;
   ping_ms_ = ping_answered_ms_ = now;
   online_ = false;
-  service_ = position_ = index_ = 0;
+  pass_service_ = pass_value_ = pass_entity_ = 0;
   pass_ms_ = now;
   for (size_t i = 0; i < entity_capacity_; i++) {
     entities_[i].discovered = false;
@@ -344,7 +349,9 @@ void HomeAssistantService::Connected(uint32_t now) {
            active_.broker_port);
 }
 
-void HomeAssistantService::Fail(uint32_t now, bool refused, const char *why) {
+void HomeAssistantService::Fail(uint32_t now, const ErrorCode &warning,
+                                const char *why) {
+  const bool refused = warning.code == kBrokerRefused.code;
   CloseSocket();
   phase_ = Phase::kWaiting;
   retry_ms_ = now + kRetryMs;
@@ -354,7 +361,7 @@ void HomeAssistantService::Fail(uint32_t now, bool refused, const char *why) {
            active_.broker_port, why);
   LogDebugf("MQTT connection failed: %s", text);
   ClearWarning(refused ? kBrokerUnreachable : kBrokerRefused);
-  WarnOnce(refused ? kBrokerRefused : kBrokerUnreachable, text);
+  WarnOnce(warning, text);
 }
 
 void HomeAssistantService::Lost(uint32_t now) {
@@ -382,40 +389,25 @@ void HomeAssistantService::CloseSocket() {
 
 // ------------------------------------------------------------ publishing
 
-// Where the next packet goes, and how much room there is.
-uint8_t *HomeAssistantService::Room(size_t *room) {
+// Queues the packet `build` writes into the room it is given (returning its
+// size, 0 if it doesn't fit); false if there's no room until more is written.
+template <typename Build>
+bool HomeAssistantService::Queue(Build build) {
   if (out_sent_) {  // move what's left to the front
     memmove(out_, out_ + out_sent_, out_size_ - out_sent_);
     out_size_ -= out_sent_;
     out_sent_ = 0;
   }
-  *room = sizeof(out_) - out_size_;
-  return out_ + out_size_;
+  const size_t n = build(out_ + out_size_, sizeof(out_) - out_size_);
+  out_size_ += n;
+  return n != 0;
 }
 
-// Each queues one packet; false if there's no room until more is written.
 bool HomeAssistantService::Send(const char *topic, const char *payload,
                                 bool retain) {
-  size_t room;
-  uint8_t *at = Room(&room);
-  const size_t n =
-      MqttPublish(at, room, topic, payload, strlen(payload), retain);
-  out_size_ += n;
-  return n != 0;
-}
-
-bool HomeAssistantService::SendPing() {
-  size_t room;
-  const size_t n = MqttPingRequest(Room(&room), room);
-  out_size_ += n;
-  return n != 0;
-}
-
-bool HomeAssistantService::SendDisconnect() {
-  size_t room;
-  const size_t n = MqttDisconnect(Room(&room), room);
-  out_size_ += n;
-  return n != 0;
+  return Queue([&](uint8_t *at, size_t room) {
+    return MqttPublish(at, room, topic, payload, strlen(payload), retain);
+  });
 }
 
 void HomeAssistantService::Flush() {
@@ -429,37 +421,39 @@ void HomeAssistantService::Publish(uint32_t now) {
   const uint32_t start = millis();
   ServiceHelper &all = services();
   Flush();
-  if (service_ == 0 && position_ == 0 && online_ && now - pass_ms_ < kPassMs)
+  if (pass_service_ == 0 && pass_value_ == 0 && online_ &&
+      now - pass_ms_ < kPassMs)
     return;
-  if (service_ == 0 && position_ == 0) pass_ms_ = now;
+  if (pass_service_ == 0 && pass_value_ == 0) pass_ms_ = now;
   while (millis() - start < kWorkMs) {
     Flush();
-    if (service_ >= all.count()) {  // a whole pass done
+    if (pass_service_ >= all.count()) {  // a whole pass done
       size_t discovered = 0;  // not one whose discovery message is too long
-      for (size_t i = 0; i < index_; i++) discovered += entities_[i].discovered;
+      for (size_t i = 0; i < pass_entity_; i++)
+        discovered += entities_[i].discovered;
       Lock();
       entity_count_ = discovered;
       Unlock();
       if (!online_) {
         if (!Send(availability_, "online", true)) return;
         online_ = true;
-        LogInfof("Published %u entities", static_cast<unsigned>(index_));
+        LogInfof("Published %u entities", static_cast<unsigned>(pass_entity_));
       }
-      service_ = position_ = index_ = 0;
+      pass_service_ = pass_value_ = pass_entity_ = 0;
       Flush();
       return;  // the next pass starts on the next tick
     }
-    BaseService *s = all.At(service_);
+    BaseService *s = all.At(pass_service_);
     if (s->id() == ServiceId::kOssLicences || PublishService(now, s)) {
-      service_++;
-      position_ = 0;
+      pass_service_++;
+      pass_value_ = 0;
     } else {
       return;  // no room: wait for the W5500
     }
   }
 }
 
-// Publishes what's due of one Service's values, from position_ on; true once
+// Publishes what's due of one Service's values, from pass_value_ on; true once
 // it gets to the end.
 bool HomeAssistantService::PublishService(uint32_t now, BaseService *s) {
   status_list_ = StatusList();
@@ -472,11 +466,11 @@ bool HomeAssistantService::PublishService(uint32_t now, BaseService *s) {
     *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
   const size_t statuses = status_list_.count();
   const size_t total = statuses + config_list_.count();
-  for (; position_ < total; position_++) {
+  for (; pass_value_ < total; pass_value_++) {
     Value v;
     v.service = service;
-    if (position_ < statuses) {
-      const StatusValue &sv = status_list_[position_];
+    if (pass_value_ < statuses) {
+      const StatusValue &sv = status_list_[pass_value_];
       v.id = sv.id;
       snprintf(v.name, sizeof(v.name), "%s · %s", s->DisplayName(), sv.label);
       v.status = true;
@@ -500,7 +494,7 @@ bool HomeAssistantService::PublishService(uint32_t now, BaseService *s) {
       else
         sv.Exact(v.state, sizeof(v.state));
     } else {
-      const ConfigParam &p = config_list_[position_ - statuses];
+      const ConfigParam &p = config_list_[pass_value_ - statuses];
       if (p.secret) continue;
       v.id = p.id;
       snprintf(v.name, sizeof(v.name), "%s · %s", s->DisplayName(), p.label);
@@ -520,7 +514,7 @@ bool HomeAssistantService::PublishService(uint32_t now, BaseService *s) {
                  static_cast<int>(lroundf(degrees)));
     }
     if (!PublishValue(now, v)) return false;
-    index_++;
+    pass_entity_++;
   }
   return true;
 }
@@ -529,7 +523,7 @@ bool HomeAssistantService::PublishValue(uint32_t now, const Value &v) {
   char key_text[64];
   snprintf(key_text, sizeof(key_text), "%s/%c/%s", v.service,
            v.status ? 's' : 'p', v.id);
-  Entity *e = EntityAt(index_, Hash(key_text));
+  Entity *e = EntityAt(pass_entity_, Hash(key_text));
 
   char state_topic[96];
   snprintf(state_topic, sizeof(state_topic), "%s/%s/%s", device_, v.service,
@@ -631,14 +625,6 @@ void HomeAssistantService::SetStatus(const char *connection) {
   Unlock();
 }
 
-void HomeAssistantService::WarnOnce(const ErrorCode &code, const char *text) {
-  Warning active[kMaxWarnings];
-  const size_t n = log().Warnings(active, kMaxWarnings);
-  for (size_t i = 0; i < n; i++)
-    if (active[i].code == code.code) return;
-  Warn(code, text);
-}
-
 void HomeAssistantService::DeclareConfig(ConfigList *list) {
   Config &c = config_;
   list->Boolean("enabled", "Enabled", &c.enabled);
@@ -659,6 +645,10 @@ bool HomeAssistantService::ValidateConfigField(const char *id,
   if (!strcmp(id, "brokerHost") && !IsHost(v.text)) {
     snprintf(reason, reason_size,
              "A host name or IPv4 address: letters, digits, '-' and '.'");
+    return false;
+  }
+  if (!strcmp(id, "enabled") && v.boolean && !config_.broker_host[0]) {
+    snprintf(reason, reason_size, "Set the broker host first");
     return false;
   }
   if (!strcmp(id, "discoveryPrefix") && !IsPrefix(v.text)) {

@@ -18,6 +18,7 @@ from conftest import (
     PROMPT_RE,
     RESTART_BLOCK_ADDR,
     SCENARIOS,
+    SERVICE_NAMES,
     TEST_ENV,
     TEST_RAM_ENV,
     build_cached,
@@ -65,23 +66,7 @@ ST7789_MAX_SCK = 62.5e6  # TSCYCW 16 ns (ST7789V3 datasheet)
 KEY1, KEY4 = 1 << 0, 1 << 3
 
 # Friendly names, in registration order (Core's, then TEST_AUX, then the Application)
-SERVICES = [
-    "Core",
-    "Display",
-    "User Interface",
-    "Thermal",
-    "Power",
-    "Network",
-    "Storage",
-    "USB Host",
-    "Web",
-    "USB Device",
-    "SCPI",
-    "Home Assistant",
-    "OSS Licences",
-    "Test Aux",
-    "Test Application",
-]
+SERVICES = list(SERVICE_NAMES.values())
 
 
 @pytest.fixture

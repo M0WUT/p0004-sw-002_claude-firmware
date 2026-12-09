@@ -569,6 +569,24 @@ TEST_PRODUCT = "GTE Test"  # the test Application's Instrument name
 TEST_VERSION = "1.0-test"  # the test Application's Instrument version
 DIAG_KEY = "GTE-ENGINEERING"
 APP = "APPLICATION_TEST"  # the test Application's Service name
+# Each Service's display name, in the test firmware's Service order (the carousel's)
+SERVICE_NAMES = {
+    "CORE": "Core",
+    "DISPLAY": "Display",
+    "UI": "User Interface",
+    "THERMAL": "Thermal",
+    "POWER": "Power",
+    "NETWORK": "Network",
+    "STORAGE": "Storage",
+    "USB_HOST": "USB Host",
+    "WEB": "Web",
+    "USB_DEVICE": "USB Device",
+    "SCPI": "SCPI",
+    "HOME_ASSISTANT": "Home Assistant",
+    "OSS_LICENCES": "OSS Licences",
+    "TEST_AUX": "Test Aux",
+    APP: "Test Application",
+}
 CONFIGURED_RE = r"\[USB_DEVICE\].*Configured by the Connected PC"
 SESSION_RE = r"\[SCPI\].*Session opened: USB"
 

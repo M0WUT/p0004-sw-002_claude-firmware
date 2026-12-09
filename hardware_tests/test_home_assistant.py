@@ -13,14 +13,24 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import pytest
 
-from conftest import APP, TEST_ENV, TEST_PRODUCT, TEST_VERSION, reopen
+from conftest import APP, SERVICE_NAMES, TEST_ENV, TEST_PRODUCT, TEST_VERSION, reopen
 from mqtt_common import ACCEPTED, NOT_AUTHORISED, Broker
-from net_common import DNS_NAME, Net, bench_dns, host, needs_network, start_net
+from net_common import (
+    DNS_NAME,
+    Net,
+    bench_dns,
+    host,
+    needs_network,
+    start_net,
+    wait_for,
+)
 from test_scpi_diag import MIN_STACK_WORDS, stacks
+from test_scpi_gte import KEYWORDS
 
 pytestmark = [pytest.mark.hardware, pytest.mark.home_assistant1, needs_network]
 
@@ -29,7 +39,7 @@ SENSOR = "lcdTemperature"  # THERMAL's TMP102 on LCD Board v1
 PASSWORD = "Ha-Secret-53"
 APP_PASSWORD = "App-Secret-53"
 USERNAME = "gte-user"
-REFUSED, UNREACHABLE = 1201, 1202
+REFUSED, UNREACHABLE, NO_HOST = 1201, 1202, 1203
 KEEP_ALIVE = 10  # s
 CONNECT_TIMEOUT = 15  # s from enabling (or an address) to CONNECT
 HEAP_SHARE = 6 * 1024  # B: 256 entity records of 20 B, measured 5,432 B (#53)
@@ -85,12 +95,7 @@ class Ha:
 
     def enable(self, interval: int = 1, password: str = PASSWORD, port: int = 0):
         """Point it at the broker and turn it on."""
-        self.set("brokerHost", f'"{host().ip}"')
-        self.set("brokerPort", str(port or self.broker.port))
-        self.set("username", f'"{USERNAME}"')
-        self.set("password", f'"{password}"')
-        self.set("publishInterval", str(interval))
-        self.set("enabled", "ON")
+        enable_export(self.s, port or self.broker.port, interval, USERNAME, password)
 
     def connected(self, after: int = 0):
         """Wait for a connection and its full publish (the last discovery message
@@ -140,6 +145,18 @@ class Ha:
         )
 
 
+def enable_export(
+    s, port: int, interval: int = 1, username: str = "", password: str = ""
+):
+    """Point HOME_ASSISTANT at a broker on this PC and turn it on."""
+    s.set_parameter(SERVICE, "brokerHost", f'"{host().ip}"')
+    s.set_parameter(SERVICE, "brokerPort", str(port))
+    s.set_parameter(SERVICE, "username", f'"{username}"')
+    s.set_parameter(SERVICE, "password", f'"{password}"')
+    s.set_parameter(SERVICE, "publishInterval", str(interval))
+    s.set_parameter(SERVICE, "enabled", "ON")
+
+
 @pytest.fixture
 def broker():
     b = Broker(host().ip)
@@ -157,18 +174,26 @@ def quoted_list(reply: str) -> list[str]:
     return [x for x in re.findall(r'"([^"]*)"', reply) if x]
 
 
-def exported(s) -> list[tuple[str, str, str]]:
-    """(service, kind, id) for everything that should be an entity, from SCPI."""
-    out = []
+def catalog(s) -> Iterator[tuple[str, str, list[str]]]:
+    """(service, "STAT" or "PAR", ids) for each exported Service, from SCPI; the
+    ids include Secret ones."""
     for service in quoted_list(s.query("SYST:GTE:CAT?")):
         if service in NOT_EXPORTED:
             continue
-        for sid in quoted_list(s.query(f'SYST:GTE:STAT:CAT? "{service}"')):
-            out.append((service, "status", sid))
-        for pid in quoted_list(s.query(f'SYST:GTE:PAR:CAT? "{service}"')):
-            if (service, pid) not in SECRETS:
-                out.append((service, "parameter", pid))
-    return out
+        for header in ("STAT", "PAR"):
+            yield service, header, quoted_list(
+                s.query(f'SYST:GTE:{header}:CAT? "{service}"')
+            )
+
+
+def exported(s) -> list[tuple[str, str, str]]:
+    """(service, kind, id) for everything that should be an entity, from SCPI."""
+    return [
+        (service, "status" if header == "STAT" else "parameter", fid)
+        for service, header, ids in catalog(s)
+        for fid in ids
+        if (service, fid) not in SECRETS
+    ]
 
 
 def scpi_text(reply: str) -> str:
@@ -195,35 +220,33 @@ def expected_state(s, service: str, kind: str, field: str, e: Entity) -> str:
 
 def wait_connection(ha: Ha, want: str, timeout: float = CONNECT_TIMEOUT):
     """Wait for HOME_ASSISTANT's connection Status Value."""
-    deadline = time.time() + timeout
     seen = []
-    while (now := ha.status("connection")) != want:
+
+    def reached() -> bool:
+        now = ha.status("connection")
         if not seen or seen[-1] != now:
             seen.append(now)
-        assert time.time() < deadline, f"never {want}: was {seen}"
-        time.sleep(0.5)
+        return now == want
+
+    wait_for(lambda: f"never {want}: was {seen}", reached, timeout, 0.5)
 
 
 def labels_of(s) -> dict[tuple[str, str], str]:
     """(service, id) -> label, for every exported value, from SCPI."""
     labels = {}
-    for service in quoted_list(s.query("SYST:GTE:CAT?")):
-        if service in NOT_EXPORTED:
-            continue
-        keyword = SERVICE_KEYWORDS[service]
-        for header in ("STAT", "PAR"):
-            ids = quoted_list(s.query(f'SYST:GTE:{header}:CAT? "{service}"'))
-            text = quoted_list(s.query(f"SYST:GTE:{keyword}:{header}:LAB?"))
-            for fid, label in zip(ids, text):
-                if (service, fid) not in SECRETS:
-                    labels[(service, fid)] = label
+    for service, header, ids in catalog(s):
+        keyword = KEYWORDS[service][1]
+        text = quoted_list(s.query(f"SYST:GTE:{keyword}:{header}:LAB?"))
+        for fid, label in zip(ids, text):
+            if (service, fid) not in SECRETS:
+                labels[(service, fid)] = label
     return labels
 
 
 def entity_names(s) -> dict[tuple[str, str], str]:
     """(service, id) -> its entity's name, "<Service> · <Label>"."""
     return {
-        (svc, fid): f"{DISPLAY_NAMES[svc]} · {label}"
+        (svc, fid): f"{SERVICE_NAMES[svc]} · {label}"
         for (svc, fid), label in labels_of(s).items()
     }
 
@@ -346,6 +369,29 @@ def test_disabled_clears_warning(ha):
     assert int(ha.s.query("STAT:QUES:COND?")) & 512 == 0, "Warning still active"
 
 
+def test_enable_needs_broker_host(scpi):
+    """With no broker host, turning the export on is refused (-221), and it
+    stays off."""
+    scpi.write(f'SYST:GTE:PAR "{SERVICE}","enabled",ON')
+    _, text = scpi.expect_error(-221)
+    assert "broker host" in text
+    assert scpi.parameter(SERVICE, "enabled") == "0"
+
+
+def test_no_broker_host(ha):
+    """The broker host cleared while the export is on: Warning 1203 while it is
+    empty, and no connection. A host again connects and clears the Warning."""
+    ha.enable()
+    first = ha.connected()
+    ha.set("brokerHost", '""')
+    wait_connection(ha, "no broker")
+    drain_warnings(ha.s, NO_HOST)
+    assert ha.s.warnings_active()
+    ha.set("brokerHost", f'"{host().ip}"')
+    ha.connected(after=first.number)
+    assert not ha.s.warnings_active(), "Warning still active"
+
+
 def test_broker_hostname(ha):
     """The broker host as a name, resolved through the bench DNS; the "broker"
     Status Value gives the address in use."""
@@ -392,7 +438,7 @@ def test_discovery_payload(ha):
         service, fid = next(
             (svc, f) for (svc, f) in labels if uid == f"{ha.device}_{svc.lower()}_{f}"
         )
-        assert c["name"] == f"{DISPLAY_NAMES[service]} · {labels[(service, fid)]}"
+        assert c["name"] == f"{SERVICE_NAMES[service]} · {labels[(service, fid)]}"
         assert c["state_topic"] == f"{ha.device}/{service.lower()}/{fid}"
         assert c["availability_topic"] == f"{ha.device}/availability"
         assert "command_topic" not in c
@@ -727,41 +773,6 @@ def test_memory(ha):
     assert used <= HEAP_SHARE
 
 
-# Service names as #16's entity names show them, and their SCPI keywords
-DISPLAY_NAMES = {
-    "CORE": "Core",
-    "NETWORK": "Network",
-    "WEB": "Web",
-    "DISPLAY": "Display",
-    "UI": "User Interface",
-    "THERMAL": "Thermal",
-    "POWER": "Power",
-    "STORAGE": "Storage",
-    "USB_DEVICE": "USB Device",
-    "USB_HOST": "USB Host",
-    "SCPI": "SCPI",
-    "HOME_ASSISTANT": "Home Assistant",
-    APP: "Test Application",
-    "TEST_AUX": "Test Aux",
-}
-SERVICE_KEYWORDS = {
-    "CORE": "CORE",
-    "NETWORK": "NETW",
-    "WEB": "WEB",
-    "DISPLAY": "DISP",
-    "UI": "UI",
-    "THERMAL": "THER",
-    "POWER": "POW",
-    "STORAGE": "STOR",
-    "USB_DEVICE": "USBD",
-    "USB_HOST": "USBH",
-    "SCPI": "SCPI",
-    "HOME_ASSISTANT": "HOME",
-    APP: "APPL",
-    "TEST_AUX": "AUX",
-}
-
-
 # ---------------------------------------------------------------- a real Home Assistant
 # Against Home Assistant itself (the home_assistant_server fixture: Docker, once per
 # session), through Mosquitto: does HA accept every discovery message, as one device,
@@ -794,11 +805,15 @@ class RealHa:
         return found[name]
 
     def wait_state(self, service: str, field: str, want: str, timeout: float = 10):
-        end = time.time() + timeout
-        while (got := self.entity(service, field)["state"]) != want:
-            if time.time() > end:
-                pytest.fail(f"{service} {field}: {got!r}, not {want!r}, in HA")
-            time.sleep(0.5)
+        def state() -> str:
+            return self.entity(service, field)["state"]
+
+        wait_for(
+            lambda: f"{service} {field}: {state()!r}, not {want!r}, in HA",
+            lambda: state() == want,
+            timeout,
+            0.5,
+        )
 
 
 @pytest.fixture
@@ -808,30 +823,25 @@ def real(scpi_board, uart, home_assistant_server) -> RealHa:
 
     net = start_net(scpi_board, uart)
     s = net.usb
-    s.set_parameter(SERVICE, "brokerHost", f'"{host().ip}"')
-    s.set_parameter(SERVICE, "brokerPort", str(MQTT_PORT))
-    s.set_parameter(SERVICE, "publishInterval", "1")
-    s.set_parameter(SERVICE, "enabled", "ON")
+    enable_export(s, MQTT_PORT)
     r = RealHa(net, home_assistant_server)
     names = {f"{r.hostname} {n}" for n in r.names.values()}
 
     def available() -> set[str]:
         return {n for n, e in r.by_name().items() if e["state"] != "unavailable"}
 
-    deadline = time.time() + REAL_TIMEOUT
-    while not names <= available():
-        if time.time() > deadline:
-            missing = sorted(names - available())
-            pytest.fail(
-                f"{len(missing)} of {len(names)} entities not in Home Assistant "
-                f"within {REAL_TIMEOUT} s, e.g. {missing[:5]}; "
-                f"GTE connection {s.status(SERVICE, 'connection')}, "
-                f"entities {s.status(SERVICE, 'entities')}; "
-                f"HA's MQTT log: {r.server.errors()[-10:]}; "
-                f"HA has {len(r.by_name())} MQTT entities, e.g. "
-                f"{sorted(r.by_name())[:5]}"
-            )
-        time.sleep(1)
+    def missing() -> str:
+        gone = sorted(names - available())
+        return (
+            f"{len(gone)} of {len(names)} entities in Home Assistant, e.g. "
+            f"{gone[:5]}; GTE connection {s.status(SERVICE, 'connection')}, "
+            f"entities {s.status(SERVICE, 'entities')}; "
+            f"HA's MQTT log: {r.server.errors()[-10:]}; "
+            f"HA has {len(r.by_name())} MQTT entities, e.g. "
+            f"{sorted(r.by_name())[:5]}"
+        )
+
+    wait_for(missing, lambda: names <= available(), REAL_TIMEOUT, 1)
     return r
 
 
@@ -874,84 +884,40 @@ def test_real_device(real):
     ]
 
 
-# One value of each kind: (service, id, HA domain, state, unit, device class, icon).
-# None: the attribute must be absent.
+@dataclass
+class Kind:
+    """One value of a kind, as Home Assistant should show it. None: the attribute
+    must be absent. A state in braces is the value's SCPI value."""
+
+    service: str
+    id: str
+    domain: str
+    state: str
+    icon: str
+    unit: str | None = None
+    device_class: str | None = None
+
+
 KINDS = {
-    "boolean status": (
-        APP,
-        "ready",
-        "binary_sensor",
-        "on",
-        None,
-        None,
-        "mdi:toggle-switch-outline",
+    "boolean status": Kind(
+        APP, "ready", "binary_sensor", "on", "mdi:toggle-switch-outline"
     ),
-    "integer status": (
-        "THERMAL",
-        "fans",
-        "sensor",
-        "0",
-        None,
-        None,
-        "mdi:information-outline",
+    "integer status": Kind("THERMAL", "fans", "sensor", "0", "mdi:information-outline"),
+    "bytes status": Kind(
+        APP, "dataUsed", "sensor", "1288490188", "mdi:harddisk", "B", "data_size"
     ),
-    "bytes status": (
-        APP,
-        "dataUsed",
-        "sensor",
-        "1288490188",
-        "B",
-        "data_size",
-        "mdi:harddisk",
+    "temperature status": Kind(
+        APP, "temperature", "sensor", "24", "mdi:thermometer", "°C", "temperature"
     ),
-    "temperature status": (
-        APP,
-        "temperature",
-        "sensor",
-        "24",
-        "°C",
-        "temperature",
-        "mdi:thermometer",
-    ),
-    "text status": (
-        APP,
-        "label",
-        "sensor",
-        "TEST",
-        None,
-        None,
-        "mdi:information-outline",
-    ),
-    "integer parameter": (APP, "count", "sensor", "{count}", None, None, "mdi:cog"),
-    "float parameter": (APP, "gain", "sensor", "{gain}", "dB", None, "mdi:cog"),
-    "boolean parameter": (
-        APP,
-        "enabled",
-        "binary_sensor",
-        "{enabled}",
-        None,
-        None,
-        "mdi:cog",
-    ),
-    "text parameter": (APP, "name", "sensor", "{name}", None, None, "mdi:cog"),
-    "enumeration parameter": (APP, "mode", "sensor", "{mode}", None, None, "mdi:cog"),
-    "IP address parameter": (
-        APP,
-        "address",
-        "sensor",
-        "{address}",
-        None,
-        None,
-        "mdi:cog",
-    ),
-    "temperature parameter": (
-        "THERMAL",
-        f"{SENSOR}Warning",
-        "sensor",
-        "50",
-        "°C",
-        None,
-        "mdi:cog",
+    "text status": Kind(APP, "label", "sensor", "TEST", "mdi:information-outline"),
+    "integer parameter": Kind(APP, "count", "sensor", "{count}", "mdi:cog"),
+    "float parameter": Kind(APP, "gain", "sensor", "{gain}", "mdi:cog", "dB"),
+    "boolean parameter": Kind(APP, "enabled", "binary_sensor", "{enabled}", "mdi:cog"),
+    "text parameter": Kind(APP, "name", "sensor", "{name}", "mdi:cog"),
+    "enumeration parameter": Kind(APP, "mode", "sensor", "{mode}", "mdi:cog"),
+    "IP address parameter": Kind(APP, "address", "sensor", "{address}", "mdi:cog"),
+    "temperature parameter": Kind(
+        "THERMAL", f"{SENSOR}Warning", "sensor", "50", "mdi:cog", "°C"
     ),
 }
 
@@ -962,7 +928,8 @@ def test_real_value_kinds(real, kind):
     device class, state class and icon. Booleans are on/off binary sensors,
     temperatures whole degrees, and Status Values with a number are measurements.
     A Config Parameter's state is its SCPI value."""
-    service, fid, domain, state, unit, device_class, icon = KINDS[kind]
+    k = KINDS[kind]
+    service, fid, domain, state = k.service, k.id, k.domain, k.state
     if "{" in state:
         reply = scpi_text(real.s.parameter(service, fid))
         state = state.format(
@@ -978,11 +945,11 @@ def test_real_value_kinds(real, kind):
     a = e["attributes"]
     assert e["entity_id"].split(".")[0] == domain
     assert e["state"] == state
-    assert a.get("unit_of_measurement") == unit
-    assert a.get("device_class") == device_class
+    assert a.get("unit_of_measurement") == k.unit
+    assert a.get("device_class") == k.device_class
     numeric_status = kind in ("integer status", "bytes status", "temperature status")
     assert a.get("state_class") == ("measurement" if numeric_status else None)
-    assert a.get("icon") == icon
+    assert a.get("icon") == k.icon
 
 
 def test_real_values(real):
@@ -1010,12 +977,11 @@ def test_real_unavailable(real):
         return {e["state"] for e in real.by_name().values()}
 
     s.ok("DIAG:NETW:LINK 0")
-    end = time.time() + 40
-    while states() != {"unavailable"}:
-        assert time.time() < end, "not every entity went unavailable"
-        time.sleep(1)
+    wait_for("every entity unavailable", lambda: states() == {"unavailable"}, 40, 1)
     s.ok("DIAG:NETW:LINK 1")
-    end = time.time() + REAL_TIMEOUT
-    while "unavailable" in states():
-        assert time.time() < end, "not every entity came back"
-        time.sleep(1)
+    wait_for(
+        "every entity back",
+        lambda: "unavailable" not in states(),
+        REAL_TIMEOUT,
+        1,
+    )

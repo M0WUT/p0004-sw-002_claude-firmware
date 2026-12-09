@@ -14,7 +14,7 @@ from functools import partial
 
 import pytest
 
-from conftest import APP, KEYS_OVERRIDE_ADDR, keys_value, openocd
+from conftest import APP, KEYS_OVERRIDE_ADDR, SERVICE_NAMES, keys_value, openocd
 from lcd import (
     AMBER,
     APP_PAGE,
@@ -40,23 +40,7 @@ from test_framework import led
 pytestmark = [pytest.mark.hardware, pytest.mark.ui1]
 
 APP_PAGES = ["Test page A", "Test page B"]
-SERVICES = [
-    "Core",
-    "Display",
-    "User Interface",
-    "Thermal",
-    "Power",
-    "Network",
-    "Storage",
-    "USB Host",
-    "Web",
-    "USB Device",
-    "SCPI",
-    "Home Assistant",
-    "OSS Licences",
-    "Test Aux",
-    "Test Application",
-]
+SERVICES = list(SERVICE_NAMES.values())
 CAROUSEL = APP_PAGES + SERVICES + ["Warnings"]
 
 

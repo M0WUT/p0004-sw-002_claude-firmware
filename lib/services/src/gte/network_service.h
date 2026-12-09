@@ -121,7 +121,7 @@ class NetworkService : public BaseService {
   void PollDhcp(uint32_t now);
   void PollNtp(uint32_t now);
   void StartNtp(uint32_t now);
-  void SendDnsQuery(uint32_t now);
+  void NtpLookedUp(uint32_t now, LookupResult result);
   void SendNtpRequest(uint32_t now);
   void NtpFailed(uint32_t now, const char *why, uint32_t retry_ms);
   void NtpSynced(uint32_t now, uint64_t epoch_ms);
@@ -130,8 +130,6 @@ class NetworkService : public BaseService {
                   const char *how);
   void ClearAddress();
   void CloseTcp();
-  // Raise a Warning unless it is already active.
-  void WarnOnce(const ErrorCode &code, const char *text);
   uint32_t Random();
 
   Config config_;  // as set
@@ -162,7 +160,7 @@ class NetworkService : public BaseService {
   char ntp_host_[48] = {};
   uint16_t ntp_port_ = 123;
   uint8_t ntp_ip_[4] = {};
-  uint16_t dns_id_ = 0;
+  Lookup ntp_lookup_;
   uint64_t ntp_cookie_ = 0;
 };
 

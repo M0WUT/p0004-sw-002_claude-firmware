@@ -23,9 +23,8 @@ namespace {
 
 constexpr uint8_t kNtpSocket = 1;
 constexpr uint32_t kLinkPollMs = 100;
-constexpr uint32_t kNoLeaseMs = 15000;    // link up this long without a lease
-constexpr uint32_t kNtpTimeoutMs = 2000;  // for a DNS or NTP reply
-constexpr uint32_t kLookupTimeoutMs = 2000;  // for another Service's lookup
+constexpr uint32_t kNoLeaseMs = 15000;      // link up this long without a lease
+constexpr uint32_t kReplyTimeoutMs = 2000;  // for a DNS or NTP reply
 constexpr uint32_t kNtpRetryMs = 60000;
 constexpr uint32_t kMsPerMinute = 60000;
 constexpr uint16_t kDnsPort = 53, kNtpPort = 123;
@@ -266,14 +265,6 @@ void NetworkService::CloseTcp() {
   for (uint8_t s = kFirstTcpSocket; s < W5500::kSockets; s++) w5500_.Close(s);
 }
 
-void NetworkService::WarnOnce(const ErrorCode &code, const char *text) {
-  Warning active[kMaxWarnings];
-  const size_t n = log().Warnings(active, kMaxWarnings);
-  for (size_t i = 0; i < n; i++)
-    if (active[i].code == code.code) return;
-  Warn(code, text);
-}
-
 // --------------------------------------------------------------- NTP
 
 void NetworkService::PollNtp(uint32_t now) {
@@ -301,48 +292,35 @@ void NetworkService::PollNtp(uint32_t now) {
     return;
   }
 
+  if (ntp_state_ == NtpState::kResolving) {
+    NtpLookedUp(now, PollLookup(kNtpSocket, &ntp_lookup_, ntp_ip_));
+    return;
+  }
+
   uint8_t buf[512], from[4];
   uint16_t port;
   size_t n;
   while ((n = w5500_.ReceiveFrom(kNtpSocket, buf, sizeof(buf), from, &port)) >
          0) {
-    if (ntp_state_ == NtpState::kResolving) {
-      if (port != kDnsPort || memcmp(from, dns_, 4)) continue;
-      switch (ParseDnsReply(buf, n, dns_id_, ntp_ip_)) {
-        case DnsResult::kNotOurs:
-          continue;
-        case DnsResult::kNotFound:
-          NtpFailed(now, "name not found", kNtpRetryMs);
-          return;
-        case DnsResult::kFound:
-          SendNtpRequest(now);
-          return;
-      }
-    } else {
-      if (port != ntp_port_ || memcmp(from, ntp_ip_, 4)) continue;
-      uint64_t epoch_ms;
-      switch (
-          ParseSntpReply(buf, n, ntp_cookie_, now - ntp_sent_ms_, &epoch_ms)) {
-        case SntpResult::kIgnore:
-          continue;
-        case SntpResult::kRefused:
-          // Kiss-o'-death: don't ask again until the next interval.
-          NtpFailed(
-              now, "refused by the server",
-              static_cast<uint32_t>(active_.ntp_interval_min) * kMsPerMinute);
-          return;
-        case SntpResult::kOk:
-          NtpSynced(now, epoch_ms);
-          return;
-      }
+    if (port != ntp_port_ || memcmp(from, ntp_ip_, 4)) continue;
+    uint64_t epoch_ms;
+    switch (
+        ParseSntpReply(buf, n, ntp_cookie_, now - ntp_sent_ms_, &epoch_ms)) {
+      case SntpResult::kIgnore:
+        continue;
+      case SntpResult::kRefused:
+        // Kiss-o'-death: don't ask again until the next interval.
+        NtpFailed(
+            now, "refused by the server",
+            static_cast<uint32_t>(active_.ntp_interval_min) * kMsPerMinute);
+        return;
+      case SntpResult::kOk:
+        NtpSynced(now, epoch_ms);
+        return;
     }
   }
-  if (now - ntp_sent_ms_ >= kNtpTimeoutMs)
-    NtpFailed(now,
-              ntp_state_ == NtpState::kResolving
-                  ? "no reply from the DNS server"
-                  : "no valid reply",
-              kNtpRetryMs);
+  if (now - ntp_sent_ms_ >= kReplyTimeoutMs)
+    NtpFailed(now, "no valid reply", kNtpRetryMs);
 }
 
 void NetworkService::StartNtp(uint32_t now) {
@@ -350,28 +328,23 @@ void NetworkService::StartNtp(uint32_t now) {
   if (!ParseServer(active_.ntp_server, ntp_host_, sizeof(ntp_host_),
                    &ntp_port_)) {
     NtpFailed(now, "bad server name", kNtpRetryMs);
-  } else if (ParseIp(ntp_host_, ntp_ip_)) {
-    SendNtpRequest(now);
-  } else if (IsZero(dns_)) {
-    NtpFailed(now, "no DNS server", kNtpRetryMs);
-  } else {
-    SendDnsQuery(now);
-  }
-}
-
-void NetworkService::SendDnsQuery(uint32_t now) {
-  uint8_t buf[80];
-  dns_id_ = static_cast<uint16_t>(Random());
-  const size_t n = BuildDnsQuery(buf, sizeof(buf), dns_id_, ntp_host_);
-  if (!n) {
-    NtpFailed(now, "bad server name", kNtpRetryMs);
     return;
   }
-  // A new random port each time (49152-65535).
-  w5500_.OpenUdp(kNtpSocket, static_cast<uint16_t>(0xC000 | Random()));
-  w5500_.SendTo(kNtpSocket, dns_, kDnsPort, buf, n);
-  ntp_state_ = NtpState::kResolving;
-  ntp_sent_ms_ = now;
+  NtpLookedUp(now, StartLookup(kNtpSocket, ntp_host_, &ntp_lookup_, ntp_ip_));
+}
+
+void NetworkService::NtpLookedUp(uint32_t now, LookupResult result) {
+  switch (result) {
+    case LookupResult::kPending:
+      ntp_state_ = NtpState::kResolving;
+      break;
+    case LookupResult::kFound:
+      SendNtpRequest(now);
+      break;
+    case LookupResult::kFailed:
+      NtpFailed(now, ntp_lookup_.why, kNtpRetryMs);
+      break;
+  }
 }
 
 void NetworkService::SendNtpRequest(uint32_t now) {
@@ -475,6 +448,7 @@ NetworkService::LookupResult NetworkService::StartLookup(uint8_t socket,
     if (!n) {
       lookup->why = "bad name";
     } else {
+      // A new random port each time (49152-65535).
       w5500_.OpenUdp(socket, static_cast<uint16_t>(0xC000 | Random()));
       w5500_.SendTo(socket, dns_, kDnsPort, buf, n);
       lookup->sent_ms = millis();
@@ -505,7 +479,7 @@ NetworkService::LookupResult NetworkService::PollLookup(uint8_t socket,
         return LookupResult::kFound;
     }
   }
-  if (millis() - lookup->sent_ms < kLookupTimeoutMs)
+  if (millis() - lookup->sent_ms < kReplyTimeoutMs)
     return LookupResult::kPending;
   w5500_.Close(socket);
   lookup->why = "no reply from the DNS server";

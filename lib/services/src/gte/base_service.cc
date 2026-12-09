@@ -283,6 +283,14 @@ void BaseService::Warn(const ErrorCode &code, const char *supplementary) {
   log().RaiseWarning(name(), code, supplementary);
 }
 
+void BaseService::WarnOnce(const ErrorCode &code, const char *supplementary) {
+  Warning active[kMaxWarnings];
+  const size_t n = log().Warnings(active, kMaxWarnings);
+  for (size_t i = 0; i < n; i++)
+    if (active[i].code == code.code) return;
+  Warn(code, supplementary);
+}
+
 void BaseService::Warnf(const ErrorCode &code, const char *fmt, ...) {
   char buf[kSupplementaryText];
   va_list a;

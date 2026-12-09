@@ -23,6 +23,8 @@
 //   applies at once.
 // - While enabled, a broker that refuses the connection is Warning 1201, and
 //   one that can't be reached Warning 1202. It tries again every 5 s.
+// - It can't be enabled with no broker host. Clearing the host while it is
+//   enabled is Warning 1203 until a host is set or it is turned off.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -37,6 +39,7 @@ namespace gte {
 GTE_ERROR_CODE(kBrokerRefused, 1201, kWarning,
                "MQTT broker refused the connection");
 GTE_ERROR_CODE(kBrokerUnreachable, 1202, kWarning, "MQTT broker unreachable");
+GTE_ERROR_CODE(kNoBrokerHost, 1203, kWarning, "MQTT broker host not set");
 static_assert(CodeBelongsTo(kBrokerRefused.code, ServiceId::kHomeAssistant),
               "HOME_ASSISTANT codes are 1201-1299");
 
@@ -97,9 +100,9 @@ class HomeAssistantService : public BaseService {
   void Connect(uint32_t now, const uint8_t ip[4]);
   void SendConnect(uint32_t now);
   void Connected(uint32_t now);
-  void Fail(uint32_t now, bool refused, const char *why);
-  void Lookup(uint32_t now, NetworkService::LookupResult result,
-              const uint8_t ip[4]);
+  void Fail(uint32_t now, const ErrorCode &warning, const char *why);
+  void OnLookup(uint32_t now, NetworkService::LookupResult result,
+                const uint8_t ip[4]);
   static bool Reached(uint32_t now, uint32_t when) {
     return static_cast<int32_t>(now - when) >= 0;
   }
@@ -111,14 +114,12 @@ class HomeAssistantService : public BaseService {
   void Publish(uint32_t now);
   bool PublishService(uint32_t now, BaseService *s);
   bool PublishValue(uint32_t now, const Value &v);
-  uint8_t *Room(size_t *room);
+  template <typename Build>
+  bool Queue(Build build);
   bool Send(const char *topic, const char *payload, bool retain);
-  bool SendPing();
-  bool SendDisconnect();
   void Flush();
   Entity *EntityAt(size_t index, uint32_t key);
   void SetStatus(const char *connection);
-  void WarnOnce(const ErrorCode &code, const char *text);
 
   Config config_;  // as set
   Config active_;  // in use
@@ -140,8 +141,9 @@ class HomeAssistantService : public BaseService {
   bool disconnect_sent_ = false;   // kClosing: and DISCONNECT
   MqttReader reader_;
 
-  // Where the publishing pass is: the Service, and the value within it
-  size_t service_ = 0, position_ = 0, index_ = 0;
+  // Where the publishing pass is: the Service, the value within it, and the
+  // entity record (every exported value so far)
+  size_t pass_service_ = 0, pass_value_ = 0, pass_entity_ = 0;
   uint32_t pass_ms_ = 0;  // when the last pass started
   Entity *entities_ = nullptr;
   size_t entity_capacity_ = 0;
