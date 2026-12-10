@@ -14,13 +14,17 @@ it started with, so T3 Code and every agent session must be restarted too.
 ## Packages and tools
 
 ```sh
-sudo apt install git gh python3-venv dnsmasq-base docker.io docker-compose-v2
+sudo apt install git gh python3-venv dnsmasq-base docker.io docker-compose-v2 \
+  sigrok-cli sigrok-firmware-fx2lafw
 ```
 
 - **PlatformIO**, at `~/.platformio/penv` (the tests run `~/.platformio/penv/bin/pio`):
   install it with the official installer, `get-platformio.py`.
 - **Firefox** from the snap, which Ubuntu installs by default. The web page tests use
   its built-in geckodriver.
+- **sigrok** (`sigrok-cli` and the fx2lafw firmware): drives the rig's USB logic
+  analyser, a Saleae Logic (`0925:3881`). `sigrok-cli --scan` should list
+  `fx2lafw - Saleae Logic with 8 channels`.
 - **`gh auth login`**, for the issue tracker ([issue-tracker.md](issue-tracker.md)).
 
 ## Groups
@@ -30,7 +34,7 @@ sudo usermod -aG dialout,plugdev,docker "$USER"
 ```
 
 - `dialout`: the serial ports (`/dev/ttyACM*`).
-- `plugdev`: the STLINK-V3 and the GTE's USB device port and drives (see the udev rules
+- `plugdev`: the STLINK-V3, the logic analyser, and the GTE's USB device port and drives (see the udev rules
   below).
 - `docker`: the real Home Assistant for the Home Assistant tests.
 
@@ -43,6 +47,13 @@ CDC port).
 ```
 ATTRS{idVendor}=="0483", ATTRS{idProduct}=="374f", GROUP="plugdev", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1"
 ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4004", GROUP="plugdev", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1"
+```
+
+The same file gives `plugdev` the logic analyser. sigrok's own udev rule only lets an
+active desktop session open it, and agents often run with nobody logged in.
+
+```
+ATTRS{idVendor}=="0925", ATTRS{idProduct}=="3881", GROUP="plugdev", MODE="0660"
 ```
 
 `/etc/udev/rules.d/70-gte-storage.rules`: the GTE's two drives belong to `plugdev`, and
@@ -132,8 +143,8 @@ images.
 ## A VirtualBox VM
 
 - Use the **USB 3.0 (xHCI)** controller. On EHCI the STLINK's serial port loses data.
-- Add USB filters for the STLINK-V3 (`0483:374f`), the GTE's device port (`cafe:4004`)
-  and each rig's USB Ethernet adapter.
+- Add USB filters for the STLINK-V3 (`0483:374f`), the GTE's device port (`cafe:4004`),
+  the logic analyser (`0925:3881`) and each rig's USB Ethernet adapter.
 
 ## Each clone (no sudo)
 

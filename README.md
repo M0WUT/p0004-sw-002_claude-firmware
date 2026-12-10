@@ -40,9 +40,10 @@ A rig is one USB hub and everything below it: an STLINK-V3, the LCD Board's USB 
 The whole suite takes longer than a background command may run (2 h), so every test has exactly one chunk mark, such as `pytest.mark.web1`: the Service it most exercises, `basic` for what everything rests on, or `integration` for what is about several Services at once ([hardware_tests/gte_chunks.py](hardware_tests/gte_chunks.py)).
 
 1. Stage the changes. Don't touch the checkout again until every chunk is done: a chunk is refused with unstaged changes, and doesn't count if the code changes while it runs.
-2. Run each chunk: `hardware_tests/.venv/bin/pytest hardware_tests --gte-chunk web1`. Its result is saved in `hardware_tests/logs/chunks`.
-3. Join them: `hardware_tests/.venv/bin/pytest hardware_tests --gte-merge`. It refuses unless every chunk's latest complete result is of the same code, firmware version and options, and together they hold every test exactly once. Boards may differ. `--gte-results=DIR` adds results from another checkout.
-4. Commit: the hook uses the joined `REPORT.md` and `report.xml` if they are of exactly what is staged.
+2. Run the style checks first: `hardware_tests/.venv/bin/pytest hardware_tests/test_harness.py::test_cpp_style hardware_tests/test_harness.py::test_python_style`. They take seconds and need no rig, so a formatting slip is caught before hours of chunks, and fixing it then doesn't throw any results away.
+3. Run each chunk: `hardware_tests/.venv/bin/pytest hardware_tests --gte-chunk web1`. Its result is saved in `hardware_tests/logs/chunks`.
+4. Join them: `hardware_tests/.venv/bin/pytest hardware_tests --gte-merge`. It refuses unless every chunk's latest complete result is of the same code, firmware version and options, and together they hold every test exactly once. Boards may differ. `--gte-results=DIR` adds results from another checkout.
+5. Commit: the hook uses the joined `REPORT.md` and `report.xml` if they are of exactly what is staged.
 
 Agents run each chunk in a subagent of its own, at most two per rig at once (one running, one waiting), starting the next as each finishes. The top-level agent joins and commits. It opens a PR, unless the user says before the tests start that it may go to `main`.
 

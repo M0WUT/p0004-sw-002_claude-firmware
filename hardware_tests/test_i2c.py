@@ -128,10 +128,6 @@ def test_failure_recorded(scpi_board, uart):
     uart.wait_for(r"Last Fatal Error: 1 I2C read failed: I2C4 0x10 reg 0x07", 5)
 
 
-@pytest.mark.xfail(
-    reason="blocked: the pull-ups on CN7 and CN8 (I2C1, I2C2) aren't fitted yet",
-    strict=True,  # fails once they are, so this can't be left behind
-)
 def test_scan(scpi, uart):
     """The boot scan finds the EEPROM and TMP102 on the internal bus and nothing on
     CN7 and CN8 (nothing is plugged in), in CORE's Status Values and the boot log."""
