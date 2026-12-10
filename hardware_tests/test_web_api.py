@@ -134,21 +134,31 @@ AWKWARD = [
 
 
 def test_text_unchanged(web):
-    """Quotes, backslashes, control characters and non-ASCII text come back as they
-    were written, in strict JSON."""
-    for text in AWKWARD:
+    """Every symbol of the editable character list comes back as written, in strict
+    JSON. Text with anything else (quotes, backslashes, control characters,
+    non-ASCII) is refused and the value is kept (#51)."""
+    for text in ["a b.c-d_e@f!g#h", "$%&*+/:=?null"]:
         assert web.http.set(APP_ID, "name", text).status == 200, text
         config = {p["id"]: p for p in web.http.service(APP)["config"]}
         assert config["name"]["value"] == text
+    for text in [t for t in AWKWARD if t != "null"]:  # "null" is all letters
+        assert web.http.set(APP_ID, "name", text).status == 400, text
+        config = {p["id"]: p for p in web.http.service(APP)["config"]}
+        assert config["name"]["value"] == "$%&*+/:=?null"
     web.http.set(APP_ID, "name", "GTE")
 
 
 def test_not_utf8(web):
-    """Bytes that aren't UTF-8 (set over SCPI) become U+FFFD; the JSON stays valid."""
-    web.usb.port.write(b'SYST:GTE:PAR "APPLICATION_TEST","name","a\xffb\xc3"\n')
+    """Bytes that aren't UTF-8 (a Warning's text, set over SCPI) become U+FFFD; the
+    JSON stays valid. (A text Config Parameter can't hold them, issue #51.)"""
+    web.usb.port.write(b'TEST:WARN 1,"a\xffb\xc3"\n')
     time.sleep(0.2)
-    config = {p["id"]: p for p in web.http.service(APP)["config"]}
-    assert config["name"]["value"] == "a�b�"
+    # Its error queue entry holds the same bytes: read it raw
+    web.usb.port.write(b"SYST:ERR?\n")
+    web.usb.port.timeout = 2
+    assert web.usb.port.read_until(b"\n").startswith(b'1401,"Test warning 1: a\xffb')
+    got = web.http.read("/api/warnings")["warnings"]
+    assert [w["supplementary"] for w in got] == ["a�b�"]
 
 
 def test_secret_never_returned(web):

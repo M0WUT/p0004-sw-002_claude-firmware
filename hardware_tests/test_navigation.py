@@ -20,6 +20,7 @@ from lcd import (
     APP_PAGE,
     BROWSE,
     DOWN,
+    EDIT,
     SELECT,
     SERVICE_PAGE,
     UP,
@@ -42,6 +43,26 @@ pytestmark = [pytest.mark.hardware, pytest.mark.ui1]
 APP_PAGES = ["Test page A", "Test page B"]
 SERVICES = list(SERVICE_NAMES.values())
 CAROUSEL = APP_PAGES + SERVICES + ["Warnings"]
+TEST_APP_CONFIG = {
+    "Log level",
+    "Count",
+    "Gain",
+    "Enabled",
+    "Name",
+    "Mode",
+    "Password",
+    "Channels",
+    "Address",
+}
+TEST_APP_STATUS = {
+    "Data used",
+    "Temperature",
+    "Ready",
+    "Label",
+    "Counter",
+    "Storm A",
+    "Storm B",
+}
 
 
 @pytest.fixture
@@ -180,25 +201,31 @@ def test_scroll_keys_only_on_long_pages(lcd):
 
 
 def test_select_mode(lcd):
-    """Edit opens the selection list (UP DOWN - Back): the selection is clamped at
-    both ends and kept in view; Edit (Soft Key 3) is blank on every row until the
-    editors arrive (#57) and does nothing; Back returns to the page where it was."""
+    """Edit opens the selection list (UP DOWN Edit Back): the selection is clamped at
+    both ends and kept in view; Edit (Soft Key 3) is labelled on every Config
+    Parameter row and opens its editor (#57), and is blank and does nothing on a
+    Status Value row; Back returns to the page where it was."""
     lcd()
     st = goto_page("Test Application")
     press(3)  # scroll down one row first
     press(4)  # Edit
     st = read_state()
     assert st.mode == SELECT and st.selected == 1
-    assert st.legend == [UP, DOWN, "", "Back"]
+    assert st.legend == [UP, DOWN, "Edit", "Back"]  # row 1 is a Config Parameter
     presses([1, 1, 1])
     st = read_state()
     assert st.selected == 0 and st.scroll == 0
+    labels = []
     for i in range(1, st.row_count + 1):
+        labels.append((st.rows[st.selected].partition("\t")[0], st.legend[2]))
         press(2)
         st = read_state()
         assert st.selected == min(i, st.row_count - 1)
         assert st.scroll <= st.selected < st.scroll + st.visible_rows
-    before = st
+    edit = {label for label, key in labels if key == "Edit"}
+    assert edit == TEST_APP_CONFIG, labels
+    assert {label for label, key in labels if key == ""} == TEST_APP_STATUS, labels
+    before = st  # the last row: a Status Value
     press(3)
     st = read_state()
     assert (st.mode, st.selected, st.actions) == (
@@ -209,6 +236,14 @@ def test_select_mode(lcd):
     press(4)  # Back
     st = read_state()
     assert (st.title, st.mode, st.scroll) == ("Test Application", BROWSE, before.scroll)
+    press(4)  # Edit: the selection list again, on the first row shown
+    while read_state().legend[2] != "Edit":
+        press(1)
+    st = read_state()
+    label = st.rows[st.selected].partition("\t")[0]
+    press(3)
+    st = read_state()
+    assert (st.mode, st.title) == (EDIT, label)
 
 
 def test_application_pages(lcd):
@@ -368,9 +403,10 @@ def test_hold_fires_once(lcd):
 def test_warning_popup(lcd):
     """A new Warning pops up over the page within 0.2 s with "Warning <code>", the
     message and the supplementary text, goes 2.0 s +-0.2 s later, and the page
-    underneath hasn't changed."""
+    underneath hasn't changed. (The Test Application's page: none of its values
+    follow the Warnings, as Core's "Active Warnings" does.)"""
     s = lcd()
-    before = goto_page("Core")
+    before = goto_page("Test Application")
     done = s.warn(1)
     st = wait_state(lambda s: s.popup_code == 1401, 1, "the popup")
     assert st.popup == ["Warning 1401", "Test warning 1", "bench"]

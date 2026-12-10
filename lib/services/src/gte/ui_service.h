@@ -11,6 +11,23 @@
 // (hold Clear all 2 s = Back). On an Application page, Soft Keys 2-4 are the
 // page's own.
 //
+// Editing (issue #51): every Config Parameter can be edited on the device. In
+// the selection list, Edit (Soft Key 3) on a Config Parameter row opens its
+// editor (blank on a Status Value row). The editor works on its own copy; Save
+// goes through BaseService::SetConfig(), the web page's and SCPI's path.
+//  - Numbers and enums: UP DOWN Save Back. UP/DOWN step (a number by its
+//    step) and wrap at the ends; held, they repeat from 0.5 s, 10 a second.
+//  - Booleans: UP/DOWN toggle; Save Back.
+//  - Text: UP DOWN RIGHT Del. UP/DOWN cycle the highlighted character through
+//    the editable character list (editable_chars.h; a character not in it
+//    jumps to the start); RIGHT moves right, one past the end to extend the
+//    text, and wraps; Del deletes. Hold RIGHT 2 s = Save, Del 2 s = Back.
+//    IPv4 addresses: the same, with 0-9 and ".".
+//  - Secrets are shown as dots in their row. Their editor starts blank and
+//    shows only what is typed into it.
+// A refused Save is a popup (the reason) that needs OK, then the editor again,
+// value kept. A saved Reset-mode parameter offers Restart now / Later.
+//
 // The legend floats over the page. It is always visible, except on
 // Application pages, where it hides 5 s after the last press; the first press
 // after that only shows it again. A new Warning pops up for 2 s over the page
@@ -19,6 +36,17 @@
 // A Service's actions (Format, issue #47) are rows after its values. Choosing
 // one asks first (hold Yes 3 s). While a Format runs, whoever started it, a
 // progress overlay covers the page and no key does anything.
+//
+// The Buzzer (issue #51) belongs to the UI Service, with a Config Parameter for
+// each use, all ON by default:
+//  - keyBeep: a 30 ms blip for each Soft Key press that does something (a press
+//    on a blank legend cell is silent), and Morse "?" at 24 WPM when the UI
+//    Service starts;
+//  - warningBeep: a 250 ms blip for each new Warning (none for one raised
+//    again);
+//  - errorBeep: on the Fatal Error screen, the tone while the red LED is lit;
+//  - remoteBeep: one blip when remote operation starts, two when it stops
+//    (sounded by the SCPI Service, issue #68).
 #pragma once
 #include <lvgl.h>
 
@@ -27,6 +55,7 @@
 
 #include "gte/application_page.h"
 #include "gte/base_service.h"
+#include "gte/buzzer.h"
 #include "gte/config.h"
 #include "gte/logging_helper.h"
 #include "gte/status.h"
@@ -58,8 +87,18 @@ class UiService : public BaseService {
   void StartCarousel(ApplicationService *app);
   void Poll();  // every Display tick
 
+  // Any task: remote operation started (true) or stopped (false), issue #68.
+  void RemoteOperationSound(bool started);
+  // The Fatal Error loop's Buzzer (SetFatalTone), registered at boot before
+  // config loads: errorBeep's default is ON.
+  static void FatalTone(bool on);
+
  protected:
-  void Initialise() override {}
+  void Initialise() override;
+  void DeclareConfig(ConfigList *list) override;
+  ConfigBlock GetConfigBlock() override {
+    return {&config_, sizeof(config_), 1};
+  }
 
  private:
   enum class Action : uint8_t {
@@ -77,6 +116,15 @@ class UiService : public BaseService {
     kAction,
     kActionNo,
     kActionYes,
+    kOpenEditor,
+    kEditUp,
+    kEditDown,
+    kEditRight,
+    kEditDel,
+    kEditSave,
+    kEditBack,
+    kRestartNow,
+    kRestartLater,
   };
   struct Binding {
     const char *label = "";
@@ -84,6 +132,28 @@ class UiService : public BaseService {
     Action click = Action::kNone;  // on press (or on release if it has a hold)
     Action hold = Action::kNone;
     uint32_t hold_ms = 0;
+    bool repeat = false;  // held: click again from 0.5 s, 10 a second
+  };
+  // The open editor's copy of its parameter and value.
+  struct Editor {
+    UiEditor kind = UiEditor::kNone;
+    BaseService *service = nullptr;
+    const char *id = "";
+    const char *label = "";
+    const char *unit = "";
+    // Numbers: the value is min + index * step (shown units); enums: names
+    // [index]; booleans: index 0/1. index wraps at count.
+    bool integer = false;
+    double min = 0, step = 1;
+    uint8_t decimals = 0;
+    const char *const *names = nullptr;
+    int32_t index = 0, count = 1;
+    // Text and IPv4
+    char text[kConfigValueText] = {};
+    size_t cursor = 0, max_len = 0;
+    bool text_like() const {
+      return kind == UiEditor::kText || kind == UiEditor::kIp;
+    }
   };
   struct Page {
     UiPageKind kind;
@@ -97,7 +167,24 @@ class UiService : public BaseService {
     char supplementary[kSupplementaryText];
   };
 
+  struct Settings {
+    bool key_beep = true;
+    bool warning_beep = true;
+    bool error_beep = true;
+    bool remote_beep = true;
+  };
+  Settings config_;
+
   static void OnWarning(void *self, const Warning &w, bool is_new);
+  void KeyBlip();
+  void OpenEditor();
+  void EditStep(int dir);
+  void EditRight();
+  void EditDel();
+  void EditSave();
+  void EditorValue(char *buf, size_t size) const;  // as Save sends it
+  void DrawEditor();
+  const char *PageTitle() const;
   void ShowPage(bool page_changed);
   void BuildRows();  // read the page's values; true rows into row_text_
   void DrawRows();   // the visible rows, the selection
@@ -122,6 +209,8 @@ class UiService : public BaseService {
   int scroll_ = 0;
   int selected_ = 0;
   int row_count_ = 0;
+  int config_rows_ = 0;  // Service pages: the first rows
+  Editor editor_;
   char row_text_[kUiRows][48] = {};
   uint16_t row_codes_[kUiRows] = {};    // Warnings page: each row's code
   ServiceAction actions_[kMaxActions];  // Service pages: the last rows
@@ -152,6 +241,7 @@ class UiService : public BaseService {
   uint32_t down_ms_ = 0, last_key_ms_ = 0;
   bool hold_fired_ = false, wake_only_ = false;
   uint32_t hold_progress_ = 0;
+  uint32_t repeats_ = 0;  // auto-repeats of the key held
   // Popups
   void *popup_queue_ = nullptr;  // FreeRTOS queue of Popup
   Popup waiting_[16];
@@ -181,6 +271,11 @@ class UiService : public BaseService {
   lv_obj_t *dialog_title_ = nullptr;
   lv_obj_t *dialog_text_ = nullptr;
   lv_obj_t *dialog_bar_ = nullptr;
+  lv_obj_t *edit_box_ = nullptr;  // the value, with the highlighted character
+  lv_obj_t *edit_before_ = nullptr;
+  lv_obj_t *edit_cursor_box_ = nullptr;
+  lv_obj_t *edit_cursor_ = nullptr;
+  lv_obj_t *edit_after_ = nullptr;
   uint32_t last_app_refresh_ms_ = 0;
 };
 

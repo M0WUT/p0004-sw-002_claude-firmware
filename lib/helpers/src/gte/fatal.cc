@@ -18,6 +18,9 @@ namespace gte {
 static FatalScreen g_screen;
 void SetFatalScreen(const FatalScreen &screen) { g_screen = screen; }
 
+static FatalTone g_tone = nullptr;
+void SetFatalTone(FatalTone tone) { g_tone = tone; }
+
 struct RestartCheckEntry {
   uint16_t code;
   RestartCheck check;
@@ -99,6 +102,7 @@ void Fatal(const char *source, const ErrorCode &code,
   if (!in_isr && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
     vTaskSuspendAll();
   __disable_irq();
+  if (g_tone) g_tone(false);  // whatever was playing stops now
 
   StartClock();
 
@@ -149,6 +153,7 @@ void Fatal(const char *source, const ErrorCode &code,
     if (now_ms >= next_second) {
       next_second += 1000;
       LedRed(led);
+      if (g_tone) g_tone(led);
       led = !led;
       if (check) {
         reason[0] = 0;

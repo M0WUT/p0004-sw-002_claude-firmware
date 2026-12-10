@@ -415,6 +415,11 @@ class TestApp : public ApplicationService {
   const char *instrument_version() const override { return "1.0-test"; }
 
   void RegisterScpiCommands(gte::ScpiRegistry *r) override;
+  // TEST:PASSword? and TEST:NAME:RAW (issue #51): the secret as stored, and a
+  // name stored as is, as one saved before the editable character list was
+  // enforced would be.
+  static void PasswordQuery(gte::ScpiCall *c);
+  static void NameRaw(gte::ScpiCall *c);
 
   gte::WebFileList WebFiles() override { return gte::AppWebFiles(); }
   void RegisterWebEndpoints(gte::WebRegistry *r) override;
@@ -1230,7 +1235,45 @@ void TestApp::OnApplicationLoggingVolumeLost(const char *volume, bool running) {
            running ? 1 : 0);
 }
 
+void TestApp::PasswordQuery(gte::ScpiCall *c) {
+  if (!c->ExpectParams(0)) return;
+  TestApp *app = static_cast<TestApp *>(c->context());
+  app->Lock();
+  char password[sizeof(app->c_.password)];
+  memcpy(password, app->c_.password, sizeof(password));
+  app->Unlock();
+  c->PrintQuoted(password);
+}
+
+void TestApp::NameRaw(gte::ScpiCall *c) {
+  const char *text;
+  if (!c->ExpectParams(1) || !c->StringParam(0, &text)) return;
+  TestApp *app = static_cast<TestApp *>(c->context());
+  app->Lock();
+  snprintf(app->c_.name, sizeof(app->c_.name), "%s", text);
+  app->Unlock();
+}
+
 void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
+  /** @scpi
+   * command: TEST:PASSword
+   * form: query
+   * brief: Read the Password Config Parameter as stored (a secret: never shown anywhere else).
+   * response: String
+   * group: Test Application
+   */
+  r->Register("TEST:PASSword?", PasswordQuery, this);
+
+  /** @scpi
+   * command: TEST:NAME:RAW
+   * form: set
+   * syntax: TEST:NAME:RAW "<text>"
+   * brief: Store the Name Config Parameter as given, skipping every check (as a value saved before a check existed). Not saved to EEPROM.
+   * param: text | string | The name
+   * group: Test Application
+   */
+  r->Register("TEST:NAME:RAW", NameRaw, this);
+
   /** @scpi
    * command: TEST:A:VALue
    * form: set

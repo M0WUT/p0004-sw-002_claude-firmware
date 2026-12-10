@@ -4,11 +4,14 @@
 #include <STM32FreeRTOS.h>
 #include <queue.h>
 
+#include <cinttypes>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
 #include "gte/application_service.h"
 #include "gte/display_service.h"
+#include "gte/editable_chars.h"
 #include "gte/gte.h"
 #include "gte/service_helper.h"
 #include "gte/soft_keys.h"
@@ -26,6 +29,12 @@ constexpr int kTitleH = 22, kRowH = 18, kCellW = 80, kDialogBarW = 272;
 constexpr uint32_t kRefreshMs = 200;     // Service and Warnings page values
 constexpr uint32_t kAppRefreshMs = 100;  // Application pages' Refresh()
 constexpr uint32_t kDebounceMs = 10;
+constexpr uint32_t kRepeatDelayMs = 500, kRepeatMs = 100;  // held UP/DOWN
+const char kRestartText[] = "Saved. Applies after a restart.";
+
+// The Service page's Config Parameters, as last read (BuildRows): an editor
+// opens on one of them.
+ConfigList g_config;
 const char kSecretShown[] = "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2";
 
 lv_obj_t *Plain(lv_obj_t *parent) {
@@ -56,7 +65,53 @@ void LogAction(const char *name) {
   UiStateEnd();
 }
 
+// The sounds (issue #51 plan answers). Morse "?" is ..--.. at 24 WPM: a 50 ms
+// dot, a 150 ms dash, a dot's silence between elements.
+constexpr uint16_t kDot = 50, kDash = 3 * kDot;
+constexpr ToneStep kKeyBlip[] = {{true, 30}};
+constexpr ToneStep kWarningBlip[] = {{true, 250}};
+constexpr ToneStep kStartupMorse[] = {
+    {true, kDot},  {false, kDot}, {true, kDot},  {false, kDot},
+    {true, kDash}, {false, kDot}, {true, kDash}, {false, kDot},
+    {true, kDot},  {false, kDot}, {true, kDot}};
+constexpr ToneStep kRemoteStart[] = {{true, 30}};
+constexpr ToneStep kRemoteStop[] = {{true, 30}, {false, 100}, {true, 30}};
+
+template <size_t N>
+void PlaySound(gte::Sound sound, const ToneStep (&steps)[N]) {
+  buzzer().Play(sound, steps, N);
+}
+
 }  // namespace
+
+// ----------------------------------------------------------------- Buzzer
+
+void UiService::Initialise() {
+  if (config_.key_beep) PlaySound(gte::Sound::kMorse, kStartupMorse);
+}
+
+void UiService::DeclareConfig(ConfigList *list) {
+  list->Boolean("keyBeep", "Beep on key press", &config_.key_beep);
+  list->Boolean("warningBeep", "Beep on Warning", &config_.warning_beep);
+  list->Boolean("errorBeep", "Beep on Fatal Error", &config_.error_beep);
+  list->Boolean("remoteBeep", "Beep on remote operation", &config_.remote_beep);
+}
+
+void UiService::KeyBlip() {
+  if (config_.key_beep) PlaySound(gte::Sound::kKey, kKeyBlip);
+}
+
+void UiService::RemoteOperationSound(bool started) {
+  if (!config_.remote_beep) return;
+  if (started)
+    PlaySound(gte::Sound::kRemoteStart, kRemoteStart);
+  else
+    PlaySound(gte::Sound::kRemoteStop, kRemoteStop);
+}
+
+void UiService::FatalTone(bool on) {
+  buzzer().FatalTone(on && g_ui.config_.error_beep);
+}
 
 // ---------------------------------------------------------------- widgets
 
@@ -93,6 +148,26 @@ void UiService::CreateWidgets() {
   empty_ = Label(list_, lv_color_white(), &lv_font_montserrat_14);
   lv_obj_align(empty_, LV_ALIGN_TOP_MID, 0, 60);
   Show(empty_, false);
+
+  // The editor: the value centred, the text editor's character highlighted.
+  edit_box_ = Plain(list_);
+  lv_obj_set_size(edit_box_, Tft::kWidth, 40);
+  lv_obj_set_pos(edit_box_, 0, 50);
+  lv_obj_set_flex_flow(edit_box_, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(edit_box_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                        LV_FLEX_ALIGN_CENTER);
+  edit_before_ = Label(edit_box_, lv_color_white(), &lv_font_montserrat_16);
+  edit_cursor_box_ = Plain(edit_box_);
+  lv_obj_set_size(edit_cursor_box_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_style_min_width(edit_cursor_box_, 10, LV_PART_MAIN);
+  lv_obj_set_style_pad_hor(edit_cursor_box_, 1, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(edit_cursor_box_, ColourOrange(), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(edit_cursor_box_, LV_OPA_COVER, LV_PART_MAIN);
+  edit_cursor_ =
+      Label(edit_cursor_box_, ColourBackground(), &lv_font_montserrat_16);
+  lv_obj_center(edit_cursor_);
+  edit_after_ = Label(edit_box_, lv_color_white(), &lv_font_montserrat_16);
+  Show(edit_box_, false);
 
   // The Soft Key Legend: four 80 px cells, cell n over key n, floating over
   // the page on the top layer.
@@ -274,8 +349,6 @@ void UiService::ShowPage(bool page_changed) {
     }
     if (lv_screen_active() != p.screen) lv_screen_load(p.screen);
   } else {
-    SetText(title_, p.kind == UiPageKind::kWarnings ? "Warnings"
-                                                    : p.service->DisplayName());
     if (lv_screen_active() != list_) lv_screen_load(list_);
   }
   BuildRows();
@@ -285,7 +358,7 @@ void UiService::ShowPage(bool page_changed) {
 }
 
 void UiService::BuildRows() {
-  static ConfigList config;
+  ConfigList &config = g_config;
   static StatusList status;
   char rows[kUiRows][48];
   uint16_t codes[kUiRows] = {};
@@ -293,6 +366,7 @@ void UiService::BuildRows() {
   const Page &p = page();
   status_text_[0] = 0;
   action_count_ = 0;
+  config_rows_ = 0;
   if (p.kind == UiPageKind::kService) {
     config.Clear();
     status = StatusList();
@@ -308,6 +382,7 @@ void UiService::BuildRows() {
         c.Display(v, sizeof(v));
       snprintf(rows[n++], sizeof(rows[0]), "%s\t%s", c.label, v);
     }
+    config_rows_ = n;
     for (size_t i = 0; i < status.count() && n < static_cast<int>(kUiRows);
          i++) {
       status[i].Display(v, sizeof(v));
@@ -360,6 +435,15 @@ void UiService::BuildRows() {
 
 void UiService::DrawRows() {
   if (app_page()) return;
+  const bool editing = mode_ == UiMode::kEdit;
+  SetText(title_, PageTitle());
+  Show(edit_box_, editing);
+  if (editing) {
+    for (int i = 0; i < kVisibleRows; i++) Show(row_box_[i], false);
+    Show(empty_, false);
+    DrawEditor();
+    return;
+  }
   for (int i = 0; i < kVisibleRows; i++) {
     const int r = scroll_ + i;
     if (r >= row_count_) {
@@ -404,6 +488,9 @@ void UiService::UpdateBindings() {
             kConfirmHoldMs};
   } else if (dialog_ == UiDialog::kMessage) {
     b[3] = {"OK", "", Action::kActionNo};
+  } else if (dialog_ == UiDialog::kRestart) {
+    b[0] = {"Restart", "", Action::kRestartNow};
+    b[3] = {"Later", "", Action::kRestartLater};
   } else if (dialog_ == UiDialog::kProgress) {
     // no key does anything
   } else if (p.kind == UiPageKind::kApplication) {
@@ -411,6 +498,21 @@ void UiService::UpdateBindings() {
     for (int k = 2; k <= 4; k++) {
       const char *l = p.app->KeyLabel(k);
       if (l && *l) b[k - 1] = {l, "", Action::kAppKey};
+    }
+  } else if (mode_ == UiMode::kEdit) {
+    if (editor_.text_like()) {
+      b[0] = {LV_SYMBOL_UP, "", Action::kEditUp};
+      b[1] = {LV_SYMBOL_DOWN, "", Action::kEditDown};
+      b[2] = {LV_SYMBOL_RIGHT, "hold 2 s: Save", Action::kEditRight,
+              Action::kEditSave, kEditorHoldMs};
+      b[3] = {"Del", "hold 2 s: Back", Action::kEditDel, Action::kEditBack,
+              kEditorHoldMs};
+    } else {
+      const bool repeat = editor_.kind != UiEditor::kBoolean;
+      b[0] = {LV_SYMBOL_UP, "", Action::kEditUp, Action::kNone, 0, repeat};
+      b[1] = {LV_SYMBOL_DOWN, "", Action::kEditDown, Action::kNone, 0, repeat};
+      b[2] = {"Save", "", Action::kEditSave};
+      b[3] = {"Back", "", Action::kEditBack};
     }
   } else if (mode_ == UiMode::kBrowse) {
     b[0] = {"Next", "", Action::kNext};
@@ -427,9 +529,10 @@ void UiService::UpdateBindings() {
       b[3] = {"Clear all", "hold 2 s: Back", Action::kClearAll, Action::kBack,
               kEditorHoldMs};
     } else {
-      // Blank on a Config Parameter until the on-device editors exist (#51,
-      // #57).
-      if (const ServiceAction *a = SelectedAction())
+      // Edit on a Config Parameter (#51, #57); blank on a Status Value.
+      if (selected_ < config_rows_)
+        b[2] = {"Edit", "", Action::kOpenEditor};
+      else if (const ServiceAction *a = SelectedAction())
         b[2] = {a->key, "", Action::kAction};
       b[3] = {"Back", "", Action::kBack};
     }
@@ -438,7 +541,8 @@ void UiService::UpdateBindings() {
   for (int i = 0; i < 4 && same; i++)
     same = !strcmp(b[i].label, bindings_[i].label) &&
            !strcmp(b[i].hold_label, bindings_[i].hold_label) &&
-           b[i].click == bindings_[i].click && b[i].hold == bindings_[i].hold;
+           b[i].click == bindings_[i].click && b[i].hold == bindings_[i].hold &&
+           b[i].repeat == bindings_[i].repeat;
   for (int i = 0; i < 4; i++) bindings_[i] = b[i];
   if (same && bindings_shown_) return;
   bindings_shown_ = true;
@@ -516,6 +620,39 @@ void UiService::Run(Action a, int key) {
       ShowDialog(UiDialog::kNone, "", "");
       LogAction("no");
       return;
+    case Action::kOpenEditor:
+      if (selected_ >= config_rows_) return;
+      OpenEditor();
+      LogAction("edit");
+      break;
+    case Action::kEditUp:
+    case Action::kEditDown:
+      EditStep(a == Action::kEditUp ? 1 : -1);
+      LogAction(a == Action::kEditUp ? "up" : "down");
+      break;
+    case Action::kEditRight:
+      EditRight();
+      LogAction("right");
+      break;
+    case Action::kEditDel:
+      EditDel();
+      LogAction("del");
+      break;
+    case Action::kEditSave:
+      LogAction("save");
+      EditSave();
+      return;
+    case Action::kEditBack:
+      mode_ = UiMode::kSelect;
+      LogAction("back");
+      break;
+    case Action::kRestartNow:
+      LogAction("restart");
+      Restart("UI", "Restart now, after a setting change");
+    case Action::kRestartLater:
+      ShowDialog(UiDialog::kNone, "", "");
+      LogAction("later");
+      return;
     case Action::kActionYes:
       ShowDialog(UiDialog::kNone, "", "");
       LogAction("yes");
@@ -529,6 +666,167 @@ void UiService::Run(Action a, int key) {
   DrawRows();
   UpdateBindings();
   dirty_ = true;
+}
+
+// ---------------------------------------------------------------- editors
+
+const char *UiService::PageTitle() const {
+  if (mode_ == UiMode::kEdit) return editor_.label;
+  const Page &p = page();
+  if (p.kind == UiPageKind::kWarnings) return "Warnings";
+  if (p.kind == UiPageKind::kApplication) return p.app->Title();
+  return p.service->DisplayName();
+}
+
+void UiService::OpenEditor() {
+  const ConfigParam &c = g_config[selected_];
+  Editor e;
+  e.service = page().service;
+  e.id = c.id;
+  e.label = c.label;
+  e.unit = c.unit ? c.unit : "";
+  char now[kConfigValueText] = "";
+  if (!c.secret) e.service->CurrentText(c.id, now, sizeof(now));
+  switch (c.type) {
+    case ParamType::kInteger:
+    case ParamType::kFloat: {
+      e.kind = UiEditor::kNumber;
+      e.integer = c.type == ParamType::kInteger;
+      e.decimals = c.decimals;
+      e.min = c.min;
+      e.step = c.step > 0 ? c.step : e.integer ? 1 : pow(10.0, -c.decimals);
+      e.count = static_cast<int32_t>(lround((c.max - c.min) / e.step)) + 1;
+      const int32_t k =
+          static_cast<int32_t>(lround((strtod(now, nullptr) - c.min) / e.step));
+      e.index = k < 0 ? 0 : k >= e.count ? e.count - 1 : k;
+      break;
+    }
+    case ParamType::kBoolean:
+      e.kind = UiEditor::kBoolean;
+      e.count = 2;
+      e.index = !strcmp(now, "ON") ? 1 : 0;
+      break;
+    case ParamType::kEnum:
+      e.kind = UiEditor::kEnum;
+      e.names = c.enum_names;
+      e.count = c.enum_count ? c.enum_count : 1;
+      for (int32_t i = 0; i < c.enum_count; i++)
+        if (!strcmp(now, c.enum_names[i])) e.index = i;
+      break;
+    case ParamType::kText:
+    case ParamType::kIpAddress:
+      e.kind = c.type == ParamType::kText ? UiEditor::kText : UiEditor::kIp;
+      snprintf(e.text, sizeof(e.text), "%s", now);  // a secret starts blank
+      e.max_len = c.type == ParamType::kText ? c.text_capacity - 1 : 15;
+      if (e.max_len > sizeof(e.text) - 1) e.max_len = sizeof(e.text) - 1;
+      break;
+  }
+  editor_ = e;
+  mode_ = UiMode::kEdit;
+}
+
+void UiService::EditStep(int dir) {
+  Editor &e = editor_;
+  if (!e.text_like()) {
+    e.index = (e.index + dir + e.count) % e.count;  // wraps (#51 Q8)
+    return;
+  }
+  const char *chars = e.kind == UiEditor::kIp ? kIpChars : kEditableChars;
+  const size_t n = strlen(chars), len = strlen(e.text);
+  if (e.cursor >= len) {  // past the end: a new character
+    if (len >= e.max_len) return;
+    e.text[len] = chars[dir > 0 ? 0 : n - 1];
+    e.text[len + 1] = 0;
+    return;
+  }
+  const char *at = strchr(chars, e.text[e.cursor]);
+  if (!at || !*at) {  // not in the list: to its start (#51 Q9)
+    e.text[e.cursor] = chars[0];
+    return;
+  }
+  e.text[e.cursor] = chars[(static_cast<size_t>(at - chars) + n + dir) % n];
+}
+
+void UiService::EditRight() {
+  Editor &e = editor_;
+  const size_t len = strlen(e.text);
+  e.cursor = e.cursor < len ? e.cursor + 1 : 0;
+  // One past the end only while the text can grow
+  if (e.cursor == len && len >= e.max_len) e.cursor = 0;
+}
+
+void UiService::EditDel() {
+  Editor &e = editor_;
+  const size_t len = strlen(e.text);
+  if (e.cursor >= len) return;
+  memmove(&e.text[e.cursor], &e.text[e.cursor + 1], len - e.cursor);
+}
+
+void UiService::EditorValue(char *buf, size_t size) const {
+  const Editor &e = editor_;
+  switch (e.kind) {
+    case UiEditor::kNumber: {
+      const double v = e.min + e.index * e.step;
+      if (e.integer)
+        snprintf(buf, size, "%" PRId32, static_cast<int32_t>(lround(v)));
+      else
+        snprintf(buf, size, "%.*f", e.decimals, v);
+      return;
+    }
+    case UiEditor::kBoolean:
+      snprintf(buf, size, "%s", e.index ? "ON" : "OFF");
+      return;
+    case UiEditor::kEnum:
+      snprintf(buf, size, "%s", e.names ? e.names[e.index] : "");
+      return;
+    case UiEditor::kText:
+    case UiEditor::kIp:
+      snprintf(buf, size, "%s", e.text);
+      return;
+    case UiEditor::kNone:
+      break;
+  }
+  if (size) buf[0] = 0;
+}
+
+void UiService::EditSave() {
+  char value[kConfigValueText];
+  EditorValue(value, sizeof(value));
+  const ConfigResult r = editor_.service->SetConfig(editor_.id, value);
+  if (!r.ok) {  // OK returns to the editor, the value kept (#51 Q7)
+    ShowDialog(UiDialog::kMessage, editor_.label, r.message);
+    return;
+  }
+  mode_ = UiMode::kSelect;
+  if (r.restart_required)
+    ShowDialog(UiDialog::kRestart, editor_.label, kRestartText);
+  else
+    ShowDialog(UiDialog::kNone, "", "");  // redraws the list
+}
+
+void UiService::DrawEditor() {
+  const Editor &e = editor_;
+  if (e.text_like()) {
+    const size_t len = strlen(e.text);
+    char before[kConfigValueText], at[2] = " ";
+    snprintf(before, sizeof(before), "%.*s", static_cast<int>(e.cursor),
+             e.text);
+    if (e.cursor < len) at[0] = e.text[e.cursor];
+    SetText(edit_before_, before);
+    SetText(edit_cursor_, at);
+    SetText(edit_after_, e.cursor < len ? &e.text[e.cursor + 1] : "");
+    Show(edit_cursor_box_, true);
+    return;
+  }
+  char value[kConfigValueText + 8];
+  EditorValue(value, sizeof(value));
+  if (e.kind == UiEditor::kNumber && *e.unit) {
+    const size_t n = strlen(value);
+    snprintf(value + n, sizeof(value) - n, " %s", e.unit);
+  }
+  SetText(edit_before_, value);
+  SetText(edit_after_, "");
+  Show(edit_cursor_box_, false);
 }
 
 // ------------------------------------------------------------------ keys
@@ -555,13 +853,20 @@ void UiService::Keys(uint32_t now) {
         down_ms_ = last_key_ms_ = now;
         hold_fired_ = wake_only_ = false;
         hold_progress_ = 0;
+        repeats_ = 0;
         dirty_ = true;
         if (app_page() && !legend_visible_ && dialog_ == UiDialog::kNone) {
           wake_only_ = true;  // the first press after hiding only shows it
           SetLegendVisible(true);
           LogAction("wake");
-        } else if (active_binding_.hold == Action::kNone) {
-          Run(active_binding_.click, k);
+          KeyBlip();
+        } else {
+          // Blank cells are silent.
+          if (active_binding_.click != Action::kNone ||
+              active_binding_.hold != Action::kNone)
+            KeyBlip();
+          if (active_binding_.hold == Action::kNone)
+            Run(active_binding_.click, k);
         }
         break;
       }
@@ -585,6 +890,15 @@ void UiService::Keys(uint32_t now) {
       Run(active_binding_.hold, active_);
     }
   }
+  if (active_ && !wake_only_ && active_binding_.repeat) {
+    const uint32_t held = now - down_ms_;
+    const uint32_t due =
+        held < kRepeatDelayMs ? 0 : 1 + (held - kRepeatDelayMs) / kRepeatMs;
+    while (repeats_ < due && active_) {
+      repeats_++;
+      Run(active_binding_.click, active_);
+    }
+  }
   ShowHold(active_ ? 1u << (active_ - 1) : 0, hold_progress_);
 }
 
@@ -593,7 +907,9 @@ void UiService::Keys(uint32_t now) {
 void UiService::OnWarning(void *self, const Warning &w, bool is_new) {
   // Runs in the raising task with the Warning list locked: just queue it.
   UiService &u = *static_cast<UiService *>(self);
-  if (!is_new || !u.popup_queue_) return;
+  if (!is_new) return;
+  if (u.config_.warning_beep) PlaySound(gte::Sound::kWarning, kWarningBlip);
+  if (!u.popup_queue_) return;
   Popup p;
   p.code = w.code;
   p.message = w.message;
@@ -680,6 +996,7 @@ void UiService::ShowDialog(UiDialog dialog, const char *title,
   UiState &s = ui_state();
   UiStateBegin();
   UiCopy(s.dialog_text, sizeof(s.dialog_text), title);
+  UiCopy(s.dialog_message, sizeof(s.dialog_message), text);
   UiStateEnd();
   if (dialog != UiDialog::kNone) SetLegendVisible(true);
   BuildRows();
@@ -742,10 +1059,14 @@ void UiService::PublishState() {
   s.dialog = dialog_;
   s.dialog_percent = dialog_percent_ < 0 ? 0 : dialog_percent_;
   s.rows_changed_ms = rows_changed_ms_;
-  UiCopy(s.title, sizeof(s.title),
-         p.kind == UiPageKind::kApplication ? p.app->Title()
-         : p.kind == UiPageKind::kWarnings  ? "Warnings"
-                                            : p.service->DisplayName());
+  UiCopy(s.title, sizeof(s.title), PageTitle());
+  const bool editing = mode_ == UiMode::kEdit;
+  s.edit_kind = editing ? editor_.kind : UiEditor::kNone;
+  s.edit_cursor = editing ? editor_.cursor : 0;
+  UiCopy(s.edit_id, sizeof(s.edit_id), editing ? editor_.id : "");
+  char value[kConfigValueText] = "";
+  if (editing) EditorValue(value, sizeof(value));
+  UiCopy(s.edit_text, sizeof(s.edit_text), value);
   UiCopy(s.status_text, sizeof(s.status_text), status_text_);
   for (int i = 0; i < row_count_; i++)
     memcpy(s.rows[i], row_text_[i], sizeof(s.rows[0]));

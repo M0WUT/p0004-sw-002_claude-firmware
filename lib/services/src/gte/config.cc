@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "gte/editable_chars.h"
+
 namespace gte {
 
 ConfigParam *ConfigList::Add(const char *id, const char *label, ParamType type,
@@ -203,6 +205,12 @@ bool ParseConfigValue(const ConfigParam &p, const char *text, ConfigValue *out,
                  static_cast<unsigned>(p.text_capacity - 1));
         return false;
       }
+      for (const char *c = text; *c; c++)
+        if (!IsEditableChar(*c)) {
+          *kind = ConfigError::kNotAllowed;
+          snprintf(error, error_size, "Only %s", kEditableCharsText);
+          return false;
+        }
       snprintf(out->text, sizeof(out->text), "%s", text);
       return true;
     case ParamType::kEnum:

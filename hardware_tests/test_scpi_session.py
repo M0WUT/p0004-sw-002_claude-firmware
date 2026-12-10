@@ -141,7 +141,10 @@ def test_refused_attempts_dont_overflow(net):
     updated = net.uart.lines_matching(r"Warning updated \(already active\)")
     assert len(updated) == 19
     assert net.usb.query("*OPC?") == "1"
-    assert "FATAL" not in net.uart.text.upper().replace("DIAG:FATAL", "")
+    # A Fatal Error repeats "FATAL <log line>"; "Fatal" also appears in a
+    # Config Parameter's label ("Beep on Fatal Error")
+    assert net.uart.lines_matching(r"^FATAL ") == []
+    assert "More than 8 Warnings active" not in net.uart.text
 
 
 @needs_network

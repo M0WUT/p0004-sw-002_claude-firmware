@@ -85,9 +85,12 @@ constexpr Slot Fixed(const Slot &before, size_t offset, size_t size) {
 // every build has the same layout).
 constexpr Slot kShadowFramebuffer = First(Region::kDtcm, 320 * 170 * 2);
 // The UI state block (ui_state.h), read by hardware_tests/lcd.py.
-constexpr Slot kUiState = Fixed(kShadowFramebuffer, 0x1C000, 0xE00);
+constexpr Slot kUiState = Fixed(kShadowFramebuffer, 0x1C000, 0x1000);
+// The buzzer log (buzzer.h): every tone the Buzzer played, read by
+// hardware_tests/lcd.py.
+constexpr Slot kBuzzerLog = Fixed(kUiState, 0x1D000, 0x200);
 // The Soft Key override word (soft_keys.h), written by pytest.
-constexpr Slot kSoftKeyOverride = Fixed(kUiState, 0x1FFF4, 4);
+constexpr Slot kSoftKeyOverride = Fixed(kBuzzerLog, 0x1FFF4, 4);
 
 // ------------------------------------------------------------ D2 SRAM1
 // The log rings and each Volume's write chunk (log_files.cc).

@@ -37,7 +37,7 @@ from conftest import (
 
 W, H = 320, 170
 STATE_ADDR = 0x2001C000
-STATE_SIZE = 0xE00
+STATE_SIZE = 0x1000
 STATE_MAGIC = 0x49555447  # "GTUI"
 SHADOW_ADDR = 0x20000000
 SHADOW_SIZE = W * H * 2
@@ -46,8 +46,17 @@ SHADOW_SIZE = W * H * 2
 # Screens, page kinds and modes (ui_state.h)
 STARTUP, PROMPT, FACTORY_RESET, PAGE, FATAL = 1, 2, 3, 4, 5
 APP_PAGE, SERVICE_PAGE, WARNINGS_PAGE = 0, 1, 2
-BROWSE, SELECT = 0, 1
-NO_DIALOG, CONFIRM, PROGRESS, MESSAGE = 0, 1, 2, 3
+BROWSE, SELECT, EDIT = 0, 1, 2
+NO_DIALOG, CONFIRM, PROGRESS, MESSAGE, RESTART = 0, 1, 2, 3, 4
+# The open editor's kind (ui_state.h, issue #51)
+NO_EDITOR, NUMBER_EDITOR, BOOLEAN_EDITOR, ENUM_EDITOR, TEXT_EDITOR, IP_EDITOR = range(6)
+
+# The editable character list (gte/editable_chars.h, issue #51 Q14), in order
+EDITABLE = (
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .-_@!#$%&*+/:=?"
+)
+IP_CHARS = "0123456789."
+RIGHT = "\uf054"  # LV_SYMBOL_RIGHT
 
 # Legend labels as drawn (Montserrat's FontAwesome symbols)
 UP, DOWN, WARNING_SIGN = "", "", ""
@@ -132,6 +141,11 @@ class UiState:
     fatal: list[str]
     popup_log: list[tuple[int, int, int]] = field(default_factory=list)
     actions: list[str] = field(default_factory=list)
+    edit_kind: int = NO_EDITOR
+    edit_cursor: int = 0
+    edit_id: str = ""
+    edit_text: str = ""
+    dialog_message: str = ""
 
     @staticmethod
     def parse(b: bytes) -> "UiState":
@@ -200,6 +214,11 @@ class UiState:
             fatal=[_text(b, 2832, 64, i) for i in range(3)],
             popup_log=popup_log,
             actions=actions,
+            edit_kind=struct.unpack_from("<I", b, 3564)[0],
+            edit_cursor=struct.unpack_from("<I", b, 3568)[0],
+            edit_id=_text(b, 3572, 32),
+            edit_text=_text(b, 3604, 48),
+            dialog_message=_text(b, 3652, 96),
         )
 
     def row(self, label: str) -> str:
@@ -407,3 +426,80 @@ def read_words(addr: int, count: int = 1) -> list[int]:
     m = re.search(r"W=(.*)", out)
     assert m, f"{addr:#x} not read over SWD:\n{out[-1500:]}"
     return [int(w, 0) for w in m.group(1).split()]
+
+
+# ---------------------------------------------------------------- the Buzzer
+
+BUZZER_LOG_ADDR = 0x2001D000
+BUZZER_LOG_MAGIC = 0x5A425447  # "GTBZ"
+BUZZER_LOG_SIZE = 32
+# What each sound was played for (buzzer.h)
+KEY_SOUND, WARNING_SOUND, MORSE_SOUND, REMOTE_START_SOUND, REMOTE_STOP_SOUND = (
+    1,
+    2,
+    3,
+    4,
+    5,
+)
+
+
+@dataclass
+class Beep:
+    """One tone the Buzzer played: firmware ms."""
+
+    start_ms: int
+    length_ms: int
+    sound: int
+
+
+def read_buzzer() -> tuple[int, list[Beep]]:
+    """The buzzer log: how many tones have been played since boot, and the last 32
+    (oldest first). The driver writes each one when the tone stops."""
+    words = read_words(BUZZER_LOG_ADDR, 2 + 3 * BUZZER_LOG_SIZE)
+    assert words[0] == BUZZER_LOG_MAGIC, f"no buzzer log (magic {words[0]:#x})"
+    count = words[1]
+    triples = zip(words[2::3], words[3::3], words[4::3])
+    entries = [Beep(*t) for t in triples]
+    first = max(0, count - BUZZER_LOG_SIZE)
+    return count, [entries[i % BUZZER_LOG_SIZE] for i in range(first, count)]
+
+
+def beeps_since(count: int) -> list[Beep]:
+    """Tones played since read_buzzer() returned `count`."""
+    now, entries = read_buzzer()
+    assert now - count <= BUZZER_LOG_SIZE, "buzzer log overran"
+    new = now - count
+    return entries[-new:] if new > 0 else []
+
+
+# --------------------------------------------------------------- the editors
+
+
+def select_row(label: str) -> UiState:
+    """On a Service page (browsing), open the selection list and move to the row
+    `label`."""
+    st = read_state()
+    if st.mode != SELECT:
+        press(4)  # Edit
+        st = read_state()
+    labels = [r.partition("\t")[0] for r in st.rows]
+    assert label in labels, f"no row {label!r} on {st.title!r}: {labels}"
+    want = labels.index(label)
+    for _ in range(abs(want - st.selected)):
+        press(2 if want > st.selected else 1)
+    st = read_state()
+    assert st.mode == SELECT and st.selected == want, (st.mode, st.selected)
+    return st
+
+
+def open_editor(label: str, page: str = "Test Application") -> UiState:
+    """Go to `page` (unless its selection list is already open), select the Config
+    Parameter `label` and press Edit."""
+    st = read_state()
+    if not (st.title == page and st.mode == SELECT):
+        goto_page(page)
+    select_row(label)
+    press(3)  # Edit
+    st = read_state()
+    assert st.mode == EDIT, f"no editor for {label!r}: mode {st.mode}"
+    return st

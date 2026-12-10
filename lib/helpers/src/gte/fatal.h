@@ -1,7 +1,8 @@
 // Fatal Errors (issues #9, #10, #19): the device stops normal operation. The
 // raising code suspends the scheduler and masks interrupts, then loops: the
 // error is printed on the debug UART at once and every 2 s after (polled, no
-// interrupts), the red LED blinks at 0.5 Hz, and the IWDG keeps being fed so
+// interrupts), the red LED blinks at 0.5 Hz (with the Buzzer, if its
+// errorBeep is ON), and the IWDG keeps being fed so
 // the board never reboots itself.
 //
 // The one way out short of a power cycle (issue #50): holding Soft Key 4 for
@@ -29,6 +30,13 @@ struct FatalScreen {
                  const char *reason) = nullptr;
 };
 void SetFatalScreen(const FatalScreen &screen);
+
+// The Buzzer on the Fatal Error screen, registered by the UI Service (issue
+// #51): called with false as soon as the Fatal Error is raised, so whatever was
+// playing stops, then in step with the red LED (true while it's lit). Runs with
+// interrupts masked.
+using FatalTone = void (*)(bool on);
+void SetFatalTone(FatalTone tone);
 
 // May the device restart from Fatal Error `code` now? Return false, with a
 // short reason, to refuse. Runs about once a second with interrupts masked and

@@ -10,6 +10,10 @@ Carry on without asking when the failure is your own mistake (a typo, a wrong pa
 
 Subagents can't ask the user: they stop and report points 1 and 2 to the agent that started them, which asks.
 
+# Questions for the user
+
+Whenever you need the user to decide something, show every open question in your reply. Number them in one sequence, and keep the same numbers everywhere you show them, so an answer like "4: yes" points to one question only. A question posted only on an issue or in a file still goes in the reply. Treat a question as answered only once the user has answered it; until then, its proposal is still a proposal.
+
 # Machine setup
 
 [docs/machine-setup.md](docs/machine-setup.md) lists every change this PC needs beyond a fresh Ubuntu and T3 Code install. Read it when a tool or test fails for a reason outside the repo. When the user makes or approves a machine change (a package, group, udev or polkit rule, service, or network profile), add it there in the same change.

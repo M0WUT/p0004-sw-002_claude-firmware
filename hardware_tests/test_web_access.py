@@ -87,14 +87,17 @@ def test_no_password_refuses_everything(web_new):
 
 
 def test_set_first_password(web_new):
-    """Too short or too long is refused; a good one works, once only, and logs in."""
+    """Too short or too long is refused, as is a character outside the editable
+    character list (#51); a good one works, once only, and logs in."""
     c = web_new.http
     for body in ({}, {"password": ""}, {"password": None}):
         assert c.post("/api/password", body).status == 400, body
-    for short in ("1234567", "éééé"):  # characters, not bytes
-        r = c.post("/api/password", {"password": short})
-        assert r.status == 400
-        assert r.error == "At least 8 characters (or none, to clear it)"
+    r = c.post("/api/password", {"password": "1234567"})
+    assert r.status == 400
+    assert r.error == "At least 8 characters (or none, to clear it)"
+    r = c.post("/api/password", {"password": "\u00e9\u00e9\u00e9\u00e9"})  # 8 bytes
+    assert r.status == 400
+    assert r.error.startswith("Only A-Z a-z 0-9"), r.error
     assert c.post("/api/password", {"password": "x" * 32}).status == 400
     assert c.read("/api/login")["passwordSet"] is False
     r = c.set_password("12345678")
@@ -113,8 +116,10 @@ def test_set_first_password(web_new):
 
 
 def test_longest_password(web_new):
-    """31 characters, including ones JSON escapes and non-ASCII, set and used."""
-    password = 'é"\\' + "x" * 27  # 31 bytes
+    """31 characters, including every symbol of the editable character list (one of
+    which JSON may escape), set and used; one outside the list is refused (#51)."""
+    assert web_new.http.set_password("caf\u00e9-password").status == 400
+    password = " .-_@!#$%&*+/:=?" + "x" * 15  # 31 bytes
     assert web_new.http.set_password(password).status == 200
     assert web_new.client().login(password).status == 200
     assert web_new.client().login(password[:-1]).status == 401

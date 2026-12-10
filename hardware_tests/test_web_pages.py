@@ -360,13 +360,15 @@ HOSTILE = "<img src=x onerror=boom()>"
 
 
 def test_hostile_text(page):
-    """Text holding HTML and script is shown as text, in a parameter and in a Warning;
-    nothing runs."""
-    page.web.usb.set_parameter(APP, "name", '"<b id=evil>x</b>"')
+    """Text holding HTML and script is shown as text in a Warning, and nothing runs.
+    A Config Parameter can't hold it: "<" and ">" aren't in the editable character
+    list (#51), so the setting is refused."""
+    page.web.usb.write(f'SYST:GTE:PAR "{APP}","name","<b id=evil>x</b>"')
+    page.web.usb.expect_error(-224)
     page.web.usb.write(f'TEST:WARN 1,"{HOSTILE}"')
     page.web.usb.errors()
     page.open_config(APP_TAB)
-    assert page.text(page.row("name") + " .current") == "<b id=evil>x</b>"
+    assert "evil" not in page.text(page.row("name") + " .current")
     page.choose("warnings")
     page.wait_text("#warnings", re.escape(HOSTILE))
     for tab in [t.get_attribute("data-key") or "" for t in page.all(".tab")]:

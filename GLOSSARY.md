@@ -93,7 +93,7 @@ Returning every Service to its default Config Parameters by rebuilding the confi
 _Avoid_: wipe, format, reset to defaults (that is one Service only)
 
 **Buzzer**:
-The passive sound output on the LCD Board.
+The passive sound output on the LCD Board, sounding one 600 Hz tone. The UI Service owns it, with one Config Parameter for each use: key presses (and the startup Morse), Warnings, Fatal Errors and remote operation.
 _Avoid_: speaker
 
 ## Firmware
@@ -137,6 +137,14 @@ _Avoid_: update mode, reload type
 **Secret Config Parameter**:
 A Config Parameter that can be set but never read back, such as a password.
 _Avoid_: hidden field, private setting
+
+**Editor**:
+The on-device screen for changing one Config Parameter, opened with Edit from a Service page's selection list. It works on a copy until Save.
+_Avoid_: settings dialog, input box
+
+**Editable character list**:
+Every character a text Config Parameter may hold (`A–Z a–z 0–9 space . - _ @ ! # $ % & * + / : = ?`), in the order the text Editor cycles through them. Every path that sets text (web page, SCPI, Home Assistant, the device) refuses anything else.
+_Avoid_: charset, allowed characters
 
 **Fatal Error**:
 A failure, raised by any Service, after which the device stops all normal operation and shows the failure until it is restarted.

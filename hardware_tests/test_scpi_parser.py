@@ -25,11 +25,13 @@ def test_compound_commands(scpi):
 
 
 def test_quoted_strings(scpi):
-    """A comma inside a quoted parameter stays in it; a doubled quote is one quote."""
-    scpi.ok('SYST:GTE:PAR "APPLICATION_TEST","name","A,B"')
-    assert scpi.query('SYST:GTE:PAR? "APPLICATION_TEST","name"') == '"A,B"'
-    scpi.ok('SYST:GTE:PAR "APPLICATION_TEST","name","x""y"')
-    assert scpi.query('SYST:GTE:PAR? "APPLICATION_TEST","name"') == '"x""y"'
+    """A comma inside a quoted parameter stays in it; a doubled quote is one quote.
+    (Shown through a test Warning's text: a text Config Parameter takes neither
+    character, issue #51.)"""
+    scpi.write('TEST:WARN 1,"A,B"')
+    assert scpi.errors() == [(1401, "Test warning 1: A,B")]
+    scpi.write('TEST:WARN 2,"x""y"')
+    assert scpi.errors() == [(1402, 'Test warning 2: x""y')]  # doubled when sent
 
 
 def test_terminators(scpi):

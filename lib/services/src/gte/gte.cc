@@ -8,6 +8,7 @@
 
 #include "generated/version.h"
 #include "gte/board_helper.h"
+#include "gte/buzzer.h"
 #include "gte/config_storage.h"
 #include "gte/core_errors.h"
 #include "gte/core_service.h"
@@ -265,6 +266,9 @@ void Start() {
   // From the first line: they're kept until a Volume can be written.
   storage_service().log_files().Begin(&storage_service());
   g_keys.Begin();
+  // The Buzzer first: a Fatal Error from here on sounds (errorBeep's default).
+  buzzer().Begin();
+  SetFatalTone(UiService::FatalTone);
   display().Begin();  // first, so everything after can show on the LCD
   g_i2c.Begin();
   g_i2c_cn7.Begin();

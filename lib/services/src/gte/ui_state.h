@@ -28,13 +28,23 @@ enum class UiPageKind : uint32_t {
   kService = 1,
   kWarnings = 2
 };
-enum class UiMode : uint32_t { kBrowse = 0, kSelect = 1 };
+enum class UiMode : uint32_t { kBrowse = 0, kSelect = 1, kEdit = 2 };
+// The open editor (issue #51).
+enum class UiEditor : uint32_t {
+  kNone = 0,
+  kNumber = 1,  // integers and floats
+  kBoolean = 2,
+  kEnum = 3,
+  kText = 4,
+  kIp = 5,
+};
 // What stands over the page and takes every key (issue #47).
 enum class UiDialog : uint32_t {
   kNone = 0,
   kConfirm = 1,
   kProgress = 2,
-  kMessage = 3
+  kMessage = 3,
+  kRestart = 4,  // saved, applies after a restart: Restart now or Later (#51)
 };
 
 constexpr size_t kUiRows = 24;
@@ -98,7 +108,12 @@ struct UiState {
   uint32_t backlight_percent;
   uint32_t dialog_percent;
   uint32_t pc_access_indicator;  // 3496
-  char dialog_text[64];
+  char dialog_text[64];          // the dialog's title
+  UiEditor edit_kind;            // 3564
+  uint32_t edit_cursor;  // the text editor's character (= length: past the end)
+  char edit_id[32];      // 3572: the Config Parameter's id
+  char edit_text[48];    // 3604: the value being edited, as Save would send it
+  char dialog_message[96];  // 3652: the dialog's text
 };
 
 constexpr uint32_t kUiStateMagic = 0x49555447;  // "GTUI"
@@ -110,8 +125,10 @@ static_assert(offsetof(UiState, popup_log) == 3028, "lcd.py layout");
 static_assert(offsetof(UiState, actions) == 3224, "lcd.py layout");
 static_assert(offsetof(UiState, full_frames) == 3480, "lcd.py layout");
 static_assert(offsetof(UiState, pc_access_indicator) == 3496, "lcd.py layout");
+static_assert(offsetof(UiState, edit_kind) == 3564, "lcd.py layout");
+static_assert(offsetof(UiState, dialog_message) == 3652, "lcd.py layout");
 static_assert(sizeof(UiState) <= ram::kUiState.size,
-              "lcd.py reads 0xE00 bytes");
+              "lcd.py reads 0x1000 bytes");
 
 // The shadow framebuffer (GTE_TEST_HOOKS only): every pixel flushed to the
 // panel, RGB565 big-endian, 320 x 170, at the start of DTCM.
