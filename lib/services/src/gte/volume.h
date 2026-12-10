@@ -105,6 +105,12 @@ class Volume {
   FileError List(const char *path,
                  bool (*entry)(void *context, const DirectoryEntry &e),
                  void *context);
+#ifdef GTE_TEST_HOOKS
+  // The next `count` calls of List() and FreeSpace(), counted together, return
+  // `e` and do nothing, to see what their callers do then (issue #69).
+  void FailNext(FileError e, uint32_t count);
+  uint32_t failing() const { return fail_count_; }
+#endif
 
   // ---- State (any task, never blocks).
   const char *label() const { return label_; }
@@ -188,6 +194,11 @@ class Volume {
   // Removes if `deadline` isn't 0; FR_TIMEOUT once it has passed.
   FRESULT Tree(char *path, uint32_t deadline, uint64_t *bytes, int depth);
   void ReadMediumId();
+#ifdef GTE_TEST_HOOKS
+  bool TakeFailure(FileError *e);
+  FileError fail_error_ = FileError::kOk;
+  volatile uint32_t fail_count_ = 0;
+#endif
 
   const char *label_;
   BlockDevice *device_;

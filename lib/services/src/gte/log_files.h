@@ -100,7 +100,8 @@ class LogFiles {
     uint32_t medium = 0;  // the Volume it's on
     uint32_t data_number = 0;
     uint32_t delete_to = 0;  // making room: up to this folder (0: not)
-    bool deleting = false;   // a folder is half gone: finish it
+    uint32_t deleting = 0;   // a folder half gone, to finish (0: none)
+    uint8_t busy_steps = 0;  // making room found the Volume busy, in a row
     bool seen = false;       // the Volume has been usable since the boot
     bool debug_was_on = true;
     bool data_open = false;  // has started on the current run
@@ -123,7 +124,9 @@ class LogFiles {
   FileError Open(Writer *w, Kind kind);
   FileError EnsureFolder(Writer *w);
   void MakeRoom(Writer *w);
-  void MakeRoomStep(Writer *w);
+  // False if the Volume was busy: the next step tries again (issue #69).
+  bool MakeRoomStep(Writer *w);
+  void StopMakingRoom(Writer *w, FileError why);
   FileError WriteHeader(Writer *w, Kind kind);
   FileError WriteLost(Writer *w, Kind kind, uint32_t lost);
   FileError Append(Writer *w, Kind kind, const char *text, size_t size);

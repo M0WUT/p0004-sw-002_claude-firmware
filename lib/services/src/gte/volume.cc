@@ -855,8 +855,32 @@ FileError Volume::RemoveTree(const char *path, uint32_t budget_ms) {
   return r == FR_TIMEOUT ? FileError::kBusy : Result(r);
 }
 
+#ifdef GTE_TEST_HOOKS
+void Volume::FailNext(FileError e, uint32_t count) {
+  taskENTER_CRITICAL();
+  fail_error_ = e;
+  fail_count_ = count;
+  taskEXIT_CRITICAL();
+}
+
+bool Volume::TakeFailure(FileError *e) {
+  taskENTER_CRITICAL();
+  const bool fail = fail_count_ != 0;
+  if (fail) {
+    fail_count_ = fail_count_ - 1;
+    *e = fail_error_;
+  }
+  taskEXIT_CRITICAL();
+  return fail;
+}
+#endif
+
 FileError Volume::FreeSpace(uint64_t *bytes) {
   *bytes = 0;
+#ifdef GTE_TEST_HOOKS
+  FileError failed;
+  if (TakeFailure(&failed)) return failed;
+#endif
   Guard guard;
   const FileError e = Enter(&guard);
   if (e != FileError::kOk) return e;
@@ -912,6 +936,10 @@ FileError Volume::MakeDirectory(const char *path) {
 FileError Volume::List(const char *path,
                        bool (*entry)(void *context, const DirectoryEntry &e),
                        void *context) {
+#ifdef GTE_TEST_HOOKS
+  FileError failed;
+  if (TakeFailure(&failed)) return failed;
+#endif
   char full[kMaxPath];
   Guard guard;
   FileError e = MakePath(path, full);

@@ -14,6 +14,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -204,6 +205,15 @@ class Vol:
         reply = self.s.query(f'TEST:STOR:LIST? {self.spec.name},"{path}"', timeout=20)
         items = re.findall(r'"([^"]+)",(-?\d+)', reply)
         return {name: int(size) for name, size in items}
+
+    def fail(self, error: Literal["BUSY", "IO"], count: int):
+        """The next `count` calls of List() and FreeSpace() on the Volume, counted
+        together and the firmware's own included, fail with `error`."""
+        self.s.ok(f"TEST:STOR:FAIL {self.spec.name},{error},{count}")
+
+    def failing(self) -> int:
+        """How many of those calls are still to come."""
+        return int(self.s.query(f"TEST:STOR:FAIL? {self.spec.name}"))
 
     # ---- The drive on this PC
     @property

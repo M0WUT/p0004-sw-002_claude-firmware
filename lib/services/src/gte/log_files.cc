@@ -46,6 +46,9 @@ constexpr uint32_t kRetryMs = 10000;  // after the Debug log couldn't be written
 constexpr uint32_t kStopMs = 10000;
 constexpr uint32_t kTaskDeadlineMs = 10000;  // a card can be slow
 constexpr uint32_t kRemoveMs = 300;          // deleting, between writes
+// Making room gives up after this many steps in a row find the Volume busy:
+// each may have waited 20 s for its lock (issue #69).
+constexpr uint8_t kMaxBusySteps = 3;
 constexpr uint32_t kMaxFile = 100000000;
 constexpr uint32_t kMinFile = 65536;
 constexpr char kRoot[] = "GTE";
@@ -527,7 +530,8 @@ void LogFiles::Forget(Writer *w) {
     f.lost = 0;
   }
   w->delete_to = 0;
-  w->deleting = false;
+  w->deleting = 0;
+  w->busy_steps = 0;
 }
 
 // --------------------------------------------------------- folders and files
@@ -631,37 +635,57 @@ void LogFiles::MakeRoom(Writer *w) {
   }
   log().ClearWarning(code.code);
   if (last > w->delete_to) w->delete_to = last;  // or it's still at it
+  // A folder left half gone goes too, though there may be room without it.
+  if (w->deleting > w->delete_to) w->delete_to = w->deleting;
   // The rest is done between writes, so rows don't pile up meanwhile.
   while (w->delete_to && free < limit / 4) {
-    MakeRoomStep(w);
+    if (!MakeRoomStep(w)) return;  // busy: the steps between writes go on
     if (v.FreeSpace(&free) != FileError::kOk) return;
   }
 }
 
-void LogFiles::MakeRoomStep(Writer *w) {
-  if (!w->delete_to) return;
+bool LogFiles::MakeRoomStep(Writer *w) {
+  if (!w->delete_to) return true;
   Volume &v = *w->volume;
   uint64_t free = 0;
   FolderSearch s = {0, w->folder, 0, 0, false};
-  if (v.FreeSpace(&free) != FileError::kOk ||
-      (free >= FileLimit(v.bytes_total()) && !w->deleting) ||
-      v.List(kRoot, SearchFolder, &s) != FileError::kOk || !s.lowest ||
-      s.lowest > w->delete_to) {
-    w->delete_to = 0;
-    return;
+  FileError e = v.FreeSpace(&free);
+  if (e == FileError::kOk && free >= FileLimit(v.bytes_total()) &&
+      !w->deleting) {
+    w->delete_to = 0;  // enough room now
+    w->busy_steps = 0;
+    return true;
+  }
+  if (e == FileError::kOk) e = v.List(kRoot, SearchFolder, &s);
+  if (e == FileError::kBusy && ++w->busy_steps < kMaxBusySteps) return false;
+  w->busy_steps = 0;
+  if (e != FileError::kOk) {
+    service_->VolumeLog("%s: making room stopped: %s", v.label(),
+                        FileErrorText(e));
+    StopMakingRoom(w, e);
+    return true;
+  }
+  if (!s.lowest || s.lowest > w->delete_to) {
+    w->delete_to = 0;  // nothing left to delete
+    w->deleting = 0;   // whatever was half gone, is
+    return true;
   }
   char path[24];
   snprintf(path, sizeof(path), "%s/%04" PRIu32, kRoot, s.lowest);
-  const FileError e = v.RemoveTree(path, kRemoveMs);
-  w->deleting = e == FileError::kBusy;
-  if (w->deleting) return;
+  e = v.RemoveTree(path, kRemoveMs);
+  w->deleting = e == FileError::kBusy ? s.lowest : 0;
+  if (w->deleting) return true;
   service_->VolumeLog("%s: %s deleted to make room: %s", v.label(), path,
                       FileErrorText(e));
-  if (e == FileError::kOk) return;
-  // Give up: the next file tries again.
+  if (e != FileError::kOk) StopMakingRoom(w, e);
+  return true;
+}
+
+// Give up: the next file tries again.
+void LogFiles::StopMakingRoom(Writer *w, FileError why) {
   w->delete_to = 0;
   log().RaiseWarning(service_->name(), w->index ? kUsbStickNoRoom : kSdNoRoom,
-                     FileErrorText(e));
+                     FileErrorText(why));
 }
 
 FileError LogFiles::Open(Writer *w, Kind kind) {

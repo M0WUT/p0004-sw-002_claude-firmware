@@ -1168,6 +1168,35 @@ void StorageList(gte::ScpiCall *c) {
     c->Error(gte::scpi_errors::kSettingsConflict, gte::FileErrorText(e));
 }
 
+// The next calls of List() and FreeSpace() fail (Volume::FailNext).
+void StorageFail(gte::ScpiCall *c) {
+  if (!c->ExpectParams(3)) return;
+  const int i = VolumeIndex(c);
+  if (i < 0) return;
+  gte::FileError e;
+  if (!strcasecmp(c->param(1), "BUSY")) {
+    e = gte::FileError::kBusy;
+  } else if (!strcasecmp(c->param(1), "IO")) {
+    e = gte::FileError::kIo;
+  } else {
+    c->Error(gte::scpi_errors::kIllegalParameterValue, "BUSY or IO");
+    return;
+  }
+  int32_t count;
+  if (!c->IntegerParam(2, 0, 100, &count)) return;
+  gte::storage_service()
+      .volume(static_cast<size_t>(i))
+      .FailNext(e, static_cast<uint32_t>(count));
+}
+
+void StorageFailQuery(gte::ScpiCall *c) {
+  if (!c->ExpectParams(1)) return;
+  const int i = VolumeIndex(c);
+  if (i < 0) return;
+  c->out()->print(
+      gte::storage_service().volume(static_cast<size_t>(i)).failing());
+}
+
 // Open and keep open, write to, or close held files: each reports its error.
 void StorageOpen(gte::ScpiCall *c) {
   const char *path;
@@ -1628,6 +1657,31 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
    * group: Test Application
    */
   r->Register("TEST:STORage:LIST?", StorageList);
+
+  /** @scpi
+   * command: TEST:STORage:FAIL
+   * form: set
+   * syntax: TEST:STORage:FAIL SD|USB,BUSY|IO,<count>
+   * brief: The next calls of the Volume's List() and FreeSpace() fail.
+   * param: volume | SD or USB | Volume
+   * param: error | BUSY or IO | What they return
+   * param: count | integer 0-100 | How many calls fail (0: none)
+   * errors: -221, -222, -224
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:FAIL", StorageFail);
+
+  /** @scpi
+   * command: TEST:STORage:FAIL
+   * form: query
+   * syntax: TEST:STORage:FAIL? SD|USB
+   * brief: How many of the failing calls are still to come.
+   * param: volume | SD or USB | Volume
+   * response: integer
+   * errors: -221, -224
+   * group: Test Application
+   */
+  r->Register("TEST:STORage:FAIL?", StorageFailQuery);
 
   /** @scpi
    * command: TEST:STORage:HOLD
