@@ -8,7 +8,10 @@
 //  - -113 for any header that is not registered;
 //  - a context pointer per command, and flags (e.g. DIAG protection);
 //  - query responses joined with ';' and terminated once with LF.
-// Registration rejects a full table and hash collisions.
+// Registration rejects a full table, hash collisions, and a keyword that one
+// of another keyword's forms would also match: Vrekrer keeps one table of
+// keywords for every command and takes the first that matches, so SYSTem:REMote
+// would take TEST:STORage:REMove's short form REM (issue #68).
 #pragma once
 #include <Print.h>
 
@@ -26,7 +29,13 @@ namespace gte {
 
 class ScpiParser : protected SCPI_Parser {
  public:
-  enum class AddResult : uint8_t { kOk, kFull, kCollision, kTooLong };
+  enum class AddResult : uint8_t {
+    kOk,
+    kFull,
+    kCollision,
+    kTooLong,
+    kShortForm
+  };
 
   class Sink {
    public:

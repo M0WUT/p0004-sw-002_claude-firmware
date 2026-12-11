@@ -85,3 +85,6 @@ gte::ServiceList GteExtraServices();
 // Test hook (hardware_tests only): runs once config storage is loaded, before
 // the table is checked or any Service loads its config.
 void GteTestBeforeConfig();
+// Test hook (hardware_tests only): runs after each Service loads its config,
+// before its Initialise().
+void GteTestConfigLoaded(gte::BaseService *service);

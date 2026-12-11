@@ -28,25 +28,14 @@ from storage_common import (
     USB,
     Vol,
     each_volume,
+    erasable,
     storage,
     wait_until,
 )
 from test_storage import check_tasks
 
-__all__ = ["storage"]
+__all__ = ["erasable", "storage"]
 pytestmark = [pytest.mark.hardware, pytest.mark.storage1]
-
-
-@pytest.fixture
-def erasable(storage):
-    """erasable(spec, ...) -> a Vol the test may erase."""
-
-    def _start(spec, *args, **kw) -> Vol:
-        v = storage(spec, *args, **kw)
-        v.require_test_media()
-        return v
-
-    return _start
 
 
 @each_volume

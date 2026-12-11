@@ -22,7 +22,7 @@ busy" if none becomes free).
 Test overrides (used by hardware_tests/test_harness.py):
   GTE_HOOK_HARDWARE=present|absent   skip the STLINK check
   GTE_HOOK_PYTHON=<python>           interpreter that has pytest installed
-  GTE_RIG_LOCKS, GTE_BENCH_WAIT_S    as for rigs.py
+  GTE_RIG_CLAIMS, GTE_BENCH_WAIT_S   as for rigs.py
 """
 
 import glob

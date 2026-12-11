@@ -13,7 +13,7 @@ import zlib
 import pytest
 
 from conftest import DIAG_KEY, TEST_ENV, openocd, reopen
-from lcd import goto_page, presses, read_state, wait_page
+from lcd import goto_page, local_operation, presses, read_state, wait_page
 from storage_common import (
     MIB,
     SD,
@@ -77,6 +77,7 @@ def test_bytes_used_follows_writes(storage, spec):
     assert v.remove("T-used.bin") == "OK"
     wait_until("bytes used falls", lambda: v.used == before, 5)
     wait_page()
+    local_operation(v.s)
     goto_page("Storage")
     shown = read_state().row(f"{spec.label} size")
     value, unit = shown.split()
@@ -284,6 +285,7 @@ def test_vbus_fault(scpi_diag, uart):
     assert s.status("USB_HOST", "vbusFault") == "1"
     assert [e[0] for e in s.errors()] == [1001]
     wait_page()
+    local_operation(s)
     goto_page("Warnings")
     presses([4, 3])  # Edit, Clear
     wait_until("raised again", lambda: 1001 in [e[0] for e in s.errors()], 3)
@@ -331,6 +333,7 @@ def test_unusable_volume(storage, spec):
     assert s.warnings_active()
     assert v.create("T-x.bin", 1).error == "Unusable"
     wait_page()
+    local_operation(s)
     goto_page("Warnings")
     presses([4, 3])  # Edit, Clear: raised again, as it's still unusable
     wait_until("raised again", lambda: code in [e[0] for e in s.errors()], 3)

@@ -296,11 +296,24 @@ def presses(keys: list[int], ms: int = 120, gap_ms: int = 150) -> None:
     openocd("; ".join(cmds), timeout=60 + len(keys) * (ms + gap_ms) / 1000)
 
 
+def local_operation(s: Scpi) -> None:
+    """SYST:LOC: the Soft Keys work while the session stays open for the test's
+    queries (in remote operation only Local does, issue #68)."""
+    s.ok("SYST:LOC")
+
+
+def hold_local() -> None:
+    """Hold Local (Soft Key 4 in remote operation) for its 3 s, and release."""
+    hold_sampling(4, 3400, [3500])
+
+
 def open_lcd(scpi_board, scenario: str = "normal", **kw) -> Scpi:
-    """scpi_board(), then wait for the first page. An Application page's legend has
-    been counting down while USB came up, so Soft Key 4 (unlabelled on the first page)
-    restarts it: the test's first press then acts, rather than only waking it."""
+    """scpi_board(), then wait for the first page, in local operation
+    (local_operation). An Application page's legend has been counting down, so Soft
+    Key 4 (unlabelled on the first page) restarts it: the test's first press then
+    acts, rather than only waking it."""
     s = scpi_board(scenario=scenario, **kw)
+    local_operation(s)
     if wait_page().page_kind == APP_PAGE:
         press(4)
         assert read_state().legend_visible

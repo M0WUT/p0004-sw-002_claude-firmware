@@ -11,6 +11,7 @@
 #include "gte/logging_helper.h"
 #include "gte/network_service.h"
 #include "gte/service_helper.h"
+#include "gte/ui_service.h"
 #include "gte/usb_device_service.h"
 #include "gte/watchdog.h"
 
@@ -190,8 +191,10 @@ void ScpiService::Initialise() {
   for (size_t i = 0; i < n; i++) OnWarning(this, active[i], true);
   log().AddWarningListener(OnWarning, this);
   static_assert(sizeof(NetworkService::kScpiSockets) == kTcpSockets);
-  LogInfof("Idle sessions are released after %u s",
-           static_cast<unsigned>(idle_ms_ / 1000));
+}
+
+void ScpiService::GetStatus(StatusList *list) {
+  list->Boolean("remote", "Remote operation", remote_);
 }
 
 void ScpiService::OnWarning(void *self, const Warning &w, bool is_new) {
@@ -215,6 +218,8 @@ void ScpiService::Register(const char *header, ScpiHandler handler,
       FatalError(kScpiHashCollision, header);
     case ScpiParser::AddResult::kTooLong:
       FatalError(kScpiHeaderTooLong, header);
+    case ScpiParser::AddResult::kShortForm:
+      FatalError(kScpiShortForm, header);
   }
 }
 
@@ -329,7 +334,8 @@ void ScpiService::Feed(uint8_t c) {
     } else {
       line_[line_len_] = 0;
       if (owner_ == Owner::kNone) Claim(Owner::kUsb, "");
-      if (line_len_) RunLine();
+      // Local is waiting: the rest of the input is dropped with the session.
+      if (line_len_ && !LocalWaiting()) RunLine();
     }
     line_len_ = 0;
     overrun_ = false;
@@ -345,7 +351,6 @@ void ScpiService::Feed(uint8_t c) {
 
 void ScpiService::Feed(const uint8_t *data, size_t size) {
   for (size_t i = 0; i < size; i++) Feed(data[i]);
-  last_active_ms_ = millis();
 }
 
 // ------------------------------------------------------------- the session
@@ -360,11 +365,12 @@ void ScpiService::OwnerText(char *buf, size_t size) const {
 void ScpiService::Claim(Owner owner, const char *peer) {
   if (owner == Owner::kTcp) DropLine();  // USB's, if it had begun one
   owner_ = owner;
+  local_ = false;
   snprintf(peer_, sizeof(peer_), "%s", peer);
-  last_active_ms_ = millis();
   char who[24];
   OwnerText(who, sizeof(who));
   LogInfof("Session opened: %s", who);
+  UpdateRemote();
 }
 
 void ScpiService::Release(const char *why) {
@@ -372,6 +378,35 @@ void ScpiService::Release(const char *why) {
            why);
   DropLine();
   owner_ = Owner::kNone;
+  local_ = false;
+  UpdateRemote();
+}
+
+// The Local key: close the session, and ignore a CDC port open now (holding
+// the session or waiting behind TCP's) until DTR goes low.
+void ScpiService::ReleaseForLocal() {
+  // Only for the remote operation the key was held in: not a session that has
+  // ended or sent SYSTem:LOCal meanwhile, or one that has started since.
+  const bool valid = LocalWaiting();
+  local_requested_ = false;
+  if (!valid) return;
+  if (usb_open_) usb_ignored_ = true;
+  if (owner_ == Owner::kTcp) HangUp(tcp_index_, millis());
+  Release(" (Local)");
+}
+
+void ScpiService::SetLocal(bool local) {
+  if (owner_ == Owner::kNone) return;
+  local_ = local;
+  UpdateRemote();
+}
+
+void ScpiService::UpdateRemote() {
+  const bool remote = owner_ != Owner::kNone && !local_;
+  if (remote == remote_) return;
+  if (remote) remote_starts_ = remote_starts_ + 1;
+  remote_ = remote;
+  ui().RemoteOperationSound(remote);
 }
 
 // Forget a half-received line. If it was USB's, the rest of it is still to
@@ -407,15 +442,16 @@ void ScpiService::PollUsb() {
       if (owner_ != Owner::kTcp) DropLine();
       if (owner_ == Owner::kUsb) Release();
       usb_skip_ = false;
+      usb_ignored_ = false;
     }
   }
-  if (!open) {
+  if (!open || usb_ignored_) {
     usb.CdcDiscardInput();
     return;
   }
   uint8_t buf[64];
   size_t n;
-  while ((n = usb.CdcRead(buf, sizeof(buf))) > 0) {
+  while (!LocalWaiting() && (n = usb.CdcRead(buf, sizeof(buf))) > 0) {
     if (owner_ == Owner::kTcp) {
       usb_skip_ = buf[n - 1] != '\n';
       continue;
@@ -426,7 +462,6 @@ void ScpiService::PollUsb() {
       else if (buf[i] == '\n')
         usb_skip_ = false;
     }
-    if (owner_ == Owner::kUsb) last_active_ms_ = millis();
   }
 }
 
@@ -467,7 +502,7 @@ void ScpiService::PollTcp(size_t i, uint32_t now) {
     tcp_index_ = i;
     Claim(Owner::kTcp, peer);
   }
-  for (int chunk = 0; chunk < kMaxChunks; chunk++) {
+  for (int chunk = 0; chunk < kMaxChunks && !LocalWaiting(); chunk++) {
     // Looked at before reading: once the client has closed, what is there to
     // read is all there will be.
     state = network().GetTcpState(socket);
@@ -492,16 +527,14 @@ void ScpiService::PollTcp(size_t i, uint32_t now) {
 
 void ScpiService::Tick() {
   const uint32_t now = millis();
+  // Before any input: none is run while Local waits.
+  if (local_requested_) ReleaseForLocal();
   PollUsb();
   // The session's own socket first: a client that closes and reconnects at once
   // must find the session free.
   const size_t first = tcp_index_;
   PollTcp(first, now);
   PollTcp(1 - first, now);
-  if (owner_ != Owner::kNone && millis() - last_active_ms_ >= idle_ms_) {
-    if (owner_ == Owner::kTcp) HangUp(tcp_index_, now);
-    Release(" (idle)");
-  }
 }
 
 }  // namespace gte

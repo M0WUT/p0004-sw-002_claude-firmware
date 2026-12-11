@@ -101,7 +101,9 @@ class ScpiRegistry {
  public:
   // Register one header in long form with its optional parts as separate
   // registrations, e.g. "SYSTem:ERRor:NEXT?" and "SYSTem:ERRor?". A full
-  // table, a hash collision or a duplicate is a Fatal Error at boot.
+  // table, a hash collision, a duplicate, or a keyword that shares a short form
+  // with another anywhere in the tree (REMote and REMove) is a Fatal Error at
+  // boot.
   virtual void Register(const char *header, ScpiHandler handler,
                         void *context = nullptr, uint8_t flags = 0) = 0;
 

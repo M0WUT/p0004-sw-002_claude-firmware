@@ -39,15 +39,18 @@ def test_numeric_suffix(scpi):
 @pytest.mark.parametrize(
     "scenario, message",
     [
-        ("scpi_table_full", r"SCPI command table full: TFULl:N\d+"),
-        ("scpi_collision", r"SCPI command hash collision or duplicate: TCOLlisionA:"),
+        ("scpi_table_full", r"SCPI command table full: TFULl:N[A-Z]+"),
+        ("scpi_collision", r"SCPI command hash collision or duplicate: TCOLAlpha:"),
+        ("scpi_short_form", r"SCPI keywords share a short form: TSHOrtB"),
     ],
 )
 def test_command_table_limits(request, uart, scenario, message):
-    """Registering past the table's limit, or a pair whose 32-bit hashes collide,
-    is a Fatal Error at boot naming the header (open question 10)."""
+    """Registering past the table's limit, a pair whose 32-bit hashes collide, or a
+    keyword that another keyword's short or long form would also match (the parser
+    keeps one table of keywords for every command, issue #68), is a Fatal Error at
+    boot naming the header (open question 10)."""
     put_on_board(request, build_cached(TEST_RAM_ENV))
     uart.clear()
     reset_with(SCENARIOS[scenario], config_action="fresh")
     uart.wait_for(BOOT_RE, 5)
-    uart.wait_for(rf"\[SCPI\]\s*\tERROR\t110[12]\t{message}", 5)
+    uart.wait_for(rf"\[SCPI\]\s*\tERROR\t110[125]\t{message}", 5)

@@ -1,6 +1,7 @@
 """The SCPI session on USB CDC (issue #15): it belongs to the port while DTR is high.
 With TCP 5025 (#46) there is still one session in total, whoever connects first."""
 
+import re
 import time
 
 import pytest
@@ -186,26 +187,30 @@ def test_link_down_release(net, uart):
     tcp.reset()
 
 
+IDLE_S = 70
+
+
 @needs_network
-def test_idle_release(net, uart):
-    """A session idle for the idle time (10 min; 3 s here) is released: TCP is closed,
-    and USB gives way to TCP. Traffic restarts the time."""
-    uart.wait_for(r"\[SCPI\].*Idle sessions are released after 600 s", 1)
-    net.usb.ok("DIAG:SCPI:IDLE 3")
-    for _ in range(5):
-        time.sleep(1.5)
-        assert net.usb.query("*OPC?") == "1"
-    time.sleep(3.5)
-    assert "Session released: USB (idle)" in uart.text
-    tcp = net.tcp()  # USB's DTR is still high
+def test_idle_session_kept(net, uart):
+    """A session is never released for being idle (#68): an idle USB session, then an
+    idle TCP session, each still answers after 70 s with nothing sent. There is no
+    idle time to set, and the boot log no longer mentions one."""
+    # The boot log is in the capture (the SCPI Service logs this at every boot), so
+    # the missing line means something.
+    assert re.search(r"\d+ SCPI commands, \d+ keywords", uart.text), uart.text[-2000:]
+    assert "Idle sessions are released" not in uart.text
+    net.usb.write("DIAG:SCPI:IDLE 3")
+    net.usb.expect_error(-113)
+    uart.clear()
+    time.sleep(IDLE_S)
+    assert net.usb.query("*OPC?") == "1"
+    net.free_session()
+    tcp = net.tcp()
+    assert tcp.query("*OPC?") == "1"
+    assert not tcp.closed_by_peer(IDLE_S)
     assert tcp.query("*OPC?") == "1"
     assert tcp.errors() == []
-    start = time.time()
-    assert tcp.closed_by_peer(6)
-    assert time.time() - start > 2
-    uart.wait_for(r"Session released: TCP \(idle\)", 1)
-    assert net.usb.query("*OPC?") == "1", "USB takes the free session back"
-    net.usb.check_queue_at_end = True
+    assert "Session released: TCP" not in uart.text
 
 
 @needs_network

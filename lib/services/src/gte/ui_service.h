@@ -29,9 +29,17 @@
 // value kept. A saved Reset-mode parameter offers Restart now / Later.
 //
 // The legend floats over the page. It is always visible, except on
-// Application pages, where it hides 5 s after the last press; the first press
-// after that only shows it again. A new Warning pops up for 2 s over the page
-// (several queue); keys keep working underneath.
+// Application pages in local operation, where it hides 5 s after the last
+// press; the first press after that only shows it again. A new Warning pops
+// up for 2 s over the page (several queue); keys keep working underneath.
+//
+// Remote operation (issue #68, the SCPI Service's remote()): every Soft Key
+// but Local is refused silently, on every page, and the legend is always shown
+// with only Soft Key 4, "Local" (hold 3 s), which closes the SCPI session.
+// When it starts, anything in progress (a selection list, an editor, a
+// confirmation or message) is cancelled without saving, back to browsing the
+// same page. A running Format keeps its overlay, so Local waits for it. A key
+// already down when it starts or stops is ignored until released.
 //
 // A Service's actions (Format, issue #47) are rows after its values. Choosing
 // one asks first (hold Yes 3 s). While a Format runs, whoever started it, a
@@ -40,8 +48,8 @@
 // The Buzzer (issue #51) belongs to the UI Service, with a Config Parameter for
 // each use, all ON by default:
 //  - keyBeep: a 30 ms blip for each Soft Key press that does something (a press
-//    on a blank legend cell is silent), and Morse "?" at 24 WPM when the UI
-//    Service starts;
+//    on a blank legend cell is silent);
+//  - startupBeep: Morse "?" at 24 WPM when the UI Service starts (issue #82);
 //  - warningBeep: a 250 ms blip for each new Warning (none for one raised
 //    again);
 //  - errorBeep: on the Fatal Error screen, the tone while the red LED is lit;
@@ -125,6 +133,7 @@ class UiService : public BaseService {
     kEditBack,
     kRestartNow,
     kRestartLater,
+    kLocal,
   };
   struct Binding {
     const char *label = "";
@@ -172,6 +181,7 @@ class UiService : public BaseService {
     bool warning_beep = true;
     bool error_beep = true;
     bool remote_beep = true;
+    bool startup_beep = true;
   };
   Settings config_;
 
@@ -195,6 +205,7 @@ class UiService : public BaseService {
   void Popups(uint32_t now);
   void Indicators();
   void PollProgress();
+  void PollRemote();
   void ShowDialog(UiDialog dialog, const char *title, const char *text);
   void PublishState();
   const Page &page() const { return pages_[current_]; }
@@ -205,6 +216,8 @@ class UiService : public BaseService {
   size_t page_count_ = 0;
   size_t current_ = 0;
   bool started_ = false;
+  bool remote_ = false;  // as last seen from the SCPI Service
+  uint32_t remote_starts_ = 0;
   UiMode mode_ = UiMode::kBrowse;
   int scroll_ = 0;
   int selected_ = 0;

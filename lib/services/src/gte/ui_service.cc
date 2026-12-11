@@ -13,6 +13,7 @@
 #include "gte/display_service.h"
 #include "gte/editable_chars.h"
 #include "gte/gte.h"
+#include "gte/scpi_service.h"
 #include "gte/service_helper.h"
 #include "gte/soft_keys.h"
 #include "gte/storage_service.h"
@@ -87,7 +88,7 @@ void PlaySound(gte::Sound sound, const ToneStep (&steps)[N]) {
 // ----------------------------------------------------------------- Buzzer
 
 void UiService::Initialise() {
-  if (config_.key_beep) PlaySound(gte::Sound::kMorse, kStartupMorse);
+  if (config_.startup_beep) PlaySound(gte::Sound::kMorse, kStartupMorse);
 }
 
 void UiService::DeclareConfig(ConfigList *list) {
@@ -95,6 +96,7 @@ void UiService::DeclareConfig(ConfigList *list) {
   list->Boolean("warningBeep", "Beep on Warning", &config_.warning_beep);
   list->Boolean("errorBeep", "Beep on Fatal Error", &config_.error_beep);
   list->Boolean("remoteBeep", "Beep on remote operation", &config_.remote_beep);
+  list->Boolean("startupBeep", "Beep on startup", &config_.startup_beep);
 }
 
 void UiService::KeyBlip() {
@@ -482,7 +484,11 @@ void UiService::UpdateBindings() {
   Binding b[4];
   const Page &p = page();
   const bool long_page = row_count_ > kVisibleRows;
-  if (dialog_ == UiDialog::kConfirm) {
+  if (dialog_ == UiDialog::kProgress) {
+    // no key does anything, Local included
+  } else if (remote_) {
+    b[3] = {"Local", "hold 3 s", Action::kNone, Action::kLocal, kConfirmHoldMs};
+  } else if (dialog_ == UiDialog::kConfirm) {
     b[0] = {"No", "", Action::kActionNo};
     b[3] = {"Yes", "hold 3 s", Action::kNone, Action::kActionYes,
             kConfirmHoldMs};
@@ -491,8 +497,6 @@ void UiService::UpdateBindings() {
   } else if (dialog_ == UiDialog::kRestart) {
     b[0] = {"Restart", "", Action::kRestartNow};
     b[3] = {"Later", "", Action::kRestartLater};
-  } else if (dialog_ == UiDialog::kProgress) {
-    // no key does anything
   } else if (p.kind == UiPageKind::kApplication) {
     b[0] = {"Next", "", Action::kNext};
     for (int k = 2; k <= 4; k++) {
@@ -652,6 +656,10 @@ void UiService::Run(Action a, int key) {
     case Action::kRestartLater:
       ShowDialog(UiDialog::kNone, "", "");
       LogAction("later");
+      return;
+    case Action::kLocal:
+      scpi().RequestLocal(remote_starts_);
+      LogAction("local");
       return;
     case Action::kActionYes:
       ShowDialog(UiDialog::kNone, "", "");
@@ -1005,6 +1013,33 @@ void UiService::ShowDialog(UiDialog dialog, const char *title,
   dirty_ = true;
 }
 
+// Remote operation starting or stopping (the SCPI Service's task changes it).
+void UiService::PollRemote() {
+  const bool remote = scpi().remote();
+  const uint32_t starts = scpi().remote_starts();
+  if (remote == remote_ && starts == remote_starts_) return;
+  const bool started = starts != remote_starts_;
+  remote_ = remote;
+  remote_starts_ = starts;
+  last_key_ms_ = millis();  // the legend shows for its full time after
+  if (started) {
+    // Cancelled without saving, back to browsing the same page
+    mode_ = UiMode::kBrowse;
+    if (dialog_ != UiDialog::kNone && dialog_ != UiDialog::kProgress)
+      ShowDialog(UiDialog::kNone, "", "");
+  }
+  // A key already down belongs to what was there before, even one still
+  // being debounced.
+  active_ = 0;
+  wait_release_ = stable_ != 0 || keys().Mask() != 0;
+  hold_progress_ = 0;
+  SetLegendVisible(true);
+  BuildRows();
+  DrawRows();
+  UpdateBindings();
+  dirty_ = true;
+}
+
 // The progress overlay: up for as long as a Format runs.
 void UiService::PollProgress() {
   Volume *formatting = nullptr;
@@ -1078,9 +1113,10 @@ void UiService::Poll() {
   const uint32_t now = millis();
   Popups(now);
   PollProgress();
+  PollRemote();
   Keys(now);
   if (app_page() && legend_visible_ && !active_ && dialog_ == UiDialog::kNone &&
-      now - last_key_ms_ >= kLegendHideMs) {
+      !remote_ && now - last_key_ms_ >= kLegendHideMs) {
     SetLegendVisible(false);
     dirty_ = true;
   }

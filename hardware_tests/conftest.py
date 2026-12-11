@@ -6,6 +6,7 @@ Every test runs the real firmware on a real LCD Board through an STLINK-V3:
 
 Run:          hardware_tests/.venv/bin/pytest hardware_tests -v
 Skip flash:   ... --no-flash   (test whatever is already on the board)
+Sound:        ... --gte-sound  (by default every test is silent, issue #82)
 
 A run that needs the board takes a free rig at random by itself (rigs.py). Every test
 belongs to one chunk (gte_chunks.py). A test may assume nothing about the state it finds
@@ -77,6 +78,11 @@ def pytest_addoption(parser):
             help=f"fail, rather than expect to fail, tests that need an {kind} Board",
         )
     parser.addoption(
+        "--gte-sound",
+        action="store_true",
+        help="let the Buzzer sound as configured (by default every test is silent)",
+    )
+    parser.addoption(
         "--no-flash",
         action="store_true",
         help="do not flash; test what is already on the board",
@@ -89,6 +95,24 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers", "needs_boards(*kinds): needs real Boards (io, instrument) fitted"
     )
+    config.addinivalue_line(
+        "markers", "sound: checks the Buzzer, so its parameters are left as configured"
+    )
+    _sound[0] = config.getoption("--gte-sound")
+
+
+# Silent test runs (issue #82): unless --gte-sound is given or the test is marked
+# sound, every reset tells the test Application to switch each Buzzer parameter OFF
+# before anything can sound (SILENT_ADDR).
+_sound = [False]  # --gte-sound
+_silent = [True]  # for the test running now
+
+
+@pytest.fixture(autouse=True)
+def silent_unless_sound(request):
+    _silent[0] = not (_sound[0] or request.node.get_closest_marker("sound"))
+    yield
+    _silent[0] = True
 
 
 def pytest_collection_modifyitems(config, items):
@@ -221,7 +245,12 @@ def put_on_board(request, fw: Firmware) -> Firmware:
     """Program fw unless it's already the image on the board (or --no-flash); record the
     board serial."""
     if not request.config.getoption("--no-flash") and _on_board.get("env") != fw.env:
-        out = openocd(f"program {fw.elf} verify reset exit", timeout=180)
+        # The silent word first: the new image boots straight after (issue #82).
+        word = SILENT if _silent[0] else 0
+        out = openocd(
+            f"init; mww {SILENT_ADDR:#x} {word:#x}; program {fw.elf} verify reset exit",
+            timeout=180,
+        )
         assert "Verified OK" in out, f"flash failed:\n{out[-3000:]}"
         time.sleep(1)  # the STLINK-V3 VCP can re-enumerate after programming
         _on_board["env"] = fw.env
@@ -307,6 +336,8 @@ CONFIG_IMAGE_SIZE = 0x6000  # config area 0x0000-0x5FBF, record page 0x5FC0
 PROMPT_RE = r"Hold Soft Key 4 for 3 s"
 SCENARIO_ADDR = 0x2001FFF0
 RESTART_BLOCK_ADDR = 0x2001FFEC
+SILENT_ADDR = 0x2001FFE8
+SILENT = 0x45495551  # "QUIE": the test Application silences the Buzzer at boot
 # Boot scenarios of the test Application: what must be decided before SCPI exists.
 # Everything else is driven over SCPI (TEST and SYST:GTE).
 SCENARIOS = {
@@ -315,6 +346,7 @@ SCENARIOS = {
     "no_app": 9,
     "scpi_table_full": 11,
     "scpi_collision": 12,
+    "scpi_short_form": 13,  # two keywords with one short form (#68)
     "no_pages": 21,  # the test Application registers no Application pages (#50)
     "no_media": 23,  # no SD card and no USB stick (#47)
     "slow_start": 22,  # the test Application's Initialise takes 6 s (#50)
@@ -373,9 +405,9 @@ def read_config_image(fw: "Firmware") -> bytes:
 def reset_with(
     scenario: int | None = None, keys: int = 0, config_action: str | None = None
 ) -> None:
-    """Reset with the core held while the scenario word, the Soft Key override
-    and a config action (see the test Application) are set up over SWD. All of them are
-    written every time, as they outlive a reset."""
+    """Reset with the core held while the scenario word, the Soft Key override,
+    a config action and the silent word (see the test Application) are set up over
+    SWD. All of them are written every time, as they outlive a reset."""
     word = 0 if scenario is None else (0x6765 << 16) | scenario
     action = (0x4346 << 16) | CONFIG_ACTIONS[config_action] if config_action else 0
     cmds = [
@@ -385,6 +417,7 @@ def reset_with(
         f"mww {KEYS_OVERRIDE_ADDR:#x} {keys_value(keys):#x}",
         f"mww {CONFIG_ACTION_ADDR:#x} {action:#x}",
         f"mww {RESTART_BLOCK_ADDR:#x} 0",
+        f"mww {SILENT_ADDR:#x} {SILENT if _silent[0] else 0:#x}",
         "resume",
         "shutdown",
     ]

@@ -85,15 +85,23 @@ One of the four buttons below the LCD, whose meaning on the current screen is sh
 _Avoid_: hard key, arrow key, up/down/left/right button
 
 **Soft Key Legend**:
-The on-screen labels over the bottom of the page showing what each Soft Key does. It is always visible, except on Application pages, where it hides after 5 s without a press; the first press after that only shows it again.
+The on-screen labels over the bottom of the page showing what each Soft Key does. It is always visible, except on Application pages in local operation, where it hides after 5 s without a press; the first press after that only shows it again. In remote operation it shows only Local.
 _Avoid_: button bar, hint bar, menu bar
+
+**Remote operation**:
+The state while a SCPI session is open and has not sent `SYST:LOC`: every Soft Key but Local is refused, on every page. A new session or `SYST:REM` starts it; `SYST:LOC` or the session's end stops it. The opposite is local operation.
+_Avoid_: remote mode, locked, lockout
+
+**Local**:
+Soft Key 4 in remote operation, held 3 s: it closes the SCPI session and returns the Instrument to local operation. A USB port open at that moment is ignored until DTR goes low then high.
+_Avoid_: Go to Local, unlock
 
 **Factory Reset**:
 Returning every Service to its default Config Parameters by rebuilding the config storage from scratch.
 _Avoid_: wipe, format, reset to defaults (that is one Service only)
 
 **Buzzer**:
-The passive sound output on the LCD Board, sounding one 600 Hz tone. The UI Service owns it, with one Config Parameter for each use: key presses (and the startup Morse), Warnings, Fatal Errors and remote operation.
+The passive sound output on the LCD Board, sounding one 600 Hz tone. The UI Service owns it, with one Config Parameter for each use: key presses, the startup Morse, Warnings, Fatal Errors and remote operation.
 _Avoid_: speaker
 
 ## Firmware

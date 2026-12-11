@@ -23,6 +23,9 @@ from conftest import DIAG_KEY, ENUM_TIMEOUT, Scpi, board_uid
 SERVICE = "STORAGE"
 MARKER = "GTE-TEST-MEDIA"  # in the root of media the tests may erase
 MIB = 1024 * 1024
+# A test-media filesystem smaller than this is one log_common.small_volume made (8 MB)
+# and a test that was cut short left: no real medium is so small.
+SMALL_LEFTOVER = 64 * MIB
 
 
 def pattern(size: int, seed: int) -> bytes:
@@ -199,7 +202,7 @@ class Vol:
         ).strip('"')
 
     def remove(self, path: str) -> str:
-        return self.call("REM", path)
+        return self.call("DEL", path)
 
     def listing(self, path: str = "") -> dict[str, int]:
         reply = self.s.query(f'TEST:STOR:LIST? {self.spec.name},"{path}"', timeout=20)
@@ -326,6 +329,17 @@ class Vol:
             pytest.skip(f"{self.spec.label} has no {MARKER} file: not erasing it")
         self.erasing = True
 
+    def full_size(self) -> "Vol":
+        """A Volume of test media that an earlier test left as a small filesystem
+        (small_volume, then cut short) is formatted back to its whole size, with the
+        marker, so this test doesn't run into its file limit."""
+        if self.total < SMALL_LEFTOVER and MARKER in self.listing():
+            self.start_format()
+            self.wait_format()
+            self.ready()
+            self.restore_marker()
+        return self
+
     def recover(self):
         """Back to GTE, usable and (if it was there) with the marker, however the
         test left it."""
@@ -359,7 +373,7 @@ def storage(scpi_board):
         session: Scpi = s if s is not None else scpi_board(unlock=True, **kw)
         # The Debug log would write to the Volumes under test
         session.set_parameter(SERVICE, f"debugLogTo{spec.prefix.capitalize()}", "OFF")
-        v = Vol(session, spec).ready()
+        v = Vol(session, spec).ready().full_size()
         time.sleep(0.5)
         vols.append(v)
         clean(v)
@@ -381,11 +395,45 @@ def storage(scpi_board):
         raise problems[0]
 
 
+@pytest.fixture
+def erasable(storage):
+    """erasable(spec, ...) -> a Vol the test may erase (it has the marker; skips if
+    not)."""
+
+    def _start(spec, *args, **kw) -> Vol:
+        v = storage(spec, *args, **kw)
+        v.require_test_media()
+        return v
+
+    return _start
+
+
 def clean(v: Vol):
-    """Remove what earlier tests left (T-*, in the root)."""
-    for name, size in v.listing().items():
-        if name.startswith("T-") and size >= 0:
-            v.remove(name)
+    """Remove what earlier tests left (T-*, in the root), then wait until bytes used
+    has settled, so that a test reading it next doesn't see an old figure."""
+    files = [n for n, size in v.listing().items() if n.startswith("T-") and size >= 0]
+    for name in files:
+        assert v.remove(name) == "OK", f"can't remove {name} left by an earlier test"
+    if files:
+        used_settles(v)
+
+
+SPACE_S = 1.0  # the Volume recounts bytes used at most this often after a change
+
+
+def used_settles(v: Vol, timeout: float = 15):
+    """Wait until bytes used has stayed the same for twice the Volume's recount time:
+    every change made before this call is then counted."""
+    end = time.time() + timeout
+    last, since = v.used, time.time()
+    while time.time() < end:
+        time.sleep(0.2)
+        now = v.used
+        if now != last:
+            last, since = now, time.time()
+        elif time.time() - since >= 2 * SPACE_S:
+            return
+    pytest.fail(f"{v.spec.label}: bytes used still changing after {timeout} s")
 
 
 def drop_caches(path: Path):

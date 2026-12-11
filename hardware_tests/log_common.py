@@ -200,7 +200,7 @@ def logging(scpi_board):
 
     def _start(*specs: VolumeSpec, **kw):
         s = scpi_board(unlock=True, **kw)
-        mine = [Vol(s, spec).ready() for spec in specs]
+        mine = [Vol(s, spec).ready().full_size() for spec in specs]
         vols[:] = mine
         return (Logs(s), *mine)
 

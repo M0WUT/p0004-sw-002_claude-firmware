@@ -25,7 +25,7 @@ git config core.hooksPath .githooks
 
 **Every commit runs the suite** through [.githooks/pre-commit](.githooks/pre-commit) and commits the results as [hardware_tests/REPORT.md](hardware_tests/REPORT.md) (plus `report.xml`). The report says what each test checks, taken from the first paragraph of its docstring (every test must have one). A failing test never blocks a commit: **read the report before pushing**. The hook uses a joined report of exactly the staged changes if there is one (see Chunks), runs nothing for docs-only commits, records "not run" when no STLINK-V3 is attached, and can be skipped with `GTE_SKIP_TESTS=1 git commit ...`. The latest report is also published with the SCPI manual.
 
-Run the suite by hand with `hardware_tests/.venv/bin/pytest hardware_tests -v`. Bring-up spikes live in [bringup/](bringup/) and are never part of the suite.
+Run the suite by hand with `hardware_tests/.venv/bin/pytest hardware_tests -v`. It is **silent**: every reset switches the UI Service's five Buzzer parameters OFF before anything sounds. `--gte-sound` leaves them as configured, and tests that check sounds are marked `sound` so they always do. Bring-up spikes live in [bringup/](bringup/) and are never part of the suite.
 
 The Home Assistant tests that use a real Home Assistant need Docker ([docs/machine-setup.md](docs/machine-setup.md)). The session fixture `home_assistant_server` ([hardware_tests/ha_server.py](hardware_tests/ha_server.py)) starts Home Assistant and Mosquitto from [hardware_tests/ha/compose.yaml](hardware_tests/ha/compose.yaml) once per run. Mosquitto listens on the rig's bench address, port 1883. Without Docker those tests are skipped.
 
@@ -33,7 +33,7 @@ A test may assume nothing about the state it finds the board, its media or the n
 
 ### Rigs
 
-A rig is one USB hub and everything below it: an STLINK-V3, the LCD Board's USB device port, and the Ethernet adapter that leads to that LCD Board. A run that needs a board takes a free rig at random, waiting up to 1 h for one (`GTE_BENCH_WAIT_S`); nobody chooses the rig ([hardware_tests/rigs.py](hardware_tests/rigs.py)). Two rigs' runs can share a checkout. Anything else that touches a board takes a rig with `hardware_tests/.venv/bin/python hardware_tests/rigs.py run -- <command>`, which gives the command the rig's STLINK serial number as `GTE_STLINK`. (`pio run -t upload` takes no serial number, so with more than one rig use OpenOCD with `-c "adapter serial $GTE_STLINK"`.)
+A rig is one USB hub and everything below it: an STLINK-V3, the LCD Board's USB device port, and the Ethernet adapter that leads to that LCD Board. A run that needs a board takes a free rig at random, waiting up to 1 h for one (`GTE_BENCH_WAIT_S`); nobody chooses the rig ([hardware_tests/rigs.py](hardware_tests/rigs.py)). Two rigs' runs can share a checkout. A rig is held by its claim file (`/tmp/gte-rig-<STLINK>.claim`) and nothing else; a run's claim lapses as soon as its process has gone, however it ended, and `hardware_tests/.venv/bin/python hardware_tests/rigs.py list` says who holds each rig. Anything else that touches a board takes a rig with `hardware_tests/.venv/bin/python hardware_tests/rigs.py run -- <command>`, which gives the command the rig's STLINK serial number as `GTE_STLINK`. (`pio run -t upload` takes no serial number, so with more than one rig use OpenOCD with `-c "adapter serial $GTE_STLINK"`.)
 
 ### Chunks
 
@@ -41,11 +41,15 @@ The whole suite takes longer than a background command may run (2 h), so every t
 
 1. Stage the changes. Don't touch the checkout again until every chunk is done: a chunk is refused with unstaged changes, and doesn't count if the code changes while it runs.
 2. Run the style checks first: `hardware_tests/.venv/bin/pytest hardware_tests/test_harness.py::test_cpp_style hardware_tests/test_harness.py::test_python_style`. They take seconds and need no rig, so a formatting slip is caught before hours of chunks, and fixing it then doesn't throw any results away.
-3. Run each chunk: `hardware_tests/.venv/bin/pytest hardware_tests --gte-chunk web1`. Its result is saved in `hardware_tests/logs/chunks`.
-4. Join them: `hardware_tests/.venv/bin/pytest hardware_tests --gte-merge`. It refuses unless every chunk's latest complete result is of the same code, firmware version and options, and together they hold every test exactly once. Boards may differ. `--gte-results=DIR` adds results from another checkout.
-5. Commit: the hook uses the joined `REPORT.md` and `report.xml` if they are of exactly what is staged.
+3. Claim a rig for the whole run: `hardware_tests/.venv/bin/python hardware_tests/rigs.py claim` takes a free one (waiting as a run does) and prints `GTE_RIG_CLAIM=<token>`. Until it is released, only runs with that token use the rig, one at a time, and nobody else gets it, even between chunks. A claim with no run under it lapses after 2 h.
+4. Run each chunk with the token: `GTE_RIG_CLAIM=<token> hardware_tests/.venv/bin/pytest hardware_tests --gte-chunk web1`. Its result is saved in `hardware_tests/logs/chunks`.
+5. Release the rig after the last chunk: `hardware_tests/.venv/bin/python hardware_tests/rigs.py release <token>`.
+6. Join them: `hardware_tests/.venv/bin/pytest hardware_tests --gte-merge`. It refuses unless every chunk's latest complete result is of the same code, firmware version and options, and together they hold every test exactly once. Boards may differ. `--gte-results=DIR` adds results from another checkout.
+7. Commit: the hook uses the joined `REPORT.md` and `report.xml` if they are of exactly what is staged.
 
-Agents run each chunk in a subagent of its own, at most two per rig at once (one running, one waiting), starting the next as each finishes. The top-level agent joins and commits. It opens a PR, unless the user says before the tests start that it may go to `main`.
+An agent runs each chunk itself, as a background command (Claude Code's `run_in_background`, which may run 2 h), at most two at once (one running, one waiting under the same token), starting the next as each finishes. Not in subagents: a subagent can't wait that long, and ending its turn kills its background commands. The agent claims the rig, releases it after the last chunk, joins and commits. It opens a PR, unless the user says before the tests start that it may go to `main`.
+
+A plain `hardware_tests/.venv/bin/pytest hardware_tests -v` still runs every test in one go, taking a rig by itself, with no chunks and no claim.
 
 **A new test** goes in the last chunk for its mark (`storage2`) if that stays within 45 min, and otherwise starts the next (`storage3`). Take the times of untouched tests from the last commit's `report.xml`, and of the rest from your own runs. A chunk that grows past 58 min has to be split: the join refuses it.
 
@@ -53,7 +57,7 @@ From the SCPI build on, tests drive the firmware over SCPI on the LCD Board's US
 
 No IO Board or Instrument Board exists yet, so tests that need one are expected to fail (xfail). Once the bench has them, `--require-io-board` and `--require-instrument-board` make those tests count.
 
-The storage tests need a microSD card and a USB stick fitted. They only add and remove their own files (`T-*`), except that the firmware itself writes a boot folder (`GTE/NNNN`) at every start and deletes the oldest when there's too little room, and except the Format tests and a few others, which **erase** a medium if its root holds a file named `GTE-TEST-MEDIA` and skip if it doesn't. Raw access to the two drives, and mounting them with no desktop session, needs the udev and polkit rules in [docs/machine-setup.md](docs/machine-setup.md).
+The storage tests need a microSD card and a USB stick fitted. They only add and remove their own files (`T-*`), except that the firmware itself writes a boot folder (`GTE/NNNN`) at every start and deletes the oldest when there's too little room, and except the Format tests and a few others, which **erase** a medium if its root holds a file named `GTE-TEST-MEDIA` and skip if it doesn't. Every storage and logging test also Formats such a medium back to its whole size first if a test that was cut short left it as a small (8 MB) filesystem. Raw access to the two drives, and mounting them with no desktop session, needs the udev and polkit rules in [docs/machine-setup.md](docs/machine-setup.md).
 
 The network tests also need an isolated Ethernet link to the LCD Board, through the adapter on the rig's hub, with this PC as its DHCP server. Each rig's adapter has a NetworkManager profile and a dnsmasq service of its own ([docs/machine-setup.md](docs/machine-setup.md)). The tests bring the profile up if it's down, and skip if there's no adapter or profile. Two tests take the profile down for a while, so DHCP goes unanswered. The test Application starts with NTP off, because the bench has no internet.
 

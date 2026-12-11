@@ -6,7 +6,7 @@ suite (one pass, one fail, one skip, one xfail), so no board is needed.
 """
 
 import ast
-import fcntl
+import contextlib
 import json
 import os
 import re
@@ -52,7 +52,9 @@ def clean_env(**extra) -> dict:
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith("GIT_") and not k.startswith("PYTEST")
+        if not k.startswith("GIT_")
+        and not k.startswith("PYTEST")
+        and k != "GTE_RIG_CLAIM"
     }
     env.update(
         GIT_AUTHOR_NAME="t",
@@ -310,12 +312,8 @@ RIG_TESTS = """
 import os, subprocess, sys, time
 import pytest
 import rigs
-TRY = ("import fcntl, sys; f = open(sys.argv[1], 'a'); "
-       "fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)")
 def held():
-    path = str(rigs.lock_path(rigs.current()))
-    return subprocess.run([sys.executable, '-c', TRY, path],
-                          capture_output=True).returncode != 0
+    return rigs.holds(rigs.current())
 @pytest.mark.hardware
 def test_marked(rig):
     assert held()
@@ -337,15 +335,29 @@ class RigSuite:
         (self.dir / "conftest.py").write_text(RIG_CONFTEST.format(tests=str(HERE)))
         (self.dir / "test_dummy.py").write_text(RIG_TESTS)
         fake_rig(sysfs, "AAA")
-        self.lock = tmp_path / "gte-rig-AAA.lock"
-        self._env = {"GTE_RIG_LOCKS": str(tmp_path), "GTE_SYSFS": str(sysfs)}
+        self.lock = tmp_path / "gte-rig-AAA.claim"
+        self._env = {"GTE_RIG_CLAIMS": str(tmp_path), "GTE_SYSFS": str(sysfs)}
 
     def command(self, *args: str) -> list[str]:
         base = [sys.executable, "-m", "pytest", "-s", "-p", "no:cacheprovider"]
         return [*base, *args, str(self.dir)]
 
     def env(self, **extra: str) -> dict:
-        return {**os.environ, **self._env, **extra}
+        env = {k: v for k, v in os.environ.items() if k != "GTE_RIG_CLAIM"}
+        return {**env, **self._env, **extra}
+
+    def holding(self, hold_s: float, **extra: str) -> subprocess.Popen:
+        """A run of the marked test that holds its rig for hold_s, once it has it."""
+        p = subprocess.Popen(
+            self.command("-k", "marked"),
+            env=self.env(HOLD_S=str(hold_s), **extra),
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        assert p.stdout
+        while "RIG AAA" not in p.stdout.readline():
+            assert p.poll() is None
+        return p
 
     def __call__(self, *args: str, prefix=(), **extra: str):
         return subprocess.run(
@@ -358,6 +370,21 @@ class RigSuite:
         )
 
 
+@contextlib.contextmanager
+def claimed(path: Path):
+    """Someone else holds the rig: a claim of a process that is no ancestor of the
+    runs the test starts."""
+    other = subprocess.Popen(["sleep", "300"])
+    rig = rigs.Rig(path.stem.removeprefix("gte-rig-"), "", None)
+    rigs.Claim(rig, "someone-else", False, path).write(other.pid)
+    try:
+        yield
+    finally:
+        other.kill()
+        other.wait()
+        path.unlink(missing_ok=True)
+
+
 @pytest.fixture
 def rig_suite(tmp_path, sysfs) -> RigSuite:
     return RigSuite(tmp_path, sysfs)
@@ -367,15 +394,13 @@ def test_rig_taken(rig_suite):
     """A run with hardware tests holds its rig by itself, and lets go after."""
     r = rig_suite("-k", "marked")
     assert r.returncode == 0 and "RIG AAA" in r.stdout, r.stdout + r.stderr
-    with open(rig_suite.lock, "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    assert not rig_suite.lock.exists()
 
 
 def test_rig_only_for_hardware(rig_suite):
     """Tests that don't need the board take no rig, nor does listing tests. Code that
     touches the board takes one even in a test that isn't marked."""
-    with open(rig_suite.lock, "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+    with claimed(rig_suite.lock):
         r = rig_suite("-k", "plain", GTE_BENCH_WAIT_S="0")
         assert r.returncode == 0, r.stdout + r.stderr
         assert rig_suite("--collect-only", GTE_BENCH_WAIT_S="0").returncode == 0
@@ -386,23 +411,21 @@ def test_rig_only_for_hardware(rig_suite):
 def test_rig_busy(rig_suite):
     """While someone else has the only rig, nothing runs: the run ends after the wait,
     failing, and says who has it."""
-    with open(rig_suite.lock, "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+    with claimed(rig_suite.lock):
         for which in ("marked", "guarded"):
             r = rig_suite("-k", which, GTE_BENCH_WAIT_S="1")
             assert r.returncode == rigs.BUSY_EXIT
             assert "passed" not in r.stdout
             assert "all rigs are busy" in r.stdout + r.stderr
-            assert str(os.getpid()) in r.stdout + r.stderr
+            assert "sleep 300" in r.stdout + r.stderr
 
 
 def test_rig_waits(rig_suite):
     """It starts as soon as a rig is free."""
-    f = open(rig_suite.lock, "a")
-    fcntl.flock(f, fcntl.LOCK_EX)
-    threading.Timer(3, f.close).start()
-    start = time.time()
-    r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="30")
+    with claimed(rig_suite.lock):
+        threading.Timer(3, rig_suite.lock.unlink, kwargs={"missing_ok": True}).start()
+        start = time.time()
+        r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="30")
     assert r.returncode == 0, r.stdout + r.stderr
     assert time.time() - start > 2.5
 
@@ -415,15 +438,7 @@ def test_rig_wait_fits():
 
 def test_rig_killed(rig_suite):
     """A run that is killed leaves its rig free."""
-    p = subprocess.Popen(
-        rig_suite.command("-k", "marked"),
-        env=rig_suite.env(HOLD_S="30"),
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    assert p.stdout
-    while "RIG AAA" not in p.stdout.readline():
-        assert p.poll() is None
+    p = rig_suite.holding(30)
     p.kill()
     p.wait()
     r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="5")
@@ -435,8 +450,7 @@ def test_rig_random(rig_suite, sysfs):
     taken."""
     fake_rig(sysfs, "BBB", "3-2.1", "4-2.1")
     fake_rig(sysfs, "CCC", "1-2.4", "2-2.4")
-    with open(rig_suite.lock, "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+    with claimed(rig_suite.lock):
         got: set[str] = set()
         for _ in range(30):
             r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="0")
@@ -460,10 +474,106 @@ def test_rig_tool(rig_suite):
     env = rig_suite.env(GTE_BENCH_WAIT_S="1")
     r = subprocess.run([*tool, *show], capture_output=True, text=True, env=env)
     assert r.stdout.strip() == "AAA", r.stderr
-    with open(rig_suite.lock, "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+    with claimed(rig_suite.lock):
         r = subprocess.run([*tool, *show], capture_output=True, text=True, env=env)
     assert r.returncode == rigs.BUSY_EXIT and "busy" in r.stderr
+
+
+def rigs_tool(rig_suite: RigSuite, *args: str, **extra: str):
+    return subprocess.run(
+        [sys.executable, str(HERE / "rigs.py"), *args],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=rig_suite.env(**extra),
+    )
+
+
+def claim_suite(rig_suite: RigSuite) -> str:
+    """rigs.py claim; its token."""
+    r = rigs_tool(rig_suite, "claim", GTE_BENCH_WAIT_S="1")
+    assert r.returncode == 0, r.stderr
+    m = re.fullmatch(r"GTE_RIG_CLAIM=(\w+)", r.stdout.strip())
+    assert m, r.stdout
+    return m.group(1)
+
+
+def test_suite_claim(rig_suite):
+    """A suite claim holds the rig from claim to release: its runs use it, one after
+    another, and nobody else gets it in between, even with no run going."""
+    token = claim_suite(rig_suite)
+    for _ in range(2):
+        r = rig_suite("-k", "marked", GTE_RIG_CLAIM=token, GTE_BENCH_WAIT_S="1")
+        assert r.returncode == 0 and "RIG AAA" in r.stdout, r.stdout + r.stderr
+        r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="1")
+        assert r.returncode == rigs.BUSY_EXIT, r.stdout + r.stderr
+        assert "a suite" in r.stdout + r.stderr
+    assert "a suite (no run now" in rigs_tool(rig_suite, "list").stdout
+    r = rigs_tool(rig_suite, "release", token)
+    assert r.returncode == 0, r.stderr
+    assert not rig_suite.lock.exists()
+    r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_suite_runs_one_at_a_time(rig_suite):
+    """A second run of the same suite waits for the first to end, and a run of the
+    suite that is killed leaves the rig to the suite, not to anyone else."""
+    token = claim_suite(rig_suite)
+    p = rig_suite.holding(3, GTE_RIG_CLAIM=token)
+    start = time.time()
+    r = rig_suite("-k", "marked", GTE_RIG_CLAIM=token, GTE_BENCH_WAIT_S="30")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert p.poll() is not None and time.time() - start > 1.5
+    p = rig_suite.holding(30, GTE_RIG_CLAIM=token)
+    p.kill()
+    p.wait()
+    r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="1")
+    assert r.returncode == rigs.BUSY_EXIT, r.stdout + r.stderr
+    r = rig_suite("-k", "marked", GTE_RIG_CLAIM=token, GTE_BENCH_WAIT_S="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_suite_claim_lapses(rig_suite):
+    """A suite claim with no run under it lapses, and its token then fails, saying
+    why, rather than taking another rig."""
+    token = claim_suite(rig_suite)
+    time.sleep(1.5)
+    r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="1", GTE_RIG_LAPSE_S="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = rig_suite("-k", "marked", GTE_RIG_CLAIM=token, GTE_BENCH_WAIT_S="1")
+    assert r.returncode != 0 and "no rig has that claim" in r.stdout + r.stderr
+
+
+def test_suite_lapse_after_killed_run(rig_suite):
+    """A run under a suite claim keeps the claim fresh while it runs, so if it is
+    killed, the claim lapses only the lapse time after that, not after its start."""
+    token = claim_suite(rig_suite)
+    p = rig_suite.holding(30, GTE_RIG_CLAIM=token, GTE_RIG_LAPSE_S="2")
+    time.sleep(4)  # longer than the lapse
+    p.kill()
+    p.wait()
+    r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="0", GTE_RIG_LAPSE_S="2")
+    assert r.returncode == rigs.BUSY_EXIT, r.stdout + r.stderr
+    time.sleep(2.5)
+    r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="0", GTE_RIG_LAPSE_S="2")
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_suite_release_refused(rig_suite):
+    """Release needs the suite's token, and refuses while one of its runs is going."""
+    token = claim_suite(rig_suite)
+    assert rigs_tool(rig_suite, "release", "wrong").returncode == 1
+    tool = [sys.executable, str(HERE / "rigs.py"), "run", "--"]
+    release = [sys.executable, str(HERE / "rigs.py"), "release", token]
+    r = subprocess.run(
+        [*tool, *release],
+        capture_output=True,
+        text=True,
+        env=rig_suite.env(GTE_RIG_CLAIM=token),
+    )
+    assert r.returncode == 1 and "still uses it" in r.stderr, r.stderr
+    assert rigs_tool(rig_suite, "release", GTE_RIG_CLAIM=token).returncode == 0
 
 
 def test_hook_bench_busy(repo, tmp_path, sysfs):
@@ -480,12 +590,11 @@ def test_hook_bench_busy(repo, tmp_path, sysfs):
     fake_rig(sysfs, "AAA")
     env = hook_env(
         GTE_HOOK_HARDWARE="present",
-        GTE_RIG_LOCKS=str(tmp_path),
+        GTE_RIG_CLAIMS=str(tmp_path),
         GTE_SYSFS=str(sysfs),
         GTE_BENCH_WAIT_S="2",
     )
-    with open(tmp_path / "gte-rig-AAA.lock", "a") as held:
-        fcntl.flock(held, fcntl.LOCK_EX)
+    with claimed(tmp_path / "gte-rig-AAA.claim"):
         r = commit(repo, "busy", env)
     assert r.returncode == 0, r.stderr
     report = (tests / "REPORT.md").read_text()

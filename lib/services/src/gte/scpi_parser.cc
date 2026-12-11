@@ -197,6 +197,35 @@ bool Unquote(char *s) {
 
 void IgnoreCall(SCPI_C, SCPI_P, Stream &) {}
 
+// The two lengths a keyword may have to match `token`, as Vrekrer matches: its
+// short form's (the leading capitals) and its long form's (without a numeric
+// suffix's '#').
+void MatchLengths(const char *token, size_t *short_length,
+                  size_t *long_length) {
+  *long_length = strlen(token);
+  if (*long_length && token[*long_length - 1] == '#') (*long_length)--;
+  *short_length = 0;
+  while (isupper(static_cast<unsigned char>(token[*short_length])))
+    (*short_length)++;
+}
+
+// Whether a keyword, the first `length` characters of `keyword`, matches
+// `token`.
+bool KeywordMatches(const char *keyword, size_t length, const char *token) {
+  size_t short_length, long_length;
+  MatchLengths(token, &short_length, &long_length);
+  return length && (length == short_length || length == long_length) &&
+         strncasecmp(keyword, token, length) == 0;
+}
+
+// Whether `a`'s short or long form also matches `b`.
+bool FormOfMatches(const char *a, const char *b) {
+  size_t short_length, long_length;
+  MatchLengths(a, &short_length, &long_length);
+  return KeywordMatches(a, short_length, b) ||
+         KeywordMatches(a, long_length, b);
+}
+
 }  // namespace
 
 ScpiParser::AddResult ScpiParser::Add(const char *header, ScpiHandler handler,
@@ -205,8 +234,18 @@ ScpiParser::AddResult ScpiParser::Add(const char *header, ScpiHandler handler,
   if (codes_size_ >= max_commands) return AddResult::kFull;
   snprintf(scratch_, sizeof(scratch_), "%s", header);
   ResetCommandTreeBase_();
+  const size_t known = tokens_size_;
   const CommandCode c = PrepareCommand_(scratch_);
   if (c.invalid || setup_errors.token_overflow) return AddResult::kFull;
+  // Each new keyword against every other: a keyword one of its forms matches
+  // would be taken for the earlier one (Vrekrer takes the first that matches).
+  for (size_t i = known; i < tokens_size_; i++) {
+    for (size_t j = 0; j < tokens_size_; j++) {
+      if (j != i && (FormOfMatches(tokens_[i], tokens_[j]) ||
+                     FormOfMatches(tokens_[j], tokens_[i])))
+        return AddResult::kShortForm;
+    }
+  }
   if (IndexOf(c.code) >= 0) return AddResult::kCollision;
   registered_command_codes_[codes_size_] = c.code;
   registered_command_validity_[codes_size_] = true;

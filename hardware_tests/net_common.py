@@ -230,6 +230,20 @@ class TcpScpi(Scpi):
         except TimeoutError:
             return False
 
+    def silent(self, wait: float) -> str:
+        """What the GTE did on the connection within `wait` s: "" if nothing at all
+        (no data, no FIN, no reset), else what it did."""
+        if self._buffer:
+            return f"replied {self._buffer!r}"
+        self.sock.settimeout(wait)
+        try:
+            got = self.sock.recv(64)
+        except TimeoutError:
+            return ""
+        except ConnectionError as e:
+            return f"reset the connection ({e})"
+        return f"replied {got!r}" if got else "closed the connection"
+
     def reset(self):
         """Close with a TCP reset rather than a FIN."""
         linger = (1).to_bytes(4, "little") + (0).to_bytes(4, "little")

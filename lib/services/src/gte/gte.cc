@@ -351,6 +351,7 @@ __attribute__((weak)) gte::ApplicationService *GteApplication() {
 }
 __attribute__((weak)) gte::ServiceList GteExtraServices() { return {}; }
 __attribute__((weak)) void GteTestBeforeConfig() {}
+__attribute__((weak)) void GteTestConfigLoaded(gte::BaseService *) {}
 
 // The STM32duino FreeRTOS library defines these hooks non-weak; platformio.ini
 // wraps them

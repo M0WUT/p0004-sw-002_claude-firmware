@@ -36,7 +36,9 @@
 #include "gte/service_helper.h"
 #include "gte/storage_service.h"
 #include "gte/thermal_service.h"
+#include "gte/ui_service.h"
 #include "gte/usb_host_service.h"
+#include "gte/watchdog.h"
 
 using gte::ApplicationService;
 using gte::BaseService;
@@ -77,6 +79,7 @@ enum Scenario : uint16_t {
   kNoApp = 9,
   kScpiTableFull = 11,
   kScpiCollision = 12,
+  kScpiShortForm = 13,        // two keywords with one short form (#68)
   kNoPages = 21,              // no Application pages (issue #50)
   kNoMedia = 23,              // no SD card and no USB stick (issue #47)
   kFansRequired = 24,         // the fan mapping says fans are required (#52)
@@ -224,6 +227,24 @@ void GteTestBeforeConfig() {
   }
   log().Log("TEST", gte::LogLevel::kInfo, 0,
             action == 1 ? "Config action: fresh" : "Config action: damage");
+}
+
+// Silent test runs (issue #82): while pytest has "QUIE" here, every Buzzer
+// parameter that isn't OFF is switched OFF (and saved) as soon as the UI
+// Service has loaded its config, before anything can sound. The word outlives
+// a reset, so a restart during a test stays silent too.
+static volatile uint32_t *const kSilentAddr =
+    reinterpret_cast<volatile uint32_t *>(0x2001FFE8);
+constexpr uint32_t kSilent = 0x45495551;  // "QUIE"
+
+void GteTestConfigLoaded(gte::BaseService *service) {
+  if (*kSilentAddr != kSilent || service != &gte::ui()) return;
+  for (const char *id :
+       {"startupBeep", "keyBeep", "warningBeep", "errorBeep", "remoteBeep"}) {
+    char now[8] = "";
+    service->CurrentText(id, now, sizeof(now));
+    if (strcmp(now, "OFF") != 0) service->SetConfig(id, "OFF");  // saved once
+  }
 }
 
 static uint16_t PeekScenario() {
@@ -600,6 +621,18 @@ void OperationSet(gte::ScpiCall *c) {
   int32_t on;
   if (c->ExpectParams(1) && c->IntegerParam(0, 0, 1, &on))
     gte::SetOperationCondition(1 << 9, on != 0);
+}
+
+// A command that takes `ms` to run (issue #68: Local lets it finish), checking
+// in with the watchdog for the SCPI task it runs in.
+void WaitSet(gte::ScpiCall *c) {
+  int32_t ms;
+  if (!c->ExpectParams(1) || !c->IntegerParam(0, 0, 60000, &ms)) return;
+  const uint32_t start = millis();
+  while (millis() - start < static_cast<uint32_t>(ms)) {
+    gte::watchdog().Checkin(gte::scpi().watchdog_id);
+    vTaskDelay(10);
+  }
 }
 
 void HoldSet(gte::ScpiCall *c) {
@@ -1383,6 +1416,16 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
   r->Register("TEST:HOLD", HoldSet);
 
   /** @scpi
+   * command: TEST:WAIT
+   * form: set
+   * syntax: TEST:WAIT <ms>
+   * brief: Take this long to run, as a slow command does.
+   * param: ms | integer 0-60000 | How long
+   * group: Test Application
+   */
+  r->Register("TEST:WAIT", WaitSet);
+
+  /** @scpi
    * command: TEST:WARNing
    * form: set
    * syntax: TEST:WARNing <n>,"<text>"
@@ -1718,16 +1761,17 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
   r->Register("TEST:STORage:HOLD:CLOSe?", StorageHeldClose);
 
   /** @scpi
-   * command: TEST:STORage:REMove
+   * command: TEST:STORage:DELete
    * form: query
-   * syntax: TEST:STORage:REMove? SD|USB,"<path>"
+   * syntax: TEST:STORage:DELete? SD|USB,"<path>"
    * brief: Remove a file or an empty directory.
+   * details: Not REMove: its short form would be SYSTem:REMote's (issue #68).
    * param: volume | SD or USB | Volume
    * param: path | string | File or directory
    * response: The error text ("OK")
    * group: Test Application
    */
-  r->Register("TEST:STORage:REMove?", StoragePath, &g_remove);
+  r->Register("TEST:STORage:DELete?", StoragePath, &g_remove);
 
   /** @scpi
    * command: TEST:STORage:MKDir
@@ -1836,10 +1880,12 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
 
   if (g_scenario == kScpiTableFull) {
     // Far more than the table holds: the first that doesn't fit is a Fatal
-    // Error naming it.
+    // Error naming it. NAA, NAB, ...: each its own short form (N0, N1, ...
+    // would all be N).
     for (int i = 0; i < 400; i++) {
       char header[32];
-      snprintf(header, sizeof(header), "TFULl:N%d", i);
+      snprintf(header, sizeof(header), "TFULl:N%c%c", 'A' + i / 26,
+               'A' + i % 26);
       r->Register(header, Nothing);
     }
   }
@@ -1848,13 +1894,18 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
     // h = h * 37 - 1 for a query. With A and B two new tokens (indices n and
     // n + 1), the query B? and the set A:<token 36> both hash to
     // 7 * 37^2 + 37n + 36.
-    r->Register("TCOLlisionA", Nothing);
-    r->Register("TCOLlisionB?", Nothing);
+    r->Register("TCOLAlpha", Nothing);
+    r->Register("TCOLBeta?", Nothing);
     char header[64];
-    snprintf(header, sizeof(header), "TCOLlisionA:%s",
+    snprintf(header, sizeof(header), "TCOLAlpha:%s",
              gte::scpi().parser().token(36));
     LogInfof("Registering %s", header);
     r->Register(header, Nothing);
+  }
+  if (g_scenario == kScpiShortForm) {
+    // TSHO would be either: refused at the second.
+    r->Register("TSHOrtA", Nothing);
+    r->Register("TSHOrtB", Nothing);
   }
 }
 

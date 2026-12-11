@@ -137,6 +137,14 @@ void Reboot(ScpiCall *c) {
   if (c->ExpectParams(0)) Restart("SCPI", "SYSTem:REBoot: restarting");
 }
 
+void Local(ScpiCall *c) {
+  if (c->ExpectParams(0)) Scpi(c)->SetLocal(true);
+}
+
+void Remote(ScpiCall *c) {
+  if (c->ExpectParams(0)) Scpi(c)->SetLocal(false);
+}
+
 // ------------------------------------------------------- STATus handlers
 
 void OperEvent(ScpiCall *c) {
@@ -510,12 +518,6 @@ void DiagNetworkRenew(ScpiCall *c) {
     c->Error(scpi_errors::kSettingsConflict, "No DHCP lease");
 }
 
-void DiagScpiIdle(ScpiCall *c) {
-  int32_t s;
-  if (c->ExpectParams(1) && c->IntegerParam(0, 1, 86400, &s))
-    Scpi(c)->set_idle_s(static_cast<uint32_t>(s));
-}
-
 void DiagMemoryStack(ScpiCall *c) {
   if (!c->ExpectParams(0)) return;
   // On the heap, only while it is printed: room for tasks started meanwhile.
@@ -762,6 +764,26 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * group: System
    */
   r->Register("SYSTem:REBoot", Reboot, scpi);
+
+  /** @scpi
+   * command: SYSTem:LOCal
+   * form: event
+   * brief: Return the Instrument to local operation, keeping the session open.
+   * details: While a session is open the Instrument is in remote operation, and every Soft Key except Local is refused. After SYSTem:LOCal the Soft Keys work as normal until SYSTem:REMote or a new session. Nothing else changes: outputs, settings, the status registers and the error queue are kept. Does nothing in local operation. SYSTem:RWLock is not implemented.
+   * group: System
+   * example: SYST:LOC | The front panel works again while the program keeps its session.
+   */
+  r->Register("SYSTem:LOCal", Local, scpi);
+
+  /** @scpi
+   * command: SYSTem:REMote
+   * form: event
+   * brief: Return the Instrument to remote operation, as when a session starts.
+   * details: Every Soft Key except Local is refused again, and anything in progress on the front panel (a selection list, an editor, a dialog) is cancelled without saving. A running Format continues. Nothing else changes. Does nothing in remote operation.
+   * group: System
+   * example: SYST:REM | Every Soft Key except Local is refused again.
+   */
+  r->Register("SYSTem:REMote", Remote, scpi);
 
   // ---------------------------------------------------------------- STATus
 
@@ -1094,19 +1116,6 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    */
   r->Register("DIAGnostic:NETWork:RENew", DiagNetworkRenew, scpi,
               kScpiProtected);
-
-  /** @scpi
-   * command: DIAGnostic:SCPI:IDLE
-   * form: set
-   * syntax: DIAGnostic:SCPI:IDLE <seconds>
-   * brief: Set how long a SCPI session may be idle before it is released.
-   * details: 600 s at every start.
-   * param: seconds | integer 1-86400 | Idle time
-   * errors: -203, -222
-   * group: Engineering
-   * example: DIAG:SCPI:IDLE 600 | An idle session is released after 10 minutes.
-   */
-  r->Register("DIAGnostic:SCPI:IDLE", DiagScpiIdle, scpi, kScpiProtected);
 
   /** @scpi
    * command: DIAGnostic:COMMand:CATalog

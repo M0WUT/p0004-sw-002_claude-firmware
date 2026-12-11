@@ -9,7 +9,16 @@ from functools import partial
 import pytest
 
 from conftest import APP, TEST_ENV, TEST_PRODUCT, TEST_VERSION, board_uid
-from lcd import goto_page, open_lcd, press, presses, read_state, wait_page, wait_state
+from lcd import (
+    goto_page,
+    local_operation,
+    open_lcd,
+    press,
+    presses,
+    read_state,
+    wait_page,
+    wait_state,
+)
 from log_common import (
     check_tasks,
     fetch,
@@ -19,12 +28,20 @@ from log_common import (
     small_volume,
 )
 from net_common import TcpScpi, needs_network, start_net, wait_for
-from storage_common import MIB, SD, USB, VOLUMES, Vol, storage, wait_until
+from storage_common import (
+    MIB,
+    SD,
+    USB,
+    VOLUMES,
+    Vol,
+    erasable,
+    storage,
+    wait_until,
+)
 from test_application_logging import when
 from test_i2c import EEPROM, data
 from test_log_folders import fill, limit_of, reboot
 from test_ntp import Server
-from test_storage_format import erasable
 from test_storage_pc import Busy, both
 from test_web_server import Load
 from web_common import assert_healthy, web
@@ -254,6 +271,7 @@ def test_tcp_scpi_during_transfers(scpi_board, uart):
 def test_lcd_during_transfers(both):
     """While both drives are busy, key presses act and frames are flushed."""
     wait_page()
+    local_operation(both[0].s)
     busy = Busy(both)
     press(4)  # an Application page: keep the legend up
     first = read_state()
@@ -279,6 +297,7 @@ def test_scpi_during_requests(web):
             assert web.usb.query("*IDN?") == idn
             worst = max(worst, time.time() - start)
         assert worst < 0.25
+        local_operation(web.usb)
         before = read_state().page_index
         press(1)
         assert read_state().page_index == before + 1

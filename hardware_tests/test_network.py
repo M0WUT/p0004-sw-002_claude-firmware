@@ -315,7 +315,7 @@ def test_no_lease_warning_clears_when_unplugged(scpi_board, uart):
 
 
 def test_diag_locked(scpi):
-    """The network and idle-time DIAG commands need DIAG:UNLock."""
-    for cmd in ("DIAG:NETW:LINK 0", "DIAG:NETW:REN", "DIAG:SCPI:IDLE 5"):
+    """The network DIAG commands need DIAG:UNLock."""
+    for cmd in ("DIAG:NETW:LINK 0", "DIAG:NETW:REN"):
         scpi.write(cmd)
         scpi.expect_error(-203)

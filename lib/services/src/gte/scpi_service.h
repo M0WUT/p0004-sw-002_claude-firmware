@@ -3,10 +3,18 @@
 // port while DTR is high, and TCP port 5025 (#46).
 //
 // There is one session in total. It belongs to whoever connects first, until
-// they disconnect or it has been idle for 10 minutes; anyone else is turned
-// away with a Warning (TCP is closed, CDC input is thrown away unanswered). A
-// CDC port left waiting with DTR high takes a free session with its next whole
-// line. The error queue is kept when a session ends.
+// they disconnect or someone holds the Local key; anyone else is turned away
+// with a Warning (TCP is closed, CDC input is thrown away unanswered). A CDC
+// port left waiting with DTR high takes a free session with its next whole
+// line. A session is never released for being idle. The error queue is kept
+// when a session ends.
+//
+// Remote operation (issue #68): a session is open and has not sent
+// SYSTem:LOCal. The UI Service then refuses every Soft Key but Local. A new
+// session and SYSTem:REMote start it; SYSTem:LOCal and the session's end stop
+// it. Nothing else changes either way (no *RST). Local closes the session
+// after the command running finishes, dropping the rest of the input; a CDC
+// port open at that moment is ignored until DTR goes low then high.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -24,6 +32,8 @@ GTE_ERROR_CODE(kScpiHashCollision, 1102, kFatal,
                "SCPI command hash collision or duplicate");
 GTE_ERROR_CODE(kScpiHeaderTooLong, 1103, kFatal, "SCPI header too long");
 GTE_ERROR_CODE(kScpiSessionRefused, 1104, kWarning, "SCPI session refused");
+GTE_ERROR_CODE(kScpiShortForm, 1105, kFatal,
+               "SCPI keywords share a short form");
 static_assert(CodeBelongsTo(kScpiTableFull.code, ServiceId::kScpi),
               "SCPI codes are 1101-1199");
 
@@ -95,7 +105,6 @@ class ScpiService : public BaseService,
   static constexpr size_t kMaxLine = 255;
   static constexpr const char *kDiagKey = "GTE-ENGINEERING";
   static constexpr uint16_t kTcpPort = 5025;
-  static constexpr uint32_t kDefaultIdleS = 600;
 
   // 2560 words (10 KiB): SYSTem:GTE:PARameter holds two ConfigLists (about
   // 2.6 KiB each at 32 parameters) at once; 2048 left 178 free (issue #75).
@@ -111,7 +120,20 @@ class ScpiService : public BaseService,
   ScpiParser &parser() { return parser_; }
   bool diag_unlocked() const { return diag_unlocked_; }
   void set_diag_unlocked(bool on) { diag_unlocked_ = on; }
-  void set_idle_s(uint32_t s) { idle_ms_ = s * 1000; }
+  // Remote operation. remote() and remote_starts() may be read from any task;
+  // the UI Service compares remote_starts() to see each start, even one that
+  // stopped again before it looked.
+  bool remote() const { return remote_; }
+  uint32_t remote_starts() const { return remote_starts_; }
+  // SYSTem:LOCal (true) and SYSTem:REMote (false); the SCPI task only.
+  void SetLocal(bool local);
+  // The Local key (any task): close the session once the command running ends.
+  // `starts` is remote_starts() as the caller last saw it: if remote operation
+  // has stopped or started again since, the request is ignored.
+  void RequestLocal(uint32_t starts) {
+    local_starts_ = starts;
+    local_requested_ = true;
+  }
   // Add a SCPI-99 error with its standard text, plus optional info.
   void PushError(int16_t code, const char *info = nullptr);
 
@@ -119,6 +141,7 @@ class ScpiService : public BaseService,
   void Initialise() override;
   void Tick() override;
   void RegisterScpiCommands(ScpiRegistry *registry) override;
+  void GetStatus(StatusList *list) override;
 
  private:
   // ScpiParser::Sink
@@ -134,6 +157,12 @@ class ScpiService : public BaseService,
   void PollTcp(size_t i, uint32_t now);
   void Claim(Owner owner, const char *peer);
   void Release(const char *why = "");
+  void ReleaseForLocal();
+  // Local was held in the remote operation still running: run no more input.
+  bool LocalWaiting() const {
+    return local_requested_ && remote_ && local_starts_ == remote_starts_;
+  }
+  void UpdateRemote();
   void DropLine();
   void Listen(size_t i);
   void Refuse(const char *who);
@@ -148,10 +177,14 @@ class ScpiService : public BaseService,
   Owner owner_ = Owner::kNone;
   size_t tcp_index_ = 0;  // the session's socket, while it is TCP's
   char peer_[16] = {};    // and its client's address
-  uint32_t last_active_ms_ = 0;
-  uint32_t idle_ms_ = kDefaultIdleS * 1000;
+  bool local_ = false;    // the session has sent SYSTem:LOCal
+  volatile bool remote_ = false;
+  volatile uint32_t remote_starts_ = 0;
+  volatile bool local_requested_ = false;
+  volatile uint32_t local_starts_ = 0;  // remote_starts_ when Local was held
   bool usb_open_ = false;
-  bool usb_skip_ = false;  // inside a line already thrown away in part
+  bool usb_ignored_ = false;  // after Local, until DTR goes low
+  bool usb_skip_ = false;     // inside a line already thrown away in part
   struct TcpPort {
     bool hanging_up = false;
     uint32_t since_ms = 0;
