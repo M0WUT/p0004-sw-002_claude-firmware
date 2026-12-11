@@ -1,7 +1,7 @@
 // The four Soft Keys under the LCD, numbered 1-4 left to right (issue #12).
 // Active low. pytest can simulate presses by writing kOverrideAddr over SWD:
 // (0x4B45 << 16) | mask, bit 0 = Soft Key 1. Until the CI rig presses the real
-// keys (issue #34), this is how tests hold them.
+// keys (M0WUT/p0004-pcb-003_ci-rig-board#1), this is how tests hold them.
 #pragma once
 #include <cstdint>
 
