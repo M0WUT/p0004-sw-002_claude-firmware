@@ -1,0 +1,4 @@
+# The bench GTE: its DHCP reservation on the bench network (docs/machine-setup.md).
+# Add a GTE by adding its address; Prometheus notices the change by itself.
+- targets:
+    - 10.42.0.9

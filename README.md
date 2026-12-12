@@ -29,6 +29,8 @@ Run the suite by hand with `hardware_tests/.venv/bin/pytest hardware_tests -v`. 
 
 The Home Assistant tests that use a real Home Assistant need Docker ([docs/machine-setup.md](docs/machine-setup.md)). The session fixture `home_assistant_server` ([hardware_tests/ha_server.py](hardware_tests/ha_server.py)) starts Home Assistant and Mosquitto from [hardware_tests/ha/compose.yaml](hardware_tests/ha/compose.yaml) once per run. Mosquitto listens on the rig's bench address, port 1883. Without Docker those tests are skipped.
 
+To watch a GTE's Status Values in Grafana, see [docs/monitoring.md](docs/monitoring.md): the firmware serves them at `GET /metrics`, and [monitoring/](monitoring/) runs Prometheus and Grafana in Docker.
+
 A test may assume nothing about the state it finds the board, its media or the network in, except that its fixtures put the right firmware on the board. It sets up what it needs, and needn't put anything back, except that a test that erases a medium puts back its `GTE-TEST-MEDIA` file (a person's permission to erase it). A *firmware* fault that needs a particular sequence gets a test that performs that sequence.
 
 ### Rigs

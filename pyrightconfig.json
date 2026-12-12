@@ -18,7 +18,8 @@
     {
       "root": "hardware_tests",
       "extraPaths": [
-        "hardware_tests"
+        "hardware_tests",
+        "scripts"
       ]
     },
     {

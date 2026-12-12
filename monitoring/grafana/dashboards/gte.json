@@ -1,0 +1,1557 @@
+{
+  "uid": "gte-status",
+  "title": "GTE Status Values",
+  "tags": [
+    "gte"
+  ],
+  "timezone": "browser",
+  "refresh": "15s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "schemaVersion": 39,
+  "templating": {
+    "list": [
+      {
+        "name": "serial",
+        "label": "Instrument",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": "label_values(gte_core_version_info, serial)",
+        "refresh": 2
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Core",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1
+    },
+    {
+      "type": "timeseries",
+      "title": "Free heap",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_core_heap_free_bytes{serial=\"$serial\"}",
+          "legendFormat": "Free heap"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 0,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 2
+    },
+    {
+      "type": "timeseries",
+      "title": "Lowest free heap",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_core_heap_lowest_bytes{serial=\"$serial\"}",
+          "legendFormat": "Lowest free heap"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 8,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 3
+    },
+    {
+      "type": "timeseries",
+      "title": "Active Warnings",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_core_active_warnings{serial=\"$serial\"}",
+          "legendFormat": "Active Warnings"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 16,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 4
+    },
+    {
+      "type": "table",
+      "title": "Core: text",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_version_info{serial=\"$serial\"}, \"status\", \"Version\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A1",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_built_info{serial=\"$serial\"}, \"status\", \"Built\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A2",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_environment_info{serial=\"$serial\"}, \"status\", \"Environment\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A3",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_lcd_board_info{serial=\"$serial\"}, \"status\", \"LCD Board\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A4",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_io_board_info{serial=\"$serial\"}, \"status\", \"IO Board\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A5",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_io_board_revision_info{serial=\"$serial\"}, \"status\", \"IO Board revision\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A6",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_io_board_serial_info{serial=\"$serial\"}, \"status\", \"IO Board serial\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A7",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_io_board_firmware_info{serial=\"$serial\"}, \"status\", \"IO Board firmware\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A8",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_instrument_board_info{serial=\"$serial\"}, \"status\", \"Instrument Board\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A9",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_instrument_board_revision_info{serial=\"$serial\"}, \"status\", \"Inst. Board revision\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A10",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_instrument_board_serial_info{serial=\"$serial\"}, \"status\", \"Inst. Board serial\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A11",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_i2c_internal_info{serial=\"$serial\"}, \"status\", \"Internal I2C\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A12",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_i2c_cn7_info{serial=\"$serial\"}, \"status\", \"CN7 I2C\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A13",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_core_i2c_cn8_info{serial=\"$serial\"}, \"status\", \"CN8 I2C\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 16,
+        "x": 0,
+        "y": 8
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "serial": true,
+              "instance": true,
+              "job": true
+            },
+            "indexByName": {
+              "status": 0,
+              "value": 1
+            },
+            "renameByName": {
+              "status": "Status Value",
+              "value": "Value"
+            }
+          }
+        }
+      ],
+      "id": 5
+    },
+    {
+      "type": "row",
+      "title": "Network",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 24
+      },
+      "id": 6
+    },
+    {
+      "type": "state-timeline",
+      "title": "Network: yes or no",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_network_link{serial=\"$serial\"}",
+          "legendFormat": "Ethernet link"
+        },
+        {
+          "refId": "A1",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_network_ntp_synced{serial=\"$serial\"}",
+          "legendFormat": "NTP synced"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 6,
+        "x": 0,
+        "y": 25
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "text"
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "id": 7
+    },
+    {
+      "type": "table",
+      "title": "Network: text",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_network_mac_info{serial=\"$serial\"}, \"status\", \"MAC address\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A1",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_network_ip_address_info{serial=\"$serial\"}, \"status\", \"IP address\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A2",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_network_subnet_mask_info{serial=\"$serial\"}, \"status\", \"Subnet mask\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A3",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_network_gateway_info{serial=\"$serial\"}, \"status\", \"Gateway\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A4",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_network_dns_address_info{serial=\"$serial\"}, \"status\", \"DNS server\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A5",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_network_last_ntp_sync_info{serial=\"$serial\"}, \"status\", \"Last NTP sync\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 8,
+        "x": 0,
+        "y": 31
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "serial": true,
+              "instance": true,
+              "job": true
+            },
+            "indexByName": {
+              "status": 0,
+              "value": 1
+            },
+            "renameByName": {
+              "status": "Status Value",
+              "value": "Value"
+            }
+          }
+        }
+      ],
+      "id": 8
+    },
+    {
+      "type": "row",
+      "title": "Web",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 39
+      },
+      "id": 9
+    },
+    {
+      "type": "timeseries",
+      "title": "Logged in",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_web_sessions{serial=\"$serial\"}",
+          "legendFormat": "Logged in"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 0,
+        "y": 40
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 10
+    },
+    {
+      "type": "timeseries",
+      "title": "Requests",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_web_requests{serial=\"$serial\"}",
+          "legendFormat": "Requests"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 8,
+        "y": 40
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 11
+    },
+    {
+      "type": "state-timeline",
+      "title": "Web: yes or no",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_web_password_set{serial=\"$serial\"}",
+          "legendFormat": "Password set"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 4,
+        "x": 0,
+        "y": 47
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "text"
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "id": 12
+    },
+    {
+      "type": "row",
+      "title": "Display",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 51
+      },
+      "id": 13
+    },
+    {
+      "type": "timeseries",
+      "title": "Frame time",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_display_frame_time_seconds{serial=\"$serial\"}",
+          "legendFormat": "Frame time"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 0,
+        "y": 52
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 14
+    },
+    {
+      "type": "timeseries",
+      "title": "Flush errors",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_display_flush_errors{serial=\"$serial\"}",
+          "legendFormat": "Flush errors"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 8,
+        "y": 52
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 15
+    },
+    {
+      "type": "row",
+      "title": "Thermal",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 59
+      },
+      "id": 16
+    },
+    {
+      "type": "timeseries",
+      "title": "LCD Board",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_thermal_lcd_temperature_celsius{serial=\"$serial\"}",
+          "legendFormat": "LCD Board"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 0,
+        "y": 60
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 17
+    },
+    {
+      "type": "timeseries",
+      "title": "Fans",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_thermal_fans{serial=\"$serial\"}",
+          "legendFormat": "Fans"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 8,
+        "y": 60
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 18
+    },
+    {
+      "type": "state-timeline",
+      "title": "Thermal: yes or no",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_thermal_warning_temperature{serial=\"$serial\"}",
+          "legendFormat": "Warning temperature"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 4,
+        "x": 0,
+        "y": 67
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "text"
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "id": 19
+    },
+    {
+      "type": "row",
+      "title": "Power",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 71
+      },
+      "id": 20
+    },
+    {
+      "type": "table",
+      "title": "Power: text",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_power_valid_sources_info{serial=\"$serial\"}, \"status\", \"Valid sources\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A1",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_power_selected_source_info{serial=\"$serial\"}, \"status\", \"Selected source\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A2",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_power_usb_pd_state_info{serial=\"$serial\"}, \"status\", \"USB-PD state\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A3",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_power_usb_pd_contract_info{serial=\"$serial\"}, \"status\", \"USB-PD contract\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A4",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_power_poe_state_info{serial=\"$serial\"}, \"status\", \"PoE state\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A5",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_power_poe_class_info{serial=\"$serial\"}, \"status\", \"PoE class\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 8,
+        "x": 0,
+        "y": 72
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "serial": true,
+              "instance": true,
+              "job": true
+            },
+            "indexByName": {
+              "status": 0,
+              "value": 1
+            },
+            "renameByName": {
+              "status": "Status Value",
+              "value": "Value"
+            }
+          }
+        }
+      ],
+      "id": 21
+    },
+    {
+      "type": "row",
+      "title": "Storage",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 80
+      },
+      "id": 22
+    },
+    {
+      "type": "timeseries",
+      "title": "SD card used",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_storage_sd_bytes_used_bytes{serial=\"$serial\"}",
+          "legendFormat": "SD card used"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 0,
+        "y": 81
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 23
+    },
+    {
+      "type": "timeseries",
+      "title": "SD card size",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_storage_sd_bytes_total_bytes{serial=\"$serial\"}",
+          "legendFormat": "SD card size"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 8,
+        "y": 81
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 24
+    },
+    {
+      "type": "timeseries",
+      "title": "USB stick used",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_storage_usb_bytes_used_bytes{serial=\"$serial\"}",
+          "legendFormat": "USB stick used"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 16,
+        "y": 81
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 25
+    },
+    {
+      "type": "timeseries",
+      "title": "USB stick size",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_storage_usb_bytes_total_bytes{serial=\"$serial\"}",
+          "legendFormat": "USB stick size"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 0,
+        "y": 88
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 26
+    },
+    {
+      "type": "timeseries",
+      "title": "Rows lost",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_storage_rows_lost{serial=\"$serial\"}",
+          "legendFormat": "Rows lost"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 8,
+        "y": 88
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 27
+    },
+    {
+      "type": "state-timeline",
+      "title": "Storage: yes or no",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_storage_pc_connected{serial=\"$serial\"}",
+          "legendFormat": "PC connected"
+        },
+        {
+          "refId": "A1",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_storage_usb_stick_connected{serial=\"$serial\"}",
+          "legendFormat": "USB stick connected"
+        },
+        {
+          "refId": "A2",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_storage_sd_pc_access_active{serial=\"$serial\"}",
+          "legendFormat": "SD card PC Access active"
+        },
+        {
+          "refId": "A3",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_storage_usb_pc_access_active{serial=\"$serial\"}",
+          "legendFormat": "USB stick PC Access active"
+        },
+        {
+          "refId": "A4",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_storage_application_logging{serial=\"$serial\"}",
+          "legendFormat": "Application Logging"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 12,
+        "x": 0,
+        "y": 95
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "text"
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "id": 28
+    },
+    {
+      "type": "table",
+      "title": "Storage: text",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_storage_sd_state_info{serial=\"$serial\"}, \"status\", \"SD card\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A1",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_storage_usb_state_info{serial=\"$serial\"}, \"status\", \"USB stick\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A2",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_storage_sd_log_folder_info{serial=\"$serial\"}, \"status\", \"SD card log folder\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A3",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_storage_usb_log_folder_info{serial=\"$serial\"}, \"status\", \"USB stick log folder\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 6,
+        "x": 0,
+        "y": 107
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "serial": true,
+              "instance": true,
+              "job": true
+            },
+            "indexByName": {
+              "status": 0,
+              "value": 1
+            },
+            "renameByName": {
+              "status": "Status Value",
+              "value": "Value"
+            }
+          }
+        }
+      ],
+      "id": 29
+    },
+    {
+      "type": "row",
+      "title": "USB Host",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 113
+      },
+      "id": 30
+    },
+    {
+      "type": "state-timeline",
+      "title": "USB Host: yes or no",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_usb_host_vbus_fault{serial=\"$serial\"}",
+          "legendFormat": "USB-A power fault"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 4,
+        "x": 0,
+        "y": 114
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "text"
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "id": 31
+    },
+    {
+      "type": "row",
+      "title": "SCPI",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 118
+      },
+      "id": 32
+    },
+    {
+      "type": "state-timeline",
+      "title": "SCPI: yes or no",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_scpi_remote{serial=\"$serial\"}",
+          "legendFormat": "Remote operation"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 4,
+        "x": 0,
+        "y": 119
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "text"
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "id": 33
+    },
+    {
+      "type": "row",
+      "title": "Home Assistant",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 123
+      },
+      "id": 34
+    },
+    {
+      "type": "timeseries",
+      "title": "Entities",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "gte_home_assistant_entities{serial=\"$serial\"}",
+          "legendFormat": "Entities"
+        }
+      ],
+      "gridPos": {
+        "w": 8,
+        "h": 7,
+        "x": 0,
+        "y": 124
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "id": 35
+    },
+    {
+      "type": "table",
+      "title": "Home Assistant: text",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_home_assistant_connection_info{serial=\"$serial\"}, \"status\", \"MQTT connection\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "A1",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(gte_home_assistant_broker_info{serial=\"$serial\"}, \"status\", \"Broker\", \"\", \"\")",
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 4,
+        "x": 0,
+        "y": 131
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "serial": true,
+              "instance": true,
+              "job": true
+            },
+            "indexByName": {
+              "status": 0,
+              "value": 1
+            },
+            "renameByName": {
+              "status": "Status Value",
+              "value": "Value"
+            }
+          }
+        }
+      ],
+      "id": 36
+    }
+  ]
+}

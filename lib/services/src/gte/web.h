@@ -67,7 +67,10 @@ class WebCall {
   void Error(int status, const char *why);
   void Redirect(const char *path);
   // A JSON reply of any length.
-  void StreamJson(WebGenerator next);
+  void StreamJson(WebGenerator next) { StreamText(next, "application/json"); }
+  // A reply of any length and Content-Type. A generator writes text that
+  // isn't JSON at out->end(), then out->Advance().
+  void StreamText(WebGenerator next, const char *type);
   // A download of exactly `size` bytes. `end` runs once, however it ends.
   void StreamFile(WebGenerator next, uint64_t size, const char *name,
                   WebHandler end);

@@ -129,6 +129,13 @@ this example the adapter is `enx00e04cb64083`, so put in your rig's own.
   Install `dnsmasq-base`, not `dnsmasq`: the full package adds a system-wide
   dnsmasq service that isn't wanted.
 
+- For Prometheus ([monitoring.md](monitoring.md)), a fixed address for the rig's LCD
+  Board: add `--dhcp-host=<its MAC>,10.42.0.9` to the dnsmasq command above, then
+  `sudo systemctl daemon-reload && sudo systemctl restart usb-dhcp`. 10.42.0.9 is
+  outside the DHCP range and away from the network tests' static address (10.42.0.5).
+  The MAC is in the lease file, `/var/lib/misc/usb-dhcp.leases`, or Network's `mac`
+  Status Value. A new LCD Board needs its MAC put in.
+
 ## Docker
 
 The real Home Assistant tests
@@ -139,6 +146,10 @@ and Mosquitto from [hardware_tests/ha/compose.yaml](../hardware_tests/ha/compose
 using the host's network. You need the `docker` group, the Docker service enabled
 (`systemctl is-enabled docker`), and internet access the first time, to pull the
 images.
+
+The bench Prometheus and Grafana ([monitoring.md](monitoring.md)) run from
+[monitoring/compose.yaml](../monitoring/compose.yaml) the same way, listening on
+127.0.0.1 only (Prometheus on 9090, Grafana on 3000).
 
 ## Each clone (no sudo)
 

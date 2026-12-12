@@ -1,7 +1,11 @@
-// Core's JSON API (issues #35, #49). Every POST takes one flat JSON object.
+// Core's JSON API (issues #35, #49), and GET /metrics for Prometheus (issue
+// #84). Every POST takes one flat JSON object.
 #include <Arduino.h>
 
+#include <cctype>
 #include <cinttypes>
+#include <cmath>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -477,6 +481,186 @@ void PostFactoryReset(WebCall *call) {
   call->Ok();
 }
 
+// ------------------------------------------------------- Prometheus metrics
+
+// GET /metrics (issue #84): every Status Value, except the licence rows, in
+// Prometheus's text format 0.0.4. Each is a gauge named
+// gte_<service>_<id in snake_case><unit>, with the Instrument's serial as a
+// label. A boolean is 0 or 1. A text is a gauge of 1 named ..._info, with the
+// text as its "value" label.
+
+// A unit's suffix, and what turns a value into that suffix's unit.
+struct MetricUnit {
+  const char *unit;
+  const char *suffix;
+  double scale;
+  double offset;  // added after scaling
+};
+constexpr MetricUnit kMetricUnits[] = {
+    {"B", "_bytes", 1, 0},
+    {"s", "_seconds", 1, 0},
+    {"ms", "_seconds", 1e-3, 0},
+    {"min", "_seconds", 60, 0},
+    {"%", "_percent", 1, 0},
+    {"V", "_volts", 1, 0},
+    {"A", "_amperes", 1, 0},
+    {"W", "_watts", 1, 0},
+    {"rpm", "_rpm", 1, 0},
+    {"°C", "_celsius", 1, 0},
+    // So a temperature's name doesn't change with THERMAL's temperatureUnit.
+    {"°F", "_celsius", 5.0 / 9, -32 * 5.0 / 9},
+};
+
+const MetricUnit *UnitOf(const StatusValue &v) {
+  if (v.type == StatusType::kBoolean || v.type == StatusType::kText)
+    return nullptr;
+  for (const MetricUnit &u : kMetricUnits)
+    if (v.unit && !strcmp(v.unit, u.unit)) return &u;
+  return nullptr;
+}
+
+// Writes printf-style text; false if it didn't fit.
+bool Put(JsonWriter *w, const char *format, ...) {
+  va_list args;
+  va_start(args, format);
+  const int n = vsnprintf(w->end(), w->space(), format, args);
+  va_end(args);
+  if (n < 0 || static_cast<size_t>(n) >= w->space()) return false;
+  w->Advance(static_cast<size_t>(n));
+  return true;
+}
+
+// The metric's name: "CORE" and "heapFree" give gte_core_heap_free.
+void MetricName(const char *service, const StatusValue &v, char *buf,
+                size_t size) {
+  size_t n = 0;
+  auto add = [&](char c) {
+    if (n + 1 < size) buf[n++] = c;
+  };
+  for (const char *p = "gte_"; *p; p++) add(*p);
+  for (const char *p = service; *p; p++)
+    add(isalnum(static_cast<unsigned char>(*p))
+            ? static_cast<char>(tolower(static_cast<unsigned char>(*p)))
+            : '_');
+  add('_');
+  char before = 0;
+  for (const char *p = v.id; *p; p++) {
+    const unsigned char c = static_cast<unsigned char>(*p);
+    if (isupper(c) && (islower(static_cast<unsigned char>(before)) ||
+                       isdigit(static_cast<unsigned char>(before))))
+      add('_');
+    add(isalnum(c) ? static_cast<char>(tolower(c)) : '_');
+    before = *p;
+  }
+  const MetricUnit *u = UnitOf(v);
+  const char *suffix = u                             ? u->suffix
+                       : v.type == StatusType::kText ? "_info"
+                                                     : "";
+  for (const char *p = suffix; *p; p++) add(*p);
+  buf[n] = 0;
+}
+
+// Text escaped for a HELP line, or a label value if `quotes`. Cut short to
+// fit `size`.
+void Escape(const char *text, bool quotes, char *buf, size_t size) {
+  size_t n = 0;
+  for (const char *p = text; *p; p++) {
+    const char *with = *p == '\\'            ? "\\\\"
+                       : *p == '\n'          ? "\\n"
+                       : quotes && *p == '"' ? "\\\""
+                                             : nullptr;
+    const size_t len = with ? 2 : 1;
+    if (n + len >= size) break;
+    if (with) {
+      memcpy(buf + n, with, 2);
+    } else {
+      buf[n] = *p;
+    }
+    n += len;
+  }
+  buf[n] = 0;
+}
+
+// A number as the text format has it.
+void MetricNumber(double v, char *buf, size_t size) {
+  if (std::isnan(v))
+    snprintf(buf, size, "NaN");
+  else if (std::isinf(v))
+    snprintf(buf, size, v > 0 ? "+Inf" : "-Inf");
+  else
+    snprintf(buf, size, "%.9g", v);
+}
+
+// One Status Value's HELP, TYPE and sample; false if it didn't fit.
+bool WriteMetric(JsonWriter *w, const char *service, const StatusValue &v,
+                 const char *serial) {
+  char name[96], help[128], value[300];
+  MetricName(service, v, name, sizeof(name));
+  const MetricUnit *u = UnitOf(v);
+  // A unit the name has no suffix for is in the HELP text.
+  if (!u && v.unit && *v.unit && v.type != StatusType::kText) {
+    char label[96];
+    snprintf(label, sizeof(label), "%s (%s)", v.label, v.unit);
+    Escape(label, false, help, sizeof(help));
+  } else {
+    Escape(v.label, false, help, sizeof(help));
+  }
+  if (!Put(w, "# HELP %s %s\n# TYPE %s gauge\n", name, help, name))
+    return false;
+  switch (v.type) {
+    case StatusType::kInteger:
+      if (!u || (u->scale == 1 && u->offset == 0))
+        v.Exact(value, sizeof(value));
+      else
+        MetricNumber(static_cast<double>(v.integer) * u->scale + u->offset,
+                     value, sizeof(value));
+      break;
+    case StatusType::kFloat:
+      MetricNumber(u ? static_cast<double>(v.number) * u->scale + u->offset
+                     : static_cast<double>(v.number),
+                   value, sizeof(value));
+      break;
+    case StatusType::kBoolean:
+      snprintf(value, sizeof(value), "%d", v.boolean ? 1 : 0);
+      break;
+    case StatusType::kText:
+      Escape(v.static_text ? v.static_text : v.text, true, value,
+             sizeof(value));
+      return Put(w, "%s{serial=\"%s\",value=\"%s\"} 1\n", name, serial, value);
+  }
+  return Put(w, "%s{serial=\"%s\"} %s\n", name, serial, value);
+}
+
+// cursor: 0 = which Service, 1 = its Status Value.
+WebPiece MetricsPiece(WebCall *call, JsonWriter *w) {
+  int32_t &at = call->cursor[0], &item = call->cursor[1];
+  char serial[32];
+  UniqueIdString(serial, sizeof(serial));
+  BaseService *loaded = nullptr;
+  while (w->space() > kItemBytes) {
+    BaseService *s = ServiceAt(at);
+    if (!s) return WebPiece::kDone;
+    if (s->id() != ServiceId::kOssLicences && s != loaded) {
+      g_status = StatusList();
+      s->Status(&g_status);
+      loaded = s;
+    }
+    if (s->id() == ServiceId::kOssLicences ||
+        item >= static_cast<int32_t>(g_status.count())) {
+      at++;
+      item = 0;
+      continue;
+    }
+    if (!WriteMetric(w, s->name(), g_status[item++], serial))
+      return WebPiece::kFailed;
+  }
+  return WebPiece::kMore;
+}
+
+void GetMetrics(WebCall *call) {
+  call->StreamText(MetricsPiece, "text/plain; version=0.0.4; charset=utf-8");
+}
+
 }  // namespace
 
 void RegisterWebApi(WebRegistry *r) {
@@ -486,6 +670,7 @@ void RegisterWebApi(WebRegistry *r) {
   r->Get("/api/warnings", GetWarnings);
   r->Get("/api/system", GetSystem);
   r->Get("/api/login", GetLogin);
+  r->Get("/metrics", GetMetrics);
   r->Post("/api/login", PostLogin);
   r->Post("/api/logout", PostLogout);
   r->Post("/api/password", PostPassword);

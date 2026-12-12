@@ -183,8 +183,8 @@ void WebCall::SetHeader(const char *line) {
   snprintf(header_, sizeof(header_), "%s", line);
 }
 
-void WebCall::StreamJson(WebGenerator next) {
-  Head(200, "application/json", "Cache-Control: no-store", kChunked);
+void WebCall::StreamText(WebGenerator next, const char *type) {
+  Head(200, type, "Cache-Control: no-store", kChunked);
   if (request_.method() == HttpRequest::Method::kHead) return;
   next_ = next;
   chunked_ = true;
