@@ -115,7 +115,10 @@ def test_dashboard():
         "state-timeline",
     ]
     text = json.dumps(board)
-    assert 'gte_core_heap_free_bytes{serial=\\"$serial\\"}' in text
+    assert (
+        'max without (instance) (gte_core_heap_free_bytes{serial=\\"$serial\\"})'
+        in text
+    )
     assert "gte_core_version_info" in text
     assert "gte_usb_host_vbus_fault" in text
     assert "lvgl" not in text

@@ -92,7 +92,8 @@ def _target(ref: int, expr: str, **extra) -> dict:
 
 
 def _selector(name: str) -> str:
-    return f'{name}{{serial="$serial"}}'
+    # One series per Instrument, even across a change of its address (instance).
+    return f'max without (instance) ({name}{{serial="$serial"}})'
 
 
 def service_panels(service: dict) -> list[dict]:
@@ -169,16 +170,12 @@ def service_panels(service: dict) -> list[dict]:
                 transformations=[
                     {"id": "merge", "options": {}},
                     {
+                        "id": "filterFieldsByName",
+                        "options": {"include": {"names": ["status", "value"]}},
+                    },
+                    {
                         "id": "organize",
                         "options": {
-                            "excludeByName": {
-                                "Time": True,
-                                "Value": True,
-                                "__name__": True,
-                                "serial": True,
-                                "instance": True,
-                                "job": True,
-                            },
                             "indexByName": {"status": 0, "value": 1},
                             "renameByName": {
                                 "status": "Status Value",

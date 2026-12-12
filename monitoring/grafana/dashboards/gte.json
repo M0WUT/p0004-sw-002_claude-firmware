@@ -52,7 +52,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_core_heap_free_bytes{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_core_heap_free_bytes{serial=\"$serial\"})",
           "legendFormat": "Free heap"
         }
       ],
@@ -89,7 +89,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_core_heap_lowest_bytes{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_core_heap_lowest_bytes{serial=\"$serial\"})",
           "legendFormat": "Lowest free heap"
         }
       ],
@@ -126,7 +126,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_core_active_warnings{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_core_active_warnings{serial=\"$serial\"})",
           "legendFormat": "Active Warnings"
         }
       ],
@@ -163,7 +163,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_version_info{serial=\"$serial\"}, \"status\", \"Version\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_version_info{serial=\"$serial\"}), \"status\", \"Version\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -173,7 +173,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_built_info{serial=\"$serial\"}, \"status\", \"Built\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_built_info{serial=\"$serial\"}), \"status\", \"Built\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -183,7 +183,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_environment_info{serial=\"$serial\"}, \"status\", \"Environment\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_environment_info{serial=\"$serial\"}), \"status\", \"Environment\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -193,7 +193,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_lcd_board_info{serial=\"$serial\"}, \"status\", \"LCD Board\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_lcd_board_info{serial=\"$serial\"}), \"status\", \"LCD Board\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -203,7 +203,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_io_board_info{serial=\"$serial\"}, \"status\", \"IO Board\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_io_board_info{serial=\"$serial\"}), \"status\", \"IO Board\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -213,7 +213,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_io_board_revision_info{serial=\"$serial\"}, \"status\", \"IO Board revision\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_io_board_revision_info{serial=\"$serial\"}), \"status\", \"IO Board revision\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -223,7 +223,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_io_board_serial_info{serial=\"$serial\"}, \"status\", \"IO Board serial\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_io_board_serial_info{serial=\"$serial\"}), \"status\", \"IO Board serial\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -233,7 +233,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_io_board_firmware_info{serial=\"$serial\"}, \"status\", \"IO Board firmware\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_io_board_firmware_info{serial=\"$serial\"}), \"status\", \"IO Board firmware\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -243,7 +243,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_instrument_board_info{serial=\"$serial\"}, \"status\", \"Instrument Board\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_instrument_board_info{serial=\"$serial\"}), \"status\", \"Instrument Board\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -253,7 +253,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_instrument_board_revision_info{serial=\"$serial\"}, \"status\", \"Inst. Board revision\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_instrument_board_revision_info{serial=\"$serial\"}), \"status\", \"Inst. Board revision\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -263,7 +263,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_instrument_board_serial_info{serial=\"$serial\"}, \"status\", \"Inst. Board serial\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_instrument_board_serial_info{serial=\"$serial\"}), \"status\", \"Inst. Board serial\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -273,7 +273,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_i2c_internal_info{serial=\"$serial\"}, \"status\", \"Internal I2C\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_i2c_internal_info{serial=\"$serial\"}), \"status\", \"Internal I2C\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -283,7 +283,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_i2c_cn7_info{serial=\"$serial\"}, \"status\", \"CN7 I2C\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_i2c_cn7_info{serial=\"$serial\"}), \"status\", \"CN7 I2C\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -293,7 +293,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_core_i2c_cn8_info{serial=\"$serial\"}, \"status\", \"CN8 I2C\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_i2c_cn8_info{serial=\"$serial\"}), \"status\", \"CN8 I2C\", \"\", \"\")",
           "instant": true,
           "format": "table"
         }
@@ -310,16 +310,19 @@
           "options": {}
         },
         {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "status",
+                "value"
+              ]
+            }
+          }
+        },
+        {
           "id": "organize",
           "options": {
-            "excludeByName": {
-              "Time": true,
-              "Value": true,
-              "__name__": true,
-              "serial": true,
-              "instance": true,
-              "job": true
-            },
             "indexByName": {
               "status": 0,
               "value": 1
@@ -358,7 +361,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_network_link{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_network_link{serial=\"$serial\"})",
           "legendFormat": "Ethernet link"
         },
         {
@@ -367,7 +370,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_network_ntp_synced{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_network_ntp_synced{serial=\"$serial\"})",
           "legendFormat": "NTP synced"
         }
       ],
@@ -413,7 +416,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_network_mac_info{serial=\"$serial\"}, \"status\", \"MAC address\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_network_mac_info{serial=\"$serial\"}), \"status\", \"MAC address\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -423,7 +426,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_network_ip_address_info{serial=\"$serial\"}, \"status\", \"IP address\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_network_ip_address_info{serial=\"$serial\"}), \"status\", \"IP address\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -433,7 +436,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_network_subnet_mask_info{serial=\"$serial\"}, \"status\", \"Subnet mask\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_network_subnet_mask_info{serial=\"$serial\"}), \"status\", \"Subnet mask\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -443,7 +446,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_network_gateway_info{serial=\"$serial\"}, \"status\", \"Gateway\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_network_gateway_info{serial=\"$serial\"}), \"status\", \"Gateway\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -453,7 +456,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_network_dns_address_info{serial=\"$serial\"}, \"status\", \"DNS server\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_network_dns_address_info{serial=\"$serial\"}), \"status\", \"DNS server\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -463,7 +466,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_network_last_ntp_sync_info{serial=\"$serial\"}, \"status\", \"Last NTP sync\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_network_last_ntp_sync_info{serial=\"$serial\"}), \"status\", \"Last NTP sync\", \"\", \"\")",
           "instant": true,
           "format": "table"
         }
@@ -480,16 +483,19 @@
           "options": {}
         },
         {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "status",
+                "value"
+              ]
+            }
+          }
+        },
+        {
           "id": "organize",
           "options": {
-            "excludeByName": {
-              "Time": true,
-              "Value": true,
-              "__name__": true,
-              "serial": true,
-              "instance": true,
-              "job": true
-            },
             "indexByName": {
               "status": 0,
               "value": 1
@@ -528,7 +534,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_web_sessions{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_web_sessions{serial=\"$serial\"})",
           "legendFormat": "Logged in"
         }
       ],
@@ -565,7 +571,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_web_requests{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_web_requests{serial=\"$serial\"})",
           "legendFormat": "Requests"
         }
       ],
@@ -602,7 +608,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_web_password_set{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_web_password_set{serial=\"$serial\"})",
           "legendFormat": "Password set"
         }
       ],
@@ -659,7 +665,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_display_frame_time_seconds{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_display_frame_time_seconds{serial=\"$serial\"})",
           "legendFormat": "Frame time"
         }
       ],
@@ -696,7 +702,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_display_flush_errors{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_display_flush_errors{serial=\"$serial\"})",
           "legendFormat": "Flush errors"
         }
       ],
@@ -744,7 +750,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_thermal_lcd_temperature_celsius{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_thermal_lcd_temperature_celsius{serial=\"$serial\"})",
           "legendFormat": "LCD Board"
         }
       ],
@@ -781,7 +787,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_thermal_fans{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_thermal_fans{serial=\"$serial\"})",
           "legendFormat": "Fans"
         }
       ],
@@ -818,7 +824,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_thermal_warning_temperature{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_thermal_warning_temperature{serial=\"$serial\"})",
           "legendFormat": "Warning temperature"
         }
       ],
@@ -875,7 +881,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_power_valid_sources_info{serial=\"$serial\"}, \"status\", \"Valid sources\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_power_valid_sources_info{serial=\"$serial\"}), \"status\", \"Valid sources\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -885,7 +891,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_power_selected_source_info{serial=\"$serial\"}, \"status\", \"Selected source\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_power_selected_source_info{serial=\"$serial\"}), \"status\", \"Selected source\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -895,7 +901,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_power_usb_pd_state_info{serial=\"$serial\"}, \"status\", \"USB-PD state\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_power_usb_pd_state_info{serial=\"$serial\"}), \"status\", \"USB-PD state\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -905,7 +911,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_power_usb_pd_contract_info{serial=\"$serial\"}, \"status\", \"USB-PD contract\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_power_usb_pd_contract_info{serial=\"$serial\"}), \"status\", \"USB-PD contract\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -915,7 +921,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_power_poe_state_info{serial=\"$serial\"}, \"status\", \"PoE state\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_power_poe_state_info{serial=\"$serial\"}), \"status\", \"PoE state\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -925,7 +931,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_power_poe_class_info{serial=\"$serial\"}, \"status\", \"PoE class\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_power_poe_class_info{serial=\"$serial\"}), \"status\", \"PoE class\", \"\", \"\")",
           "instant": true,
           "format": "table"
         }
@@ -942,16 +948,19 @@
           "options": {}
         },
         {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "status",
+                "value"
+              ]
+            }
+          }
+        },
+        {
           "id": "organize",
           "options": {
-            "excludeByName": {
-              "Time": true,
-              "Value": true,
-              "__name__": true,
-              "serial": true,
-              "instance": true,
-              "job": true
-            },
             "indexByName": {
               "status": 0,
               "value": 1
@@ -990,7 +999,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_storage_sd_bytes_used_bytes{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_storage_sd_bytes_used_bytes{serial=\"$serial\"})",
           "legendFormat": "SD card used"
         }
       ],
@@ -1027,7 +1036,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_storage_sd_bytes_total_bytes{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_storage_sd_bytes_total_bytes{serial=\"$serial\"})",
           "legendFormat": "SD card size"
         }
       ],
@@ -1064,7 +1073,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_storage_usb_bytes_used_bytes{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_storage_usb_bytes_used_bytes{serial=\"$serial\"})",
           "legendFormat": "USB stick used"
         }
       ],
@@ -1101,7 +1110,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_storage_usb_bytes_total_bytes{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_storage_usb_bytes_total_bytes{serial=\"$serial\"})",
           "legendFormat": "USB stick size"
         }
       ],
@@ -1138,7 +1147,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_storage_rows_lost{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_storage_rows_lost{serial=\"$serial\"})",
           "legendFormat": "Rows lost"
         }
       ],
@@ -1175,7 +1184,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_storage_pc_connected{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_storage_pc_connected{serial=\"$serial\"})",
           "legendFormat": "PC connected"
         },
         {
@@ -1184,7 +1193,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_storage_usb_stick_connected{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_storage_usb_stick_connected{serial=\"$serial\"})",
           "legendFormat": "USB stick connected"
         },
         {
@@ -1193,7 +1202,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_storage_sd_pc_access_active{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_storage_sd_pc_access_active{serial=\"$serial\"})",
           "legendFormat": "SD card PC Access active"
         },
         {
@@ -1202,7 +1211,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_storage_usb_pc_access_active{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_storage_usb_pc_access_active{serial=\"$serial\"})",
           "legendFormat": "USB stick PC Access active"
         },
         {
@@ -1211,7 +1220,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_storage_application_logging{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_storage_application_logging{serial=\"$serial\"})",
           "legendFormat": "Application Logging"
         }
       ],
@@ -1257,7 +1266,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_storage_sd_state_info{serial=\"$serial\"}, \"status\", \"SD card\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_storage_sd_state_info{serial=\"$serial\"}), \"status\", \"SD card\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -1267,7 +1276,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_storage_usb_state_info{serial=\"$serial\"}, \"status\", \"USB stick\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_storage_usb_state_info{serial=\"$serial\"}), \"status\", \"USB stick\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -1277,7 +1286,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_storage_sd_log_folder_info{serial=\"$serial\"}, \"status\", \"SD card log folder\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_storage_sd_log_folder_info{serial=\"$serial\"}), \"status\", \"SD card log folder\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -1287,7 +1296,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_storage_usb_log_folder_info{serial=\"$serial\"}, \"status\", \"USB stick log folder\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_storage_usb_log_folder_info{serial=\"$serial\"}), \"status\", \"USB stick log folder\", \"\", \"\")",
           "instant": true,
           "format": "table"
         }
@@ -1304,16 +1313,19 @@
           "options": {}
         },
         {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "status",
+                "value"
+              ]
+            }
+          }
+        },
+        {
           "id": "organize",
           "options": {
-            "excludeByName": {
-              "Time": true,
-              "Value": true,
-              "__name__": true,
-              "serial": true,
-              "instance": true,
-              "job": true
-            },
             "indexByName": {
               "status": 0,
               "value": 1
@@ -1352,7 +1364,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_usb_host_vbus_fault{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_usb_host_vbus_fault{serial=\"$serial\"})",
           "legendFormat": "USB-A power fault"
         }
       ],
@@ -1409,7 +1421,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_scpi_remote{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_scpi_remote{serial=\"$serial\"})",
           "legendFormat": "Remote operation"
         }
       ],
@@ -1466,7 +1478,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "gte_home_assistant_entities{serial=\"$serial\"}",
+          "expr": "max without (instance) (gte_home_assistant_entities{serial=\"$serial\"})",
           "legendFormat": "Entities"
         }
       ],
@@ -1503,7 +1515,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_home_assistant_connection_info{serial=\"$serial\"}, \"status\", \"MQTT connection\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_home_assistant_connection_info{serial=\"$serial\"}), \"status\", \"MQTT connection\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -1513,7 +1525,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(gte_home_assistant_broker_info{serial=\"$serial\"}, \"status\", \"Broker\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_home_assistant_broker_info{serial=\"$serial\"}), \"status\", \"Broker\", \"\", \"\")",
           "instant": true,
           "format": "table"
         }
@@ -1530,16 +1542,19 @@
           "options": {}
         },
         {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "status",
+                "value"
+              ]
+            }
+          }
+        },
+        {
           "id": "organize",
           "options": {
-            "excludeByName": {
-              "Time": true,
-              "Value": true,
-              "__name__": true,
-              "serial": true,
-              "instance": true,
-              "job": true
-            },
             "indexByName": {
               "status": 0,
               "value": 1
