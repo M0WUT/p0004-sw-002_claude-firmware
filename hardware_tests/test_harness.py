@@ -22,7 +22,7 @@ import pytest
 
 import gte_chunks
 import rigs
-from conftest import HERE, REPO
+from conftest import HERE, REPO, watchdog_misses
 from net_common import take_down
 
 pytestmark = pytest.mark.basic1
@@ -269,6 +269,21 @@ def fake_rig(sysfs: Path, stlink: str, hub2: str = "1-2.1", hub3: str = "2-2.1")
 @pytest.fixture
 def sysfs(tmp_path) -> Path:
     return tmp_path / "sys"
+
+
+MISS = "00:00:08.697\t[Watchdog]        \tERROR\t\tWEB missed its check-in: 2038 ms"
+LAST = "00:00:01.125\t[CORE]            \tINFO\t\tLast reset: watchdog, Service WEB"
+BOOT = "GTE boot env=p0004-pcb-001_v1-test version=1"
+
+
+def test_watchdog_miss_split():
+    """A test's watchdog misses are its own only from its first boot on: what the UART
+    printed before that, and what that first boot reports from the record, happened
+    before the test started (issue #60)."""
+    assert watchdog_misses(f"{MISS}\n{BOOT}\n{LAST}\nok\n") == ([], [MISS, LAST])
+    assert watchdog_misses(f"{BOOT}\n{MISS}\n{BOOT}\n{LAST}\n") == ([MISS, LAST], [])
+    assert watchdog_misses(f"stale\n{BOOT}\nok\n") == ([], [])
+    assert watchdog_misses(f"{MISS}\n") == ([MISS], [])
 
 
 def test_rigs_found(sysfs):

@@ -586,27 +586,64 @@ def uart(request):
     name = request.node.name.replace("/", "_")
     everything = cap.cleared + cap.text
     (log_dir() / f"{name}.uart.log").write_text(everything)
-    if not request.node.get_closest_marker("watchdog_miss"):
-        check_no_watchdog_miss(everything)
+    own, before = watchdog_misses(everything)
+    expected = bool(request.node.get_closest_marker("watchdog_miss"))
+    if before and not _last_expected_miss[0]:
+        _misses_before_tests.append((request.node.nodeid, before))
+    _last_expected_miss[0] = expected
+    if own and not expected:
+        pytest.fail(
+            "the UART shows a watchdog miss (issue #60):\n" + "\n".join(own[:20]),
+            pytrace=False,
+        )
 
 
 # Lines that show a task missed its watchdog check-in (issue #60). Every test with the
-# uart fixture fails on one unless it is marked watchdog_miss, so a miss can't pass
-# unseen in a test that doesn't look for it.
-WATCHDOG_MISS = re.compile(
-    r"^.*(\[Watchdog\]\s*\t(ERROR|WARNING)\t|Last reset: watchdog|late for the "
-    r"watchdog).*$",
-    re.M,
+# uart fixture fails on one of its own unless it is marked watchdog_miss, so a miss
+# can't pass unseen in a test that doesn't look for it.
+SUPERVISOR_MISS = re.compile(r"^.*\[Watchdog\]\s*\t(ERROR|WARNING)\t.*$", re.M)
+BOOT_REPORT_MISS = re.compile(
+    r"^.*(Last reset: watchdog|late for the watchdog).*$", re.M
 )
+BOOT_LINE = re.compile(r"^GTE boot ", re.M)
+# Misses that happened before the test that saw them started: in the test before, or
+# between tests. They fail the session, not that test (see pytest_terminal_summary).
+_misses_before_tests: list[tuple[str, list[str]]] = []
+_last_expected_miss = [False]  # the last test with the uart fixture was watchdog_miss
 
 
-def check_no_watchdog_miss(text: str):
-    lines = [m.group(0) for m in WATCHDOG_MISS.finditer(text)]
-    if lines:
-        pytest.fail(
-            "the UART shows a watchdog miss (issue #60):\n" + "\n".join(lines[:20]),
-            pytrace=False,
+def watchdog_misses(text: str) -> tuple[list[str], list[str]]:
+    """A test's UART split into (its own watchdog-miss lines, those from before it).
+    Before its first boot, the output is the last firmware run's (still buffered in
+    the STLINK VCP, or printed before the test reset the board); that first boot
+    reports the record that run left. With no boot, all of it is the test's own."""
+    boots = [m.start() for m in BOOT_LINE.finditer(text)]
+    if not boots:
+        return [m.group(0) for m in SUPERVISOR_MISS.finditer(text)] + [
+            m.group(0) for m in BOOT_REPORT_MISS.finditer(text)
+        ], []
+    start = boots[0]
+    first_end = boots[1] if len(boots) > 1 else len(text)
+    earlier, first, rest = text[:start], text[start:first_end], text[first_end:]
+    before = [m.group(0) for m in SUPERVISOR_MISS.finditer(earlier)]
+    before += [m.group(0) for m in BOOT_REPORT_MISS.finditer(earlier + first)]
+    own = [m.group(0) for m in SUPERVISOR_MISS.finditer(first + rest)]
+    own += [m.group(0) for m in BOOT_REPORT_MISS.finditer(rest)]
+    return own, before
+
+
+def pytest_terminal_summary(terminalreporter):
+    for nodeid, lines in _misses_before_tests:
+        terminalreporter.write_line(
+            f"watchdog miss from before {nodeid} started (issue #60):", red=True
         )
+        for line in lines[:20]:
+            terminalreporter.write_line(f"    {line}")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    if _misses_before_tests and exitstatus == pytest.ExitCode.OK:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 BOOT_RE = r"^GTE boot env=(\S+) version=(\S+)"
