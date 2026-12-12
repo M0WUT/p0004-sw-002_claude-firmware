@@ -117,6 +117,13 @@ def addresses() -> dict[str, list[ipaddress.IPv4Interface]]:
     }
 
 
+NMCLI_CON = ("nmcli", "-w", "20", "con")
+
+
+def put_up(profile: str):
+    subprocess.run([*NMCLI_CON, "up", profile], check=True, capture_output=True)
+
+
 def bring_up():
     """The host's side up, however the last run left it."""
     h = host()
@@ -126,12 +133,35 @@ def bring_up():
         ):
             pytest.fail(f"{name} has the same subnet as the rig's {h.interface}")
     if h.address not in addresses().get(h.interface, []):
-        nmcli = ["nmcli", "-w", "20", "con", "up", h.profile]
-        subprocess.run(nmcli, check=True, capture_output=True)
+        put_up(h.profile)
         wait_for(
             f"{h.ip} on {h.interface}",
             lambda: h.address in addresses().get(h.interface, []),
             10,
+        )
+
+
+def take_down(profile: str):
+    """Take the host's side down, and check it went: nmcli can return 0 although
+    polkit refused it, and DHCP would then go on being answered (issue #79)."""
+    down = subprocess.run([*NMCLI_CON, "down", profile], capture_output=True, text=True)
+    show = subprocess.run(
+        ["nmcli", "-g", "GENERAL.STATE", "con", "show", profile],
+        capture_output=True,
+        text=True,
+    )
+    state = show.stdout.strip()  # nothing once the profile is down
+    if show.returncode or state:
+        said = "\n".join(
+            text.strip()
+            for text in (down.stdout, down.stderr, show.stdout, show.stderr)
+            if text.strip()
+        )
+        pytest.fail(
+            f"host network {profile} is not down after nmcli con down "
+            f"(state {state or 'unknown'}; polkit? see docs/machine-setup.md). "
+            f"nmcli exit {down.returncode}, show exit {show.returncode}:\n{said}",
+            pytrace=False,
         )
 
 

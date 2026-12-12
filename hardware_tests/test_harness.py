@@ -23,6 +23,7 @@ import pytest
 import gte_chunks
 import rigs
 from conftest import HERE, REPO
+from net_common import take_down
 
 pytestmark = pytest.mark.basic1
 
@@ -1147,3 +1148,60 @@ def test_build_ignores_outer_git(monkeypatch):
     assert env is not None, "build() passes PlatformIO the inherited environment"
     assert not [k for k in env if k.startswith("GIT_")], sorted(env)
     assert env.get("PATH") == os.environ["PATH"]
+
+
+# ---------------------------------------------------------------------- network
+
+FAKE_NMCLI = """#!/bin/sh
+# A stand-in for nmcli (issue #79): `con down` says it worked, the profile's state is
+# whatever $STATE says, as polkit left it, and `con show` fails if $SHOW_EXIT is set.
+case "$*" in
+  *"con down"*) echo "down: $*"; exit 0 ;;
+  *GENERAL.STATE*)
+    [ -n "$SHOW_EXIT" ] && { echo "show failed" >&2; exit "$SHOW_EXIT"; }
+    [ -n "$STATE" ] && echo "$STATE"; exit 0 ;;
+esac
+exit 1
+"""
+
+
+@pytest.fixture
+def nmcli_env(tmp_path, monkeypatch):
+    """nmcli on PATH replaced by FAKE_NMCLI; setenv STATE and SHOW_EXIT to steer it."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    nmcli = bin_dir / "nmcli"
+    nmcli.write_text(FAKE_NMCLI)
+    nmcli.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.delenv("STATE", raising=False)
+    monkeypatch.delenv("SHOW_EXIT", raising=False)
+    return monkeypatch
+
+
+def test_take_down_refused(nmcli_env):
+    """nmcli can return 0 although polkit refused it and the profile stayed up; the
+    tests then fail later on a DHCP lease timeout, like a firmware fault (issue #79).
+    take_down() checks, and fails at once naming the host network."""
+    nmcli_env.setenv("STATE", "activated")
+    with pytest.raises(pytest.fail.Exception) as failed:
+        take_down("bench-profile")
+    message = str(failed.value)
+    assert "host network" in message and "bench-profile" in message, message
+    assert "not down" in message, message
+    assert "down: " in message, f"nmcli's output is shown: {message}"
+
+
+def test_take_down_unknown_state(nmcli_env):
+    """If nmcli can't say what state the profile is in, that isn't taken as down."""
+    nmcli_env.setenv("SHOW_EXIT", "10")
+    with pytest.raises(pytest.fail.Exception) as failed:
+        take_down("bench-profile")
+    message = str(failed.value)
+    assert "host network" in message and "bench-profile" in message, message
+    assert "show failed" in message, f"nmcli's error is shown: {message}"
+
+
+def test_take_down(nmcli_env):
+    """Once the profile is really down, take_down() lets the test go on."""
+    take_down("bench-profile")

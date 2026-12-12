@@ -3,7 +3,6 @@ DHCP and static addresses, on the isolated bench network (net_common.py)."""
 
 import contextlib
 import re
-import subprocess
 import time
 
 import pytest
@@ -18,7 +17,9 @@ from net_common import (
     host,
     needs_network,
     pings,
+    put_up,
     start_net,
+    take_down,
     wait_address,
     wait_for,
 )
@@ -44,12 +45,11 @@ def net_eeprom(scpi_board, uart) -> Net:
 def host_network_down():
     """Take this PC off the bench network, so DHCP goes unanswered."""
     profile = host().profile
-    nmcli = ["nmcli", "-w", "20", "con"]
-    subprocess.run([*nmcli, "down", profile], check=True, capture_output=True)
+    take_down(profile)
     try:
         yield
     finally:
-        subprocess.run([*nmcli, "up", profile], check=True, capture_output=True)
+        put_up(profile)
 
 
 def reboot(net: Net) -> Net:
