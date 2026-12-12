@@ -11,8 +11,9 @@ pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 
 def test_idn(core_scpi, scpi_board):
-    """Core: M0WUT,GTE Core,<UID>,<Core version>. Test Application: its own name and
-    version. The UID is the one read over SWD (and the USB serial)."""
+    """Sends *IDN? to the Core firmware, then to the test Application: Core answers
+    "M0WUT,GTE Core,<UID>,<Core version>" and the Application its own name and version,
+    where the UID is the 24-hex-digit one read over SWD (also the USB serial number)."""
     assert core_scpi.firmware
     core_version = core_scpi.firmware.version
     assert (
@@ -25,8 +26,9 @@ def test_idn(core_scpi, scpi_board):
 
 
 def test_rst(scpi, uart):
-    """*RST calls the Application's reset hook, and leaves Config Parameters, the
-    error queue and the status enables alone."""
+    """Sets a Config Parameter, the status enables and an error, then sends *RST: the
+    test Application's reset hook runs (logged on the UART), and the Config Parameter,
+    the status enables and the error queue are all unchanged."""
     scpi.ok('SYST:GTE:PAR "APPLICATION_TEST","count",20')
     scpi.ok("*ESE 60;*SRE 32;STAT:QUES:ENAB 512;STAT:OPER:ENAB 512")
     scpi.write("BOGUS")
@@ -40,8 +42,9 @@ def test_rst(scpi, uart):
 
 
 def test_cls(scpi_diag):
-    """*CLS clears the error queue and the ESR, QUES and OPER event registers; the
-    enables are kept."""
+    """Sets the status enables, then an operation event, a Warning and an error, and
+    sends *CLS: the error queue and the ESR, QUES and OPER event registers are cleared,
+    and the enables are kept."""
     s = scpi_diag
     s.ok("*ESE 32;STAT:QUES:ENAB 512;STAT:OPER:ENAB 512")
     s.ok("TEST:OPER 1")
@@ -55,8 +58,12 @@ def test_cls(scpi_diag):
 
 
 def test_esr_ese(scpi):
-    """The worked examples: after an unknown command *ESR? gives 32, then 0.
-    Execution errors set bit 4, device-specific errors (-350) bit 3."""
+    """Causes an unknown command, an out-of-range value and 20 errors that overflow the
+    queue, reading *ESR? after each, then sets *ESE: *ESR? reads 32 (then 0 once read),
+    16 (an execution error) and 40 (32 + 8, a device-specific error); *ESE 60 reads
+    back, and *ESE 256 is refused with -222.
+
+    The values are the worked examples in the @scpi blocks."""
     scpi.write("BOGUS")
     assert scpi.query("*ESR?") == "32"
     assert scpi.query("*ESR?") == "0"
@@ -74,8 +81,9 @@ def test_esr_ese(scpi):
 
 
 def test_stb_sre(scpi):
-    """*STB? is 4 while the queue holds errors (the worked example); *ESE 32 sets bit
-    5; *SRE 32 then sets bit 6 (MSS); *SRE 256 gives -222."""
+    """Reads *STB? while setting the status: 0 at first, 4 once the error queue holds an
+    error, 36 after *ESE 32, and 100 after *SRE 32 (bit 6, MSS); *SRE 256 is refused
+    with -222, and after *CLS it reads 0 again."""
     assert scpi.query("*STB?") == "0"
     scpi.write("BOGUS")
     assert scpi.query("*STB?") == "4"
@@ -92,7 +100,8 @@ def test_stb_sre(scpi):
 
 
 def test_opc_wai(scpi):
-    """*OPC? gives 1; *OPC sets ESR bit 0; *WAI is accepted."""
+    """Sends *OPC?, *OPC and *WAI: *OPC? answers 1, *OPC sets bit 0 of the ESR, and *WAI
+    is accepted."""
     assert scpi.query("*OPC?") == "1"
     scpi.ok("*OPC")
     assert scpi.query("*ESR?") == "1"
@@ -100,13 +109,15 @@ def test_opc_wai(scpi):
 
 
 def test_tst(scpi):
-    """*TST? gives 0 (no self-test designed yet)."""
+    """Sends *TST?: it answers 0, as no self-test is designed yet."""
     assert scpi.query("*TST?") == "0"
 
 
 def test_pyvisa_asrl(scpi):
-    """PyVISA (pyvisa-py) opens the CDC port as an ASRL resource and gets *IDN?, with
-    LF terminations both ways (issue #6)."""
+    """Opens the board's USB serial port with PyVISA (pyvisa-py) as an ASRL resource and
+    sends *IDN? and SYST:ERR?: both answer, with LF and with CRLF write terminations.
+
+    PyVISA support is from issue #6."""
     path = scpi.path
     scpi.close()
     rm = pyvisa.ResourceManager("@py")

@@ -123,9 +123,12 @@ def rightmost(snap: Snapshot, colour: int, y0: int, y1: int) -> int:
 
 
 def test_window_on_every_page(scpi_board):
-    """On every carousel page (Application, Service and Warnings pages), with the
-    legend showing and, on an Application page, hidden: inside the window there are
-    only the icons shown, each in its own colour, and empty slots are background."""
+    """With a Warning active, goes through every carousel page (Application, Service and
+    Warnings pages), and an Application page with its legend hidden, reading the screen
+    over SWD: inside the Icon Window there are only the icons shown, each in its own
+    colour, and empty slots are background.
+
+    The Icon Window is from issue #71."""
     s = open_lcd(scpi_board)
     s.warn(1)
     wait_state(lambda x: x.popup_code == 0 and x.icons[WARNINGS_ICON].shown, 4, "1")
@@ -146,9 +149,9 @@ def test_window_on_every_page(scpi_board):
 
 
 def test_titles_stop_before_window(scpi_board):
-    """Core's titles are 142 px wide and end in dots if too long: an editor titled
-    "Beep on remote operation" stops before the window. The longest page title in
-    use, "Test Application", is shown in full."""
+    """Opens an editor titled "Beep on remote operation" and shows the "Test
+    Application" page, reading the screen over SWD: the long title is cut with dots
+    before the Icon Window, and "Test Application" is shown in full."""
     open_lcd(scpi_board)
     st = goto_page("Test Application")
     snap = snapshot("title_test_application")
@@ -163,8 +166,8 @@ def test_titles_stop_before_window(scpi_board):
 
 
 def test_application_page_under_window(scpi_board):
-    """The test Application's pages draw magenta under the whole window: none of it
-    shows, as the window's opaque background covers it."""
+    """Shows the test Application's two pages, which draw magenta under the whole Icon
+    Window: none of the magenta shows, as the window's background covers it."""
     open_lcd(scpi_board)
     for title in ("Test page A", "Test page B"):
         goto_page(title)
@@ -174,8 +177,9 @@ def test_application_page_under_window(scpi_board):
 
 
 def test_icons_over_popup_and_dialog(scpi_board):
-    """A Warning popup (from y = 30) and a dialog (from y = 20) leave the icons
-    showing and unchanged: the popup, the Format confirmation."""
+    """Raises a Warning (a popup) and opens the Format confirmation (a dialog) on the
+    Storage page: the icons stay showing and unchanged above both, apart from the
+    Warnings icon appearing."""
     s = open_lcd(scpi_board)
     goto_page("Storage")
     before = read_state().icons
@@ -207,8 +211,9 @@ def test_icons_over_popup_and_dialog(scpi_board):
 
 @needs_network
 def test_remote_icon(scpi_board, uart):
-    """REM (white) shows exactly while the SCPI Service's "remote" is 1: a USB
-    session, SYST:LOC, SYST:REM, a TCP session, and Local held."""
+    """Opens a USB session, goes to local and back to remote (SYST:LOC, SYST:REM), opens
+    a TCP session, then holds the Local key: the REM icon (white) shows exactly while
+    SCPI's "remote" Status Value is 1, within 0.5 s."""
     net = start_net(scpi_board, uart)
 
     def check(remote: bool):
@@ -237,8 +242,8 @@ def test_remote_icon(scpi_board, uart):
 
 
 def test_logging_icon(logging):
-    """The red dot shows while Application Logging is on: from its start until its
-    last row is written, as the Status Value applicationLogging."""
+    """Starts Application Logging to the SD card, then stops it: the red dot shows from
+    the start until the last row is written, within 0.5 s."""
     logs, _ = logging(SD)
     wait_icon(LOGGING_ICON, False)
     logs.data_to(SD)
@@ -257,9 +262,10 @@ def test_logging_icon(logging):
 
 @needs_network
 def test_pc_connected_icon(scpi_board, uart):
-    """The PC icon follows pcConnected (read over TCP): deconfigured by the PC (as
-    good as unplugged on this board, issue #20), it goes; configured again, it's
-    back."""
+    """Has the PC deconfigure the board's USB device, then configure it again: the PC
+    icon goes and comes back with pcConnected (read over TCP), within 0.5 s.
+
+    Deconfigured is as good as unplugged on this board (issue #20)."""
     net = start_net(scpi_board, uart)
     wait_icon(PC_ICON, True, WHITE)
     net.free_session()
@@ -277,8 +283,9 @@ def test_pc_connected_icon(scpi_board, uart):
 
 @needs_network
 def test_ethernet_icon(scpi_board, uart):
-    """The Ethernet icon shows with a link and an address: the PHY off hides it,
-    on again it's back with the address, and a lease renewal doesn't hide it."""
+    """Turns the Ethernet PHY off and on over SCPI, then renews the DHCP lease: the
+    Ethernet icon goes with the link, comes back with the address, and stays shown
+    throughout the renewal."""
     net = start_net(scpi_board, uart)
     wait_icon(ETHERNET_ICON, True, WHITE)
     net.usb.ok("DIAG:NETW:LINK 0")
@@ -299,8 +306,9 @@ def test_ethernet_icon(scpi_board, uart):
 
 @needs_network
 def test_ethernet_icon_needs_address(scpi_board, uart):
-    """With a link but no DHCP server, there's no address and no Ethernet icon; the
-    icon shows once the lease comes."""
+    """Boots with the PC off the bench network, so there is a link but no DHCP lease:
+    there is no Ethernet icon for 2.5 s; once the PC is back and a lease comes, it
+    shows."""
     with host_network_down():
         usb: Scpi = scpi_board(unlock=True)
         usb.check_queue_at_end = False  # the No DHCP lease Warning
@@ -323,9 +331,9 @@ def ntp_server():
 
 @needs_network
 def test_ntp_icon(scpi_board, uart, ntp_server):
-    """NTP (white) shows while the time is current: not before the first sync, from
-    it on, not while useNtp is OFF, and shown after the sync that follows turning it
-    back ON."""
+    """Syncs to a test NTP server, turns useNtp off, then on again: the NTP icon (white)
+    is not shown before the first sync, shows from it on, goes while useNtp is OFF, and
+    shows again after the next sync."""
     net = start_net(scpi_board, uart)
     time.sleep(1)
     assert not read_state().icons[NTP_ICON].shown, "NTP before any sync"
@@ -342,9 +350,11 @@ def test_ntp_icon(scpi_board, uart, ntp_server):
 
 @needs_network
 def test_ntp_icon_stale(scpi_board, uart, ntp_server):
-    """With ntpUpdateInterval 1 min and a server that stops answering, NTP shows
-    until 2 min after the last good sync and is gone by 0.5 s after that. Takes
-    about 2.5 minutes."""
+    """With ntpUpdateInterval at 1 minute, syncs, then has the test NTP server stop
+    answering: the NTP icon stays until 2 minutes after the last good sync and is gone
+    within 0.5 s after that.
+
+    It takes about 2.5 minutes."""
     net = start_net(scpi_board, uart)
     net.set("ntpUpdateInterval", "1")
     sync(net, ntp_server)
@@ -367,10 +377,16 @@ def volume_icon(spec, colour: int | None, pc_shown: bool = True) -> UiState:
 
 @each_volume
 def test_volume_icon(erasable, spec):
-    """A Volume's icon: hidden while Absent; white while GTE has it (Mounting, GTE,
-    Formatting); green while the PC has it (PC Access on, then Releasing); red when
-    Unusable; hidden with PC Access on and the medium gone. The PC icon doesn't
-    change. Erases the medium."""
+    """Takes the Volume below through each of its states: its icon is hidden while
+    Absent, white while the board has it (Mounting, GTE, Formatting), green while the PC
+    has it (PC Access on, then Releasing), red when Unusable, and hidden with PC Access
+    on and the medium gone; the PC icon doesn't change. The medium is erased.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick (also checks the icons over the progress overlay) |
+    """
     v: Vol = erasable(spec)
     slot = VOLUME_ICON[spec.name]
     volume_icon(spec, WHITE)
@@ -434,8 +450,8 @@ def test_volume_icon(erasable, spec):
 
 
 def test_pc_access_icon(scpi_board):
-    """PC Access turns the medium's own icon green, and back to white when it goes
-    off; the PC icon doesn't change."""
+    """Turns PC Access on and off for each Volume: that Volume's own icon turns green,
+    then white again, and the PC icon doesn't change."""
     s = open_lcd(scpi_board, unlock=True)
     vols = [Vol(s, spec).ready() for spec in (SD, USB)]
     goto_page("Core")
@@ -450,8 +466,10 @@ def test_pc_access_icon(scpi_board):
 
 
 def test_temperature_slot_reserved(scpi_board):
-    """Slot 8 (the Warning temperature, drawn by issue #52) is always empty, also
-    while Warnings are active."""
+    """With a Warning active, reads the Icon Window: slot 8, kept for the warning
+    temperature, is empty.
+
+    The temperature icon will come with issue #52."""
     s = open_lcd(scpi_board)
     goto_page("Core")
     s.warn(1)
@@ -465,8 +483,9 @@ def test_temperature_slot_reserved(scpi_board):
 
 
 def test_warning_icon(scpi_board):
-    """The Warnings icon (amber) appears only while Warnings are active, with how
-    many: 1, 2 and 8; hidden once all are cleared."""
+    """Raises 1, 2 and then 8 Warnings, then clears them all: the Warnings icon (amber)
+    shows only while Warnings are active, with their count, and goes once all are
+    cleared."""
     s = open_lcd(scpi_board)
     goto_page("Core")
     st, snap = window_view("icon_warnings_none")
@@ -496,11 +515,13 @@ def test_warning_icon(scpi_board):
 @needs_network
 @pytest.mark.manual
 def test_manual_icon_window_looks_right(scpi_board, uart, ntp_server):
-    """A person checks how the Icon Window looks with as many icons on as possible
-    (REM, Application Logging, PC, Ethernet, NTP, the SD card green, the USB stick
-    white, 3 Warnings), on a Service page and on an Application page. At each one,
-    press Soft Key 1 if it looks right, Soft Key 4 if not. Look for: legible glyphs
-    and text, even spacing, the right colours, nothing cut off at the edges."""
+    """A person looks at the Icon Window with as many icons on as possible, on the
+    Storage page and on an Application page, pressing the real Soft Key 1 if it looks
+    right and Soft Key 4 if not: both look right.
+
+    The icons are REM, Application Logging, PC, Ethernet, NTP, the SD card green, the
+    USB stick white and 3 Warnings. Looking right is legible, evenly spaced, the right
+    colours and nothing cut off."""
     net = start_net(scpi_board, uart)
     s = net.usb
     sync(net, ntp_server)

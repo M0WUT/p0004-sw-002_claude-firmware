@@ -89,9 +89,11 @@ def oc3m() -> int:
 
 @pytest.mark.sound
 def test_buzzer_params(lcd):
-    """The User Interface page has the five Buzzer parameters, all ON after a
-    Factory Reset; they can be set over SCPI and in the LCD editor, and survive a
-    reset."""
+    """After a Factory Reset, reads the UI Service's five Buzzer Config Parameters over
+    SCPI and on the LCD's User Interface page: all are ON. Sets one OFF over SCPI and
+    another OFF in the LCD editor: both read OFF, and stay OFF after a reset.
+
+    The Buzzer is from issue #51 (decided in #19)."""
     s = lcd(env=TEST_ENV)
     for p in PARAMS:
         assert s.parameter(UI, p) == "1", p  # SCPI's ON
@@ -120,9 +122,10 @@ def test_buzzer_params(lcd):
 
 @pytest.mark.sound
 def test_buzzer_pwm(lcd, uart):
-    """While a tone sounds (a Fatal Error's first second), PB0 is TIM3 CH3 on AF2 at
-    600 Hz +-1 % and 50 % duty. Idle, TIM3's output is forced low, so no DC sits
-    through the BS170 and the Buzzer."""
+    """Reads the pin and TIM3's registers over SWD while idle and on a Fatal Error: PB0
+    is TIM3 channel 3 (AF2); idle, the output is forced low so no current flows through
+    the Buzzer; while the Fatal Error's tone sounds it is 600 Hz to within 1 % at 50 %
+    duty."""
     s = lcd(env=TEST_ENV)
     moder = read_words(GPIOB)[0]
     afrl = read_words(GPIOB + 0x20)[0]
@@ -157,9 +160,10 @@ def test_buzzer_pwm(lcd, uart):
 
 @pytest.mark.sound
 def test_startup_morse(lcd):
-    """From reset, the Buzzer sends Morse "?" (..--..) at 24 WPM: 50 ms dots, 150
-    ms dashes, 50 ms between elements (each +-2 ms). It starts when the UI Service
-    starts, and the first page isn't held up by it."""
+    """Resets the board and reads the Buzzer log over SWD: it sends Morse "?" (..--..)
+    at 24 WPM, with 50 ms dots, 150 ms dashes and 50 ms between them (each to within 2
+    ms), starting within 100 ms of the UI Service starting, which doesn't wait for it.
+    """
     lcd(env=TEST_ENV)
     _, log = read_buzzer()
     morse = [b for b in log if b.sound == MORSE_SOUND]
@@ -180,8 +184,9 @@ def test_startup_morse(lcd):
 
 @pytest.mark.sound
 def test_startup_morse_off(lcd):
-    """With startupBeep OFF, the startup is silent. keyBeep doesn't affect it: with
-    keyBeep OFF and startupBeep ON, the Morse sounds."""
+    """Resets the board with keyBeep OFF and startupBeep ON, then with startupBeep OFF,
+    reading the Buzzer log each time: the startup Morse sounds the first time and not
+    the second."""
     s = lcd(env=TEST_ENV)
     s.set_parameter(UI, "keyBeep", "OFF")
     s = lcd(env=TEST_ENV, config=None)
@@ -196,9 +201,12 @@ def test_startup_morse_off(lcd):
 
 
 def test_silent_by_default(lcd):
-    """Without --gte-sound or the sound mark, a test starts with all five Buzzer
-    parameters OFF, set before anything sounds: nothing has played since the reset
-    (no startup Morse), and a key press and a new Warning stay silent."""
+    """Starts a test without --gte-sound or the sound mark, reads the five Buzzer Config
+    Parameters and the Buzzer log, then presses keys and raises a Warning: all five are
+    OFF, nothing has sounded since the reset (no startup Morse), and nothing sounds
+    after.
+
+    Test runs are silent unless asked (#82)."""
     s = lcd(env=TEST_ENV)
     assert [s.parameter(UI, p) for p in PARAMS] == ["0"] * len(PARAMS)
     count, _ = read_buzzer()
@@ -211,10 +219,10 @@ def test_silent_by_default(lcd):
 
 @pytest.mark.sound
 def test_key_blip(lcd):
-    """Each Soft Key press that does something plays one 30 ms blip; a press on a
-    blank legend cell is silent; a hold blips once, at the press, not again when it
-    fires; the press that only wakes an Application page's legend blips. With keyBeep
-    OFF no key makes a sound."""
+    """Presses Soft Keys, reading the Buzzer log over SWD: each press that does
+    something plays one 30 ms blip, a press on a blank legend cell plays nothing, a 2 s
+    hold blips once (at the press), and the press that wakes an Application page's
+    legend blips. With keyBeep OFF no key sounds."""
     s = lcd(env=TEST_ENV)
     time.sleep(0.5)  # past the startup Morse
     # A page that fits: Soft Keys 2 and 3 are blank
@@ -250,9 +258,12 @@ def test_key_blip(lcd):
 
 @pytest.mark.sound
 def test_warning_blip(lcd):
-    """A new Warning plays one 250 ms blip; raising the same code again plays
-    nothing (#19); three raised together play three, one after another. With
-    warningBeep OFF a Warning is silent, but still pops up."""
+    """Raises Warnings over SCPI, reading the Buzzer log over SWD: a new Warning plays
+    one 250 ms blip, the same code raised again plays nothing, and three raised together
+    play three separate blips. With warningBeep OFF a Warning is silent, but still pops
+    up.
+
+    Not repeating a Warning's blip was decided in #19."""
     s = lcd(env=TEST_ENV)
     time.sleep(0.5)  # past the startup Morse
     count, _ = read_buzzer()
@@ -306,10 +317,15 @@ def fatal_samples(n: int = 100, every_ms: int = 50) -> list[tuple[bool, bool]]:
 @pytest.mark.parametrize("context", ["running", "config-load"])
 @pytest.mark.sound
 def test_fatal_beep(context, lcd, run_scenario, uart):
-    """On a Fatal Error the tone is on exactly while the red LED is lit (1 s on, 1 s
-    off, until restart), sampled over 5 s; it works while running and in the boot
-    code before the scheduler starts, and the Restart hold still works while it
-    sounds."""
+    """Causes a Fatal Error as below and samples the tone and the red LED over SWD every
+    50 ms for 5 s: the tone is on exactly while the red LED is lit (1 s on, 1 s off),
+    and holding Soft Key 4 still restarts the board.
+
+    | Case | When the Fatal Error happens |
+    |---|---|
+    | running | while running (TEST:FAT over SCPI) |
+    | config-load | at boot, before the scheduler starts (the EEPROM is full) |
+    """
     if context == "running":
         s = lcd(env=TEST_ENV)
         s.check_queue_at_end = False
@@ -330,8 +346,9 @@ def test_fatal_beep(context, lcd, run_scenario, uart):
 
 @pytest.mark.sound
 def test_fatal_beep_off(lcd):
-    """With errorBeep OFF a Fatal Error is silent, the red LED still flashes, and the
-    Restart hold still works."""
+    """Sets errorBeep OFF, causes a Fatal Error and samples the tone and the red LED
+    over SWD for 3 s: nothing sounds, the red LED still flashes, holding Soft Key 4
+    still restarts, and errorBeep is still OFF afterwards."""
     s = lcd(env=TEST_ENV)
     s.set_parameter(UI, "errorBeep", "OFF")
     s.check_queue_at_end = False
@@ -349,8 +366,9 @@ def test_fatal_beep_off(lcd):
 
 @pytest.mark.sound
 def test_beep_overlap(lcd):
-    """Sounds never cut into each other: a Warning raised during a key blip is
-    played after it, whole."""
+    """Raises a Warning over SCPI while pressing a Soft Key, reading the Buzzer log: the
+    key blip and the Warning blip each play whole, one after the other, never
+    overlapping."""
     s = lcd(env=TEST_ENV)
     time.sleep(0.5)
     count, _ = read_buzzer()
@@ -369,9 +387,9 @@ def test_beep_overlap(lcd):
 @pytest.mark.manual
 @pytest.mark.sound
 def test_manual_buzzer_sounds(lcd):
-    """A person listens: the startup Morse, a key blip, a Warning blip and the Fatal
-    Error beeping with the red LED. After each, press the real Soft Key 1 if it
-    sounded right, Soft Key 4 if not."""
+    """A person listens to the startup Morse, a key blip, a Warning blip and the Fatal
+    Error beeping with the red LED, pressing the real Soft Key 1 after each if it
+    sounded right and Soft Key 4 if not: all four sounded right."""
     from test_navigation import wait_real_key
 
     verdicts = {}

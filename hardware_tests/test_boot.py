@@ -31,7 +31,10 @@ def board_of(ini: configparser.ConfigParser, section: str) -> str | None:
 
 
 def test_build_fits(firmware):
-    """The firmware builds for this board's own definition and fits in flash and RAM."""
+    """Builds the firmware and reads platformio.ini: the build fits in the 2 MiB of
+    flash and in RAM, every environment uses this board's own definition
+    (p0004_pcb_001_v1), and no third-party development board is named anywhere in the
+    build configuration."""
     assert firmware.flash_used < firmware.flash_total
     assert firmware.ram_used < firmware.ram_total
     assert firmware.flash_total == 2 * 1024 * 1024
@@ -65,7 +68,8 @@ def test_build_fits(firmware):
 
 
 def test_boot_line(flashed, uart):
-    """After an SWD reset the boot line appears within 5 s, naming this build."""
+    """Resets the board through SWD and watches the UART: the boot line appears within 5
+    s, naming this build's environment and firmware version."""
     uart.clear()
     t0 = time.time()
     reset_board()
@@ -76,8 +80,9 @@ def test_boot_line(flashed, uart):
 
 
 def test_clocks(booted):
-    """The 25 MHz crystal drives PLL1: SYSCLK 480 MHz at VOS0, USB kernel clock 48 MHz
-    from PLL1Q."""
+    """Reads the clock line the board prints at boot: the PLL runs from the 25 MHz
+    crystal, SYSCLK is 480 MHz from PLL1 at voltage scale 0, and the USB kernel clock is
+    48 MHz from PLL1Q."""
     m = booted.wait_for(r"^GTE clocks (.*)\n", 2)  # \n: only a complete line
     kv = dict(p.split("=", 1) for p in m.group(1).split())
     assert kv["pllsrc"] == "HSE", "PLL is not running from the crystal"
@@ -90,8 +95,9 @@ def test_clocks(booted):
 
 
 def test_reset_reboots(flashed, uart):
-    """Two SWD resets in a row each give a fresh boot: boot line, reset reason, then
-    CORE initialising."""
+    """Resets the board through SWD twice in a row, watching the UART: each time the
+    board boots afresh, printing the boot line, the reset reason, CORE initialising and
+    the scheduler starting."""
     for _ in range(2):
         uart.clear()
         reset_board()

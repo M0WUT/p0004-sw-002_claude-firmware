@@ -270,15 +270,23 @@ def oss_rows(s) -> dict[str, tuple[str, str]]:
     return {i: (label, v[0]) for i, label, v in zip(ids, labels, values)}
 
 
-@pytest.mark.parametrize("env", [ENV, TEST_RAM_ENV])
+@pytest.mark.parametrize("env", [ENV, TEST_RAM_ENV], ids=["core", "test-app"])
 def test_service_registered(scpi_board, env):
-    """Core firmware (no Application) and the test Application both have
-    OSS_LICENCES."""
+    """Boots each firmware below and lists its Services over SCPI (SYST:GTE:CAT?):
+    OSS_LICENCES is one of them.
+
+    | Case | Firmware | Build environment |
+    |---|---|---|
+    | core | Core firmware, with no Application | p0004-pcb-001_v1 |
+    | test-app | Core with the test Application | p0004-pcb-001_v1-test-ram |
+    """
     assert SERVICE in quoted(scpi_board(env=env).query("SYST:GTE:CAT?"))
 
 
 def test_firmware_and_source(scpi):
-    """The first two rows: the firmware's version (MIT) and where its source is."""
+    """Reads the OSS Licences list over SCPI: the first row is the firmware's own
+    version, as built, under MIT, and the second is the link to its source code on
+    GitHub."""
     fw = build_cached(TEST_RAM_ENV)
     rows = oss_rows(scpi)
     assert list(rows)[:2] == ["firmware", "source"]
@@ -287,8 +295,9 @@ def test_firmware_and_source(scpi):
 
 
 def test_core_rows(scpi):
-    """Every Core row, with the version of the package actually linked and its
-    licence, in order."""
+    """Reads the OSS Licences list over SCPI and compares it with the packages pinned on
+    this PC: every Core row is there, in order, naming the version actually linked and
+    the right licence with its link."""
     fw = build_cached(TEST_RAM_ENV)
     rows = oss_rows(scpi)
     expected = expected_rows(fw.version)
@@ -298,8 +307,9 @@ def test_core_rows(scpi):
 
 
 def test_every_linked_component_listed(scpi):
-    """Every framework part and library PlatformIO builds has a row, and every row is
-    something that's built. Checked for the Core firmware and the test Application."""
+    """Builds the Core firmware and the test Application, and compares what PlatformIO
+    compiled with the OSS Licences list read over SCPI: every compiled library has a
+    row, and every row is something compiled or always present (like the C library)."""
     parts = {}
     for env in (ENV, TEST_RAM_ENV):
         build_cached(env)
@@ -313,9 +323,12 @@ def test_every_linked_component_listed(scpi):
 
 
 def test_licence_values(scpi):
-    """Every value except the source URL is "<licence> (<links>)": each SPDX id is a
-    known one with a link to its spdx.org page, anything else is a LicenseRef- with its
-    own link. Where a package declares its licence, the row agrees."""
+    """Reads every licence in the OSS Licences list over SCPI: each is an SPDX licence
+    linking to its spdx.org page, or a LicenseRef- with its own link, and matches the
+    licence the package states itself.
+
+    Every value except the source URL is "<licence> (<links>)". Also checks that the
+    GPL-3.0 part of STM32SD is never built (#47)."""
     for env in (ENV, TEST_RAM_ENV):
         build_cached(env)
     rows = oss_rows(scpi)
@@ -370,8 +383,10 @@ def test_licence_values(scpi):
 
 
 def test_application_acknowledgements(scpi):
-    """The test Application's own library row (added through Acknowledge()) comes
-    after Core's rows."""
+    """With the test Application running, reads the OSS Licences list over SCPI: the
+    Application's own row ("GTE test library 1.0", MIT) comes after all of Core's rows.
+
+    The Application adds its row through Acknowledge()."""
     rows = oss_rows(scpi)
     ids = list(rows)
     assert ids[-1] == "testLibrary"

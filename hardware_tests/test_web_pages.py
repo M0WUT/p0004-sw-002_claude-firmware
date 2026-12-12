@@ -186,8 +186,10 @@ def page(web, firefox) -> Browser:
 
 
 def test_no_errors(page):
-    """Every tab and page opens with no script error, no failed request, and nothing
-    asked of any other host."""
+    """Opens every tab of /config, then / and /login, in headless Firefox: there is no
+    script error or failed request, and nothing is asked of any other host.
+
+    The web pages are from issue #49."""
     page.open_config()
     tabs = [t.get_attribute("data-key") for t in page.all(".tab")]
     assert len(tabs) > 10
@@ -209,8 +211,9 @@ def test_no_errors(page):
 
 
 def test_tabs(page):
-    """One tab per Service in ServiceId order, by display name, then Warnings, Files
-    and System; the tab survives a reload."""
+    """Opens /config in Firefox: there is one tab per Service in ServiceId order, by
+    display name, then Warnings, Files and System, and the chosen tab survives a reload.
+    """
     page.open_config()
     services = page.web.http.read("/api/services")["services"]
     want = [s["label"] for s in services] + ["Warnings", "Files", "System"]
@@ -222,7 +225,7 @@ def test_tabs(page):
 
 
 def test_narrow_screen(page):
-    """On a 400 px wide screen no page scrolls sideways."""
+    """Shows every tab of /config in a 400 px wide frame: no page scrolls sideways."""
     page.d.set_window_size(500, 800)
     page.open_config()
     page.d.execute_script(
@@ -257,9 +260,20 @@ def test_narrow_screen(page):
         ("name", "From web", '"From web"', "From web"),
         ("address", "10.9.8.7", "10.9.8.7", "10.9.8.7"),
     ],
+    ids=["count", "gain", "name", "address"],
 )
 def test_edit_typed(page, name, typed, scpi, current):
-    """A typed value is saved by Update (checked over SCPI) and shown as current."""
+    """Types a new value for the test Application's Config Parameter below in /config
+    and presses Update: the page says "Applied", SCPI reads the new value, and the page
+    shows it as current.
+
+    | Case | Parameter | Typed | SCPI reads | Shown as |
+    |---|---|---|---|---|
+    | count | count (integer) | 25 | 25 | 25 |
+    | gain | gain (float) | 3.5 | 3.5 | 3.5 dB |
+    | name | name (text) | From web | "From web" | From web |
+    | address | address (IP address) | 10.9.8.7 | 10.9.8.7 | 10.9.8.7 |
+    """
     page.open_config(APP_TAB)
     page.type_into(page.row(name) + " input", typed)
     page.update(name)
@@ -269,7 +283,8 @@ def test_edit_typed(page, name, typed, scpi, current):
 
 
 def test_edit_chosen(page):
-    """A checkbox for a boolean and a list for an enumeration, saved by Update."""
+    """Changes Enabled with its checkbox and Mode with its list (OFF, SLOW, FAST) in
+    /config, pressing Update: both are saved, as SCPI reads, and shown as current."""
     page.open_config(APP_TAB)
     page.click(page.row("enabled") + " input[type=checkbox]")
     page.update("enabled")
@@ -284,7 +299,8 @@ def test_edit_chosen(page):
 
 
 def test_current_follows_scpi(page):
-    """A value set over SCPI meanwhile is there when its tab is shown again."""
+    """Sets a Config Parameter over SCPI while another tab is shown in /config: the new
+    value is there when its tab is shown again."""
     page.open_config(APP_TAB)
     page.choose(AUX_TAB)
     page.web.usb.set_parameter(APP, "count", "65")
@@ -293,7 +309,8 @@ def test_current_follows_scpi(page):
 
 
 def test_limits_shown(page):
-    """Limits, step, unit and "needs a restart" beside each parameter."""
+    """Opens the test Application's tab in /config: each parameter shows its limits,
+    step, unit, or "needs a restart", as declared."""
     page.open_config(APP_TAB)
     want = {
         "count": "0 to 100, step 5",
@@ -306,8 +323,9 @@ def test_limits_shown(page):
 
 
 def test_edit_refused(page):
-    """A refused value shows the Instrument's reason beside the row, and what was typed
-    stays."""
+    """Enters values the Instrument refuses in /config (Gain 9.0 with Enabled ON, Count
+    12): the reason shows beside the row, what was typed stays in the field, and nothing
+    changes."""
     page.open_config(APP_TAB)
     page.type_into(page.row("gain") + " input", "9.0")
     page.update("gain")
@@ -321,8 +339,9 @@ def test_edit_refused(page):
 
 
 def test_secret_row(page):
-    """A secret shows only Set or Not set, in a password field that is emptied once
-    saved."""
+    """Uses the test Application's secret and the web password in /config: each shows
+    only Set or Not set, in a password field that is emptied once saved; an empty Update
+    clears the secret, but not the web password, which asks for a new one."""
     page.open_config(APP_TAB)
     row = page.row("password")
     assert page.text(row + " .current") == "Set"
@@ -343,7 +362,9 @@ def test_secret_row(page):
 
 
 def test_defaults_button(page):
-    """Reset to defaults asks first; Cancel does nothing; OK works and shows it."""
+    """Presses "Reset to defaults" in /config, first cancelling the question, then
+    accepting it: Cancel does nothing, and OK resets the Service, as SCPI and the page
+    both show."""
     page.web.usb.set_parameter(APP, "count", "50")
     page.open_config(APP_TAB)
     assert page.text(page.row("count") + " .current") == "50"
@@ -360,9 +381,11 @@ HOSTILE = "<img src=x onerror=boom()>"
 
 
 def test_hostile_text(page):
-    """Text holding HTML and script is shown as text in a Warning, and nothing runs.
-    A Config Parameter can't hold it: "<" and ">" aren't in the editable character
-    list (#51), so the setting is refused."""
+    """Raises a Warning whose text holds HTML and script, and tries to set a Config
+    Parameter to HTML (refused over SCPI): every tab of /config and the Application page
+    show the text as text, and nothing runs.
+
+    "<" and ">" aren't in the editable character list (#51)."""
     page.web.usb.write(f'SYST:GTE:PAR "{APP}","name","<b id=evil>x</b>"')
     page.web.usb.expect_error(-224)
     page.web.usb.write(f'TEST:WARN 1,"{HOSTILE}"')
@@ -387,8 +410,9 @@ def test_hostile_text(page):
 
 
 def test_only_visible_tab_polled(page):
-    """Only the visible tab's status and the summary are asked for, about once a
-    second each; changing tab changes it; nothing while the page is hidden."""
+    """Watches what /config requests over several seconds: only the visible tab's status
+    and the summary, about once a second each; changing tab changes which; and nothing
+    at all while the page is hidden."""
     page.open_config(APP_TAB)
     time.sleep(2)
 
@@ -415,7 +439,8 @@ def test_only_visible_tab_polled(page):
 
 
 def test_status_updates(page):
-    """A value changed over SCPI shows within 2 s."""
+    """Changes the test Application's counter over SCPI while its tab is shown in
+    /config: the new value shows within 2 s."""
     page.open_config(APP_TAB)
     for n in (3, 12345):
         page.web.usb.ok(f"TEST:COUN {n}")
@@ -423,7 +448,8 @@ def test_status_updates(page):
 
 
 def test_status_display_text(page):
-    """Values show their display text: bytes, units, Yes and No."""
+    """Opens the test Application's tab in /config: Status Values show their display
+    text, such as "1.2 GiB", "23.5 °C" and "Yes"."""
     page.open_config(APP_TAB)
     want = {
         "dataUsed": "1.2 GiB",
@@ -441,9 +467,9 @@ def points(page: Browser, name: str) -> int:
 
 
 def test_charts(page):
-    """A chart for each numeric Status Value and none for the others. It gains a point
-    a second, keeps its history when another tab is shown, and starts again after a
-    reload."""
+    """Watches the test Application's tab in /config: each numeric Status Value has a
+    chart and the others don't; a chart gains a point a second, keeps its history while
+    another tab is shown, and starts again after a reload."""
     page.open_config(APP_TAB)
     page.one(page.status_row("stormB") + " .chart canvas")
     with_chart = {
@@ -467,7 +493,8 @@ def test_charts(page):
 
 
 def test_chart_gap(page):
-    """A value that isn't a number leaves a gap, not an error."""
+    """Makes the temperature not a number (NaN) over SCPI, then a number again, with its
+    chart shown: the page shows nan, then the value, with no script error."""
     page.open_config(APP_TAB)
     page.web.usb.ok("TEST:NAN 1")
     page.wait_text(page.status_row("temperature") + " .current", "(?i)nan", 3)
@@ -481,8 +508,15 @@ def test_chart_gap(page):
 
 @pytest.mark.parametrize("path", ["/config", "/"])
 def test_top_bar(page, path):
-    """The Instrument's name, the Warning count (a link to Warnings), Settings, and the
-    restart banner, on /config and on the test Application's page."""
+    """Opens the page below and raises a Warning and sets a Reset-mode parameter over
+    SCPI: the top bar shows the Instrument's name, the Warning count (a link to
+    Warnings), Settings, and the restart banner once a restart is needed.
+
+    | Case | Page |
+    |---|---|
+    | /config | the settings |
+    | / | the test Application's page |
+    """
     page.open(path)
     page.wait_text("#gte-name", f"^{TEST_PRODUCT}$", 15)
     page.wait_text("#gte-warnings", "^0 Warnings$")
@@ -498,7 +532,8 @@ def test_top_bar(page, path):
 
 
 def test_banner_reboot(page, uart):
-    """The restart banner's Reboot asks, then restarts; Cancel does nothing."""
+    """Presses Reboot on the restart banner in /config, first cancelling, then
+    accepting: Cancel does nothing, and OK restarts the board."""
     page.open_config(APP_TAB)
     page.web.usb.set_parameter(APP, "channels", "5")
     wait_for("the banner", lambda: page.one("#gte-restart").is_displayed(), 3)
@@ -516,7 +551,8 @@ def test_banner_reboot(page, uart):
 
 
 def test_application_page(web_new, firefox):
-    """The test Application's page works without a login: live data and the bar; its
+    """Opens the test Application's page with no password set and changes its counter
+    over SCPI: the page shows live data and the top bar without a login, and its
     Settings link leads to the password page."""
     b = Browser(firefox, web_new)
     b.open("/")
@@ -531,7 +567,8 @@ def test_application_page(web_new, firefox):
 
 
 def test_warnings_page(page):
-    """Warnings come and go without a reload; Clear and Clear all work."""
+    """Raises Warnings over SCPI and clears them from the Warnings tab: they come and go
+    without a reload, and Clear and Clear all work."""
     page.open_config("warnings")
     assert page.one("#no-warnings").is_displayed()
     page.web.usb.warn(1, 2, 3)
@@ -548,8 +585,9 @@ def test_warnings_page(page):
 
 
 def test_system_page(page, uart):
-    """Versions, identity and the Boards, as CORE reports them; Reboot and Factory Reset
-    ask first, and Cancel does nothing."""
+    """Opens the System tab: versions, identity and the Boards are as CORE reports them;
+    Reboot and Factory Reset ask first and Cancel does nothing; Reboot then restarts the
+    board."""
     page.open_config("system")
     want = page.web.http.read("/api/system")
     for name, value in want.items():
@@ -580,7 +618,15 @@ def section(v: Vol) -> str:
 
 @each_volume
 def test_files_page(page, storage, spec):
-    """Space, folders (down and up) and files with sizes and working download links."""
+    """Writes files to the Volume below as a PC and browses it on the Files tab: it
+    shows the space used, folders open and go back up, files show their sizes, and
+    download links give the right content.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = storage(spec, s=page.web.usb)
     put_files(v, {"a #1.txt": b"x" * 2048, "sub/in &amp; it.txt": b"inner"})
     page.open_config("files")
@@ -601,8 +647,9 @@ def test_files_page(page, storage, spec):
 
 
 def test_files_page_pc_access(page, storage):
-    """Switching PC Access on warns first; Cancel does nothing. While on, the page says
-    the Volume is with the PC; off brings its files back."""
+    """Turns PC Access on for the SD card from the Files tab, cancelling first, then
+    off: it warns first and Cancel does nothing; while on, the page says the card is
+    with the PC and offers no Format; off brings its files back."""
     v = storage(SD, s=page.web.usb)
     page.open_config("files")
     here = section(v)
@@ -623,8 +670,8 @@ def test_files_page_pc_access(page, storage):
 
 
 def test_files_page_format(page, storage):
-    """Format asks first; Cancel does nothing; then the progress bar shows, and it ends
-    with "Formatted"."""
+    """Formats the SD card from the Files tab, cancelling first: Cancel does nothing;
+    then a progress bar shows, and it ends with "Formatted"."""
     v = storage(SD, s=page.web.usb)
     v.require_test_media()
     page.open_config("files")
@@ -643,8 +690,8 @@ def test_files_page_format(page, storage):
 
 
 def test_first_password_page(web_new, firefox):
-    """With no password, /config asks for one: the two must match and be long enough;
-    then the settings open."""
+    """Opens /config with no password set: it asks for one; two that differ, or too
+    short, are refused; a good one is set and the settings open."""
     b = Browser(firefox, web_new)
     b.open("/config")
     b.wait_path("/login")
@@ -667,8 +714,9 @@ def test_first_password_page(web_new, firefox):
 
 
 def test_login_page(page):
-    """Log out leads to the login page; a wrong password says so; the right one opens
-    the settings."""
+    """Logs out from /config, then logs in with a wrong and then the right password: the
+    login page says "Wrong password" for the first, and the second opens the settings.
+    """
     page.open_config("system")
     page.click("#logout")
     page.wait_path("/login")
@@ -682,14 +730,16 @@ def test_login_page(page):
 
 
 def test_session_ends_on_page(page):
-    """A session that ends while /config is open brings up the login page."""
+    """Changes the web password over SCPI while /config is open: the page goes to the
+    login page."""
     page.open_config(APP_TAB)
     page.web.usb.set_parameter("WEB", "password", '"changed-elsewhere"')
     page.wait_path("/login", 5)
 
 
 def test_device_gone(page):
-    """With the link down the page says it has lost contact, and recovers by itself."""
+    """Takes the Ethernet link down while /config is open, then brings it back: the page
+    says it has lost contact, then recovers by itself and shows new values."""
     page.open_config(APP_TAB)
     time.sleep(2)
     page.web.usb.ok("DIAG:NETW:LINK 0")
@@ -703,7 +753,7 @@ def test_device_gone(page):
 
 
 def test_device_fatal(page):
-    """After a Fatal Error the page says it has lost contact."""
+    """Causes a Fatal Error while /config is open: the page says it has lost contact."""
     page.open_config(APP_TAB)
     time.sleep(2)
     page.web.usb.check_queue_at_end = False
@@ -713,8 +763,8 @@ def test_device_fatal(page):
 
 
 def test_recovers_after_restart(page, uart):
-    """After a restart the page finds the Instrument again and asks for the password
-    (which is lost here, with the config in RAM)."""
+    """Restarts the board while /config is open: the page finds the Instrument again and
+    asks for the password, which is lost as the config is in RAM."""
     page.open_config(APP_TAB)
     uart.clear()
     page.web.usb.check_queue_at_end = False
@@ -727,7 +777,8 @@ def test_recovers_after_restart(page, uart):
 
 
 def test_two_pages_at_once(page):
-    """Two open pages, six requests at a time from one of them, all get through."""
+    """Opens /config and the Application's page in two tabs, and sends six requests at
+    once from one: all get through, with no script error."""
     page.open_config(APP_TAB)
     first = page.d.current_window_handle
     page.d.switch_to.new_window("tab")
@@ -747,7 +798,8 @@ def test_two_pages_at_once(page):
 
 
 def test_core_only(scpi_board, uart, firefox):
-    """The Core firmware (no Application): / leads to the settings, which work."""
+    """With the Core firmware (no Application), opens /: it leads to the settings, which
+    work and show "GTE Core"."""
     w = start_web(scpi_board, uart, env=ENV)
     b = Browser(firefox, w)
     b.use_session()

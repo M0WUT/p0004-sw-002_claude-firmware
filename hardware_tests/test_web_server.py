@@ -36,7 +36,10 @@ def get_bytes(ip: str, path: str = "/api/summary") -> bytes:
 
 
 def test_config_served(web):
-    """/config is gzipped HTML that unpacks to web/config.html byte for byte."""
+    """Requests /config: it is gzipped HTML that unpacks to web/config.html byte for
+    byte, and the connection closes after it.
+
+    The HTTP server is from issue #49."""
     r = web.http.get("/config")
     assert r.status == 200
     assert r.headers["content-type"] == "text/html; charset=utf-8"
@@ -46,8 +49,9 @@ def test_config_served(web):
 
 
 def test_static_files(web):
-    """Every Core and test Application file is served as it is in the repo, with its
-    type; uPlot is the pinned 1.6.32, and its licence file isn't served."""
+    """Requests every file Core and the test Application serve: each is as it is in the
+    repo, with its content type; uPlot is the pinned 1.6.32, and its licence file isn't
+    served (404)."""
     types = {"js": "text/javascript", "css": "text/css"}
     for path, want in served_files().items():
         r = web.http.get(path)
@@ -59,8 +63,9 @@ def test_static_files(web):
 
 
 def test_etag(web):
-    """If-None-Match with the file's ETag gives 304 and no body; a wrong one gives the
-    file."""
+    """Requests /gte.js with its own ETag in If-None-Match, then with a wrong one: the
+    first gives 304 with no body, the second the file; different files have different
+    ETags."""
     etag = web.http.get("/gte.js").headers["etag"]
     r = web.http.get("/gte.js", headers={"If-None-Match": etag})
     assert (r.status, r.body) == (304, b"")
@@ -71,14 +76,16 @@ def test_etag(web):
 
 
 def test_root_redirects(scpi_board, uart):
-    """The Core firmware has no Application page: / redirects to /config."""
+    """With the Core firmware, which has no Application page, requests /: it redirects
+    (302) to /config."""
     core = start_web(scpi_board, uart, login=False, env=ENV)
     r = core.http.get("/")
     assert (r.status, r.headers["location"]) == (302, "/config")
 
 
 def test_root_application_page(web_new):
-    """/ is the test Application's page, without a password being set."""
+    """With no web password set, requests / from the test Application: it serves the
+    Application's own page and its script."""
     r = web_new.http.get("/")
     assert r.status == 200
     assert b"Test Application page" in r.content
@@ -89,14 +96,17 @@ def test_root_application_page(web_new):
 
 
 def test_unknown_path(web):
-    """404, with the reason in JSON."""
+    """Requests paths that don't exist (including /config/ and /CONFIG): each gives 404,
+    with "Not found" in JSON."""
     for path in ("/nope", "/api/nope", "/config/", "/CONFIG", "/lib"):
         assert web.http.get(path).status == 404, path
     assert web.http.get("/nope").error == "Not found"
 
 
 def test_wrong_method(web):
-    """405 with Allow, for endpoints and files."""
+    """Sends methods an endpoint or file doesn't take (POST to a GET endpoint, GET to a
+    POST one, DELETE, PUT to a file): each gives 405 with an Allow header listing what
+    it takes."""
     r = web.http.post("/api/summary")
     assert (r.status, r.headers["allow"]) == (405, "GET, HEAD")
     r = web.http.get("/api/config")
@@ -108,7 +118,8 @@ def test_wrong_method(web):
 
 
 def test_head(web):
-    """HEAD has GET's headers, and no body."""
+    """Sends HEAD for files and endpoints: each gives GET's status and headers, with no
+    body."""
     for path in ("/gte.js", "/config", "/api/summary", "/api/services"):
         get, head = web.http.get(path), web.http.request("HEAD", path)
         assert (head.status, head.body) == (200, b""), path
@@ -116,8 +127,8 @@ def test_head(web):
 
 
 def test_split_request(web):
-    """A request arriving a byte at a time, and a head and body in separate
-    segments."""
+    """Sends a request a byte at a time, then a POST whose head and body arrive in
+    separate pieces 0.5 s apart: both are answered as whole requests."""
     s = web.raw()
     s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     for b in get_bytes(web.ip):
@@ -176,7 +187,9 @@ BAD = {
 
 
 def test_bad_requests(web):
-    """Each malformed or oversized request gets its own 4xx or 5xx, and the next
+    """Sends 19 malformed or oversized requests over raw sockets (not HTTP, HTTP/1.0 and
+    2, over-long lines and headers, no Host, bad escapes, ../ paths, bad lengths,
+    chunked bodies) and bad JSON bodies: each gets its own 4xx or 5xx, and the next
     request works."""
     for name, (text, status) in BAD.items():
         s = web.raw(text.replace("{ip}", web.ip).encode())
@@ -194,8 +207,9 @@ def test_bad_requests(web):
 
 
 def test_slow_client(web):
-    """A client that sends half a request is closed after 5 s without holding up
-    another. Clients that send nothing at all give way to one that does."""
+    """Opens a connection that sends half a request: another request is answered within
+    1 s, and the half request's connection is closed 4 to 7 s later. With three
+    connections that send nothing, a request is answered within 2 s."""
     s = web.raw(b"GET / HTTP/1.1\r\nHo", timeout=10)
     start = time.time()
     assert web.http.get("/api/summary").status == 200
@@ -212,7 +226,8 @@ def test_slow_client(web):
 
 
 def test_client_disappears(web):
-    """A client that resets in the middle of a reply, 50 times, costs no socket."""
+    """Starts 50 requests and resets each connection in the middle of its reply: no
+    socket is lost, as three requests at once are then all answered."""
     for _ in range(50):
         s = web.raw(get_bytes(web.ip, "/api/services"))
         s.recv(100)
@@ -245,13 +260,14 @@ def parallel(ip: str, count: int, path: str = "/api/services") -> None:
 
 
 def test_three_at_once(web):
-    """Three requests at the same moment are all answered, 20 times."""
+    """Sends three requests at the same moment, 20 times: all are answered."""
     for _ in range(20):
         parallel(web.ip, 3)
 
 
 def test_six_at_once(web):
-    """A browser's burst of six is all answered, once refused ones are retried."""
+    """Sends a browser-like burst of six requests at once, 10 times, retrying any
+    refused: all are answered."""
     for _ in range(10):
         parallel(web.ip, 6, "/lib/uplot.js")
 
@@ -266,7 +282,8 @@ def heap_free(web) -> int:
 
 
 def test_soak(web):
-    """1,000 requests, all correct, with no heap lost and no missed check-in."""
+    """Sends 1,000 requests: every reply is right, no heap is lost (free heap the same
+    before and after), and no task misses its watchdog check-in."""
     want = {p: web.http.get(p).body for p in ("/gte.js", "/api/system", "/app.js")}
     before = heap_free(web)
     for i in range(1000):
@@ -304,7 +321,8 @@ class Load:
 
 
 def test_download_speed_from_flash(web):
-    """uPlot (about 22 KiB gzipped) arrives in under half a second."""
+    """Downloads uPlot (about 22 KiB gzipped) five times: each takes under 0.5 s on
+    average."""
     start = time.time()
     for _ in range(5):
         assert web.http.get("/lib/uplot.js").status == 200
@@ -315,8 +333,9 @@ def test_download_speed_from_flash(web):
 
 
 def test_link_down_up(web):
-    """The link dropping in the middle of a reply, then coming back: served again
-    within 15 s, with no Warning."""
+    """Takes the Ethernet link down in the middle of a reply, then brings it back: the
+    web server answers again within 15 s, three requests at once all work, and there is
+    no Warning."""
     s = web.raw(get_bytes(web.ip, "/api/app/rows"))
     s.recv(10)
     web.usb.ok("DIAG:NETW:LINK 0")
@@ -330,7 +349,9 @@ def test_link_down_up(web):
 
 
 def test_boot_without_network(scpi_board, uart):
-    """Starts, and answers SCPI, before there is any address; no Warning."""
+    """Boots and reads the WEB Service before there is any address: SCPI answers, no
+    request has been counted, there is no Warning, and the server is listening on port
+    80 for up to 3 clients."""
     s = scpi_board()
     assert s.status("WEB", "requests") == "0"
     assert not s.warnings_active()
@@ -338,7 +359,8 @@ def test_boot_without_network(scpi_board, uart):
 
 
 def test_fatal_stops_responding(web):
-    """After a Fatal Error nothing answers; after a restart it does."""
+    """Causes a Fatal Error over SCPI: nothing answers HTTP; after a reset, the web
+    server answers again."""
     web.usb.check_queue_at_end = False
     web.usb.write('DIAG:FAT "web test"')
     web.uart.wait_for(r"Engineering test Fatal Error", 5)
@@ -353,7 +375,8 @@ def test_fatal_stops_responding(web):
 
 
 def test_rejected_route_count(web):
-    """The requests Status Value counts requests, whatever their answer."""
+    """Sends one good request and one to a path that doesn't exist: WEB's requests
+    Status Value goes up by 2, counting both."""
     before = int(web.usb.status("WEB", "requests"))
     web.http.get("/api/summary")
     web.http.get("/nope")
@@ -361,7 +384,8 @@ def test_rejected_route_count(web):
 
 
 def test_diag_locked(scpi_board):
-    """DIAG:WEB:IDLE needs DIAG:UNLock."""
+    """Sends DIAG:WEB:IDLE before and after unlocking: before, it is refused with -203;
+    after, 10 is accepted and 0 is refused with -222."""
     s = scpi_board()
     s.write("DIAG:WEB:IDLE 10")
     s.expect_error(-203)

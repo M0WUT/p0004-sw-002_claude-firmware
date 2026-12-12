@@ -77,8 +77,11 @@ def try_protected(client: Http, usb: Scpi):
 
 
 def test_no_password_refuses_everything(web_new):
-    """As delivered, with no password: every protected route is refused, and nothing
-    logs in."""
+    """As delivered, with no web password set, tries to log in and calls every protected
+    route: login is refused (409), each route gives 401, /config redirects to the login
+    page, and nothing changes.
+
+    Web access control is from issue #49."""
     assert web_new.http.read("/api/login")["passwordSet"] is False
     assert web_new.usb.status("WEB", "passwordSet") == "0"
     for password in ("", "anything at all"):
@@ -87,8 +90,12 @@ def test_no_password_refuses_everything(web_new):
 
 
 def test_set_first_password(web_new):
-    """Too short or too long is refused, as is a character outside the editable
-    character list (#51); a good one works, once only, and logs in."""
+    """Sets the first web password: empty, 7 characters, 32 characters and characters
+    outside the editable list are refused (400); a good one is set, logs that client in,
+    and works for later logins; a second "first password" from another client is refused
+    (409).
+
+    The editable character list is from issue #51."""
     c = web_new.http
     for body in ({}, {"password": ""}, {"password": None}):
         assert c.post("/api/password", body).status == 400, body
@@ -116,8 +123,9 @@ def test_set_first_password(web_new):
 
 
 def test_longest_password(web_new):
-    """31 characters, including every symbol of the editable character list (one of
-    which JSON may escape), set and used; one outside the list is refused (#51)."""
+    """Sets a 31-character password holding every symbol of the editable character list:
+    it logs in, and one character fewer or more doesn't; a password with a character
+    outside the list is refused."""
     assert web_new.http.set_password("caf\u00e9-password").status == 400
     password = " .-_@!#$%&*+/:=?" + "x" * 15  # 31 bytes
     assert web_new.http.set_password(password).status == 200
@@ -127,7 +135,8 @@ def test_longest_password(web_new):
 
 
 def test_first_password_cross_site(web_new):
-    """Another web site's page can't set the first password."""
+    """Sets the first password with another web site's Origin header: it is refused with
+    403, and no password is set."""
     r = web_new.http.post(
         "/api/password",
         {"password": PASSWORD},
@@ -141,13 +150,14 @@ def test_first_password_cross_site(web_new):
 
 
 def test_guarded(web):
-    """Password set, not logged in: every protected route is refused with 401,
-    /config goes to the login page, and nothing is changed or revealed."""
+    """With a password set and not logged in, calls every protected route: each gives
+    401, /config redirects to the login page, and nothing is changed or revealed."""
     try_protected(web.client(), web.usb)
 
 
 def test_allowed_when_logged_in(web):
-    """The same routes work once logged in (restarts are tested elsewhere)."""
+    """Logged in, calls every protected route except restarts, Factory Reset and Format
+    (tested elsewhere): each works, and /config is served."""
     for method, path in PROTECTED:
         if path in RISKY:
             continue
@@ -161,7 +171,8 @@ def test_allowed_when_logged_in(web):
 
 
 def test_still_open(web):
-    """Read-only API calls and the Application's page need no login."""
+    """Not logged in, reads every open API route, the Application's page and every
+    served file except /config: each is served."""
     c = web.client()
     for path in OPEN_READS:
         assert c.get(path + QUERY.get(path, "")).status == 200, path
@@ -172,8 +183,9 @@ def test_still_open(web):
 
 
 def test_login_logout(web):
-    """The cookie is HttpOnly and SameSite=Strict; a wrong password gives none; logout
-    kills it."""
+    """Logs in with a wrong password, then the right one, then logs out: the wrong one
+    gives 401 and no cookie; the right one gives an HttpOnly, SameSite=Strict session
+    cookie; logging out ends that session only."""
     c = web.client()
     r = c.login("wrong-password")
     assert (r.status, r.error) == (401, "Wrong password")
@@ -190,8 +202,9 @@ def test_login_logout(web):
 
 
 def test_forged_cookie(web):
-    """Made-up, truncated, extended and empty cookies are refused; tokens differ at
-    each login."""
+    """Logs in four times and tries made-up, truncated, extended, empty and over-long
+    cookies: each login gets a different token, every forged cookie is refused, and the
+    real one still works beside another cookie."""
     good = web.http.cookie
     value = good.removeprefix("gte=")
     tokens = {value}
@@ -216,8 +229,9 @@ def test_forged_cookie(web):
 
 
 def test_session_idle(web):
-    """A login ends after its idle time (3 s here). Using it keeps it alive; what a page
-    asks for by itself, about once a second, doesn't."""
+    """With the session idle time set to 3 s, keeps using a login every 2 s, then only
+    makes the requests a page makes by itself each second: using it keeps it alive, the
+    page's own requests don't, and it ends."""
     web.usb.ok("DIAG:WEB:IDLE 3")
     for _ in range(4):
         time.sleep(2)
@@ -233,7 +247,8 @@ def test_session_idle(web):
 
 
 def test_session_ends_at_restart(scpi_board, uart):
-    """The password survives a restart; logins don't."""
+    """With the real EEPROM, logs in and restarts the board: the password is still set,
+    the old login cookie no longer works, and logging in again does."""
     w = start_web(scpi_board, uart, env=TEST_ENV)
     cookie = w.http.cookie
     w = start_web(scpi_board, uart, login=False, env=TEST_ENV, config=None)
@@ -244,7 +259,8 @@ def test_session_ends_at_restart(scpi_board, uart):
 
 
 def test_password_change_ends_sessions(web):
-    """Changing the password, over SCPI or the web, ends every session."""
+    """Changes the web password over SCPI, then through the web: each change ends every
+    session, and only the new password logs in."""
     other = web.client()
     other.login()
     web.usb.set_parameter("WEB", "password", '"changed-over-scpi"')
@@ -258,7 +274,9 @@ def test_password_change_ends_sessions(web):
 
 
 def test_password_rules(web):
-    """Shorter than 8 characters is refused over SCPI and the web alike."""
+    """Sets a 7-character web password over SCPI and through the web: both refuse it
+    with "At least 8 characters (or none, to clear it)", and the current login goes on.
+    """
     web.usb.write('SYST:GTE:PAR "WEB","password","1234567"')
     error = web.usb.expect_error(-221)
     reason = "At least 8 characters (or none, to clear it)"
@@ -269,7 +287,8 @@ def test_password_rules(web):
 
 
 def test_too_many_sessions(web):
-    """Four logins work at once; a fifth ends the least recently used."""
+    """Logs in four clients, then a fifth: all four work at once, and the fifth ends the
+    session used least recently."""
     others = [web.client() for _ in range(3)]
     for c in others:
         assert c.login().status == 200
@@ -286,9 +305,9 @@ def test_too_many_sessions(web):
 
 
 def test_guessing_slowed(web):
-    """After 5 wrong passwords every login is refused for 30 s, even the right one;
-    other requests aren't delayed, existing logins still work, and there is no
-    Warning."""
+    """Tries 5 wrong passwords: every login is then refused for 30 s with 429, even the
+    right one; other requests aren't slowed, existing logins still work, and there is no
+    Warning; after 30 s the right password works."""
     c = web.client()
     for _ in range(5):
         assert c.login("a wrong guess").status == 401
@@ -308,7 +327,8 @@ def test_guessing_slowed(web):
 
 
 def test_wrong_logins_forgotten(web):
-    """A right password starts the count again."""
+    """Three times, tries 4 wrong passwords and then the right one: the right one always
+    works, as it starts the count again."""
     c = web.client()
     for _ in range(3):
         for _ in range(4):
@@ -320,8 +340,9 @@ def test_wrong_logins_forgotten(web):
 
 
 def test_cross_site_write_refused(web):
-    """A POST from another site's page, or that isn't JSON, changes nothing, even with
-    the cookie."""
+    """Sends a logged-in POST with other sites' Origin headers, and with content types
+    that aren't JSON: they are refused (403, 415), OPTIONS gets no CORS headers, and
+    nothing changes; the board's own origin with JSON works."""
     body = BODIES["/api/config"]
     for origin in (
         "http://evil.example",
@@ -349,7 +370,9 @@ def test_cross_site_write_refused(web):
 
 
 def test_foreign_host_refused(web):
-    """Only the address and the hostname (with or without a domain) are answered."""
+    """Sends requests with different Host headers: the board's address and hostname (any
+    case, with a port or a domain) are answered, and anything else (other names, the
+    PC's address, localhost, empty) gets 403."""
     name = web.net.par("hostname").strip('"')
     for host in (
         web.ip,
@@ -381,7 +404,8 @@ def test_foreign_host_refused(web):
 
 
 def test_password_recovery(web):
-    """A forgotten password is cleared over SCPI; the next visitor sets a new one."""
+    """Clears a forgotten web password over SCPI: logins end, no password is set, and
+    the next visitor sets a new one."""
     web.usb.set_parameter("WEB", "password", '""')
     assert web.http.get("/config").status == 302
     assert web.http.read("/api/login")["passwordSet"] is False
@@ -390,14 +414,16 @@ def test_password_recovery(web):
 
 
 def test_defaults_clear_password(web):
-    """Resetting WEB to its defaults clears the password and ends every login."""
+    """Resets WEB to its defaults through the web API: the password is cleared and every
+    login ends."""
     assert web.http.post("/api/defaults", {"service": WEB_ID}).status == 200
     assert web.http.get("/config").status == 302
     assert web.http.read("/api/login")["passwordSet"] is False
 
 
 def test_scpi_tcp_still_open(web):
-    """SCPI over TCP needs no password."""
+    """With a web password set, opens a SCPI session over TCP: it works with no
+    password."""
     web.net.free_session()
     tcp = web.net.tcp()
     assert tcp.query("SYST:VERS?") == "1999.0"

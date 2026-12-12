@@ -78,7 +78,11 @@ def put_files(v: Vol, files: dict[str, bytes]):
 
 
 def test_volumes(web, volumes):
-    """Presence, capacity, used space and PC Access as SCPI reports them."""
+    """Reads the Volumes through the web API (GET /api/volumes): the SD card and the USB
+    stick are listed, each present, with the capacity and used space SCPI reports, PC
+    Access off, Format available and idle, and not being logged to.
+
+    The Files page's API is from issue #49."""
     got = web.http.read("/api/volumes")
     assert got["service"] == STORAGE_ID
     assert [v["id"] for v in got["volumes"]] == ["sd", "usb"]
@@ -93,8 +97,15 @@ def test_volumes(web, volumes):
 
 @each_volume
 def test_absent_volume(web, volumes, spec):
-    """A removed Volume is "absent", with no space; its files give the reason; it comes
-    back when refitted."""
+    """Removes the Volume below and reads it through the web API: it is "absent" with no
+    space and can't be Formatted, listing or downloading its files gives 409 "not
+    fitted", and it comes back when refitted.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     web.usb.ok(f"{spec.detect} 0")
     try:
         volumes[spec].wait_state("Absent")
@@ -114,8 +125,15 @@ def test_absent_volume(web, volumes, spec):
 
 @each_volume
 def test_listing(web, volumes, spec):
-    """Names (long, non-ASCII, with URL characters), sizes and folders as Linux wrote
-    them; an empty folder is empty."""
+    """Writes files and a folder to the Volume below as a PC, then lists them through
+    the web API: names (long, non-ASCII, with URL characters), sizes and the folder are
+    as written, a path with extra slashes works, and an emptied folder lists empty.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     files = {name: b"x" * (i * 700) for i, name in enumerate(NAMES)}
     files["sub/inner.txt"] = b"inner"
     put_files(volumes[spec], files)
@@ -132,7 +150,14 @@ def test_listing(web, volumes, spec):
 
 @each_volume
 def test_listing_long(web, volumes, spec):
-    """500 files with long names in one folder: each once."""
+    """Writes 500 files with long names into one folder of the Volume below as a PC,
+    then lists it through the web API: each file is listed exactly once.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     names = {f"measurement number {i:04d} of the long run.csv" for i in range(500)}
     put_files(volumes[spec], {n: b"" for n in names})
     got = web.http.read(f"/api/files?volume={ID[spec]}&path={FOLDER}")["entries"]
@@ -144,8 +169,16 @@ def test_listing_long(web, volumes, spec):
 
 @each_volume
 def test_download(web, volumes, spec):
-    """Empty, 1 byte, just around a sector and 5 MiB: the SHA-256 of what Linux wrote,
-    with the right length and name."""
+    """Writes files of 0, 1, 511, 512, 513 and 2048 bytes and 5 MiB, and files with
+    awkward names, to the Volume below as a PC, then downloads each through the web API:
+    each has the SHA-256 of what was written, the right length and type, and its name in
+    the download header.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     sizes = [0, 1, 511, 512, 513, 2048, 5 * MIB]
     files = {f"f{n}.bin": os.urandom(n) for n in sizes}
     files.update({n: n.encode() for n in NAMES})
@@ -164,7 +197,14 @@ def test_download(web, volumes, spec):
 
 @each_volume
 def test_download_speed(web, volumes, spec):
-    """At least 200 KiB/s."""
+    """Downloads a 4 MiB file from the Volume below through the web API: it arrives
+    whole at 200 KiB/s or more.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     data = os.urandom(4 * MIB)
     put_files(volumes[spec], {"speed.bin": data})
     start = time.time()
@@ -176,8 +216,9 @@ def test_download_speed(web, volumes, spec):
 
 
 def test_two_downloads(web, volumes):
-    """One from each Volume at once: both right, SCPI answers within 250 ms, and no
-    missed check-in."""
+    """Downloads a 3 MiB file from each Volume at once through the web API while
+    querying over USB: both arrive right, SCPI always answers within 250 ms, and no task
+    misses its watchdog check-in."""
     data = {spec: os.urandom(3 * MIB) for spec in (SD, USB)}
     for spec, d in data.items():
         put_files(volumes[spec], {"two.bin": d})
@@ -229,9 +270,20 @@ def rest(s) -> int:
 @each_volume
 @pytest.mark.parametrize("how", ["client", "removed", "pc_access"])
 def test_download_interrupted(web, volumes, spec, how):
-    """The client going away, the Volume being removed, and PC Access going on, all
-    part-way: the download ends short, its file is closed, and the Volume can be handed
-    over and used again."""
+    """Starts downloading an 8 MiB file from the Volume below through the web API, then
+    interrupts it as below: the download ends short, its file is closed, the Volume can
+    be handed to the PC and back, and ten more downloads started and abandoned (more
+    than there are file slots) leave a full download still working.
+
+    | Case | Interruption | Volume |
+    |---|---|---|
+    | client-sd | the client closes the connection | the SD card |
+    | client-usb | the client closes the connection | the USB stick |
+    | removed-sd | the Volume is removed | the SD card |
+    | removed-usb | the Volume is removed | the USB stick |
+    | pc_access-sd | PC Access is turned on | the SD card |
+    | pc_access-usb | PC Access is turned on | the USB stick |
+    """
     size = 8 * MIB
     put_files(volumes[spec], {"big.bin": os.urandom(size)})
     s = start_download(web, spec, f"{FOLDER}/big.bin")
@@ -259,8 +311,10 @@ def test_download_interrupted(web, volumes, spec, how):
 
 
 def test_bad_paths(web, volumes):
-    """Climbing out, missing, a folder as a file, a file as a folder, bad characters,
-    unknown or no Volume: each refused."""
+    """Asks the web API for paths that climb out of the Volume (../), are missing, use a
+    drive letter or backslash, are too long, name a folder as a file or a file as a
+    folder, or name an unknown Volume or none: each is refused with 400 or 404, and the
+    board stays healthy."""
     put_files(volumes[SD], {"a.txt": b"a"})
     cases = [
         ("/api/files?volume=sd&path=../x", 400),
@@ -290,8 +344,15 @@ def test_bad_paths(web, volumes):
 
 @each_volume
 def test_pc_access(web, volumes, spec):
-    """Switched on and off from the web. While on, listing and download say why not,
-    and the other Volume carries on."""
+    """Turns PC Access on for the Volume below through the web API, then off: while on,
+    the Volume shows as with the PC, listing and downloading give 409 saying why, and
+    the other Volume still lists; once off, its files list again.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     put_files(volumes[spec], {"a.txt": b"a"})
     other = USB if spec is SD else SD
     pc_access(web, spec, True)
@@ -314,8 +375,9 @@ def test_pc_access(web, volumes, spec):
 
 
 def test_format_refused(web, volumes):
-    """Without the confirmation, for an unknown Volume, or with PC Access on: refused,
-    and the files are still there."""
+    """Asks the web API to Format the SD card without "ERASE", with no Volume, with an
+    unknown one, and with PC Access on: each is refused (400, 404, then 409 "PC Access
+    is on"), and its files are still there."""
     put_files(volumes[SD], {"keep.txt": b"keep"})
     for body in ({"volume": "sd"}, {"volume": "sd", "confirm": "yes"}):
         assert web.http.post("/api/format", body).status == 400, body
@@ -336,8 +398,15 @@ def test_format_refused(web, volumes):
 
 @each_volume
 def test_format(web, volumes, spec):
-    """Progress rises to 100 and the state says so; the Volume is then empty; the same
-    over SCPI."""
+    """Formats the Volume below through the web API, reading its state throughout: a
+    second Format meanwhile is refused (409), the progress only rises and ends at "ok"
+    100, SCPI reports the same, and the Volume is then empty.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     volumes[spec].require_test_media()
     put_files(volumes[spec], {"gone.txt": b"gone"})
     web.http.write("/api/format", {"volume": ID[spec], "confirm": "ERASE"})
@@ -375,7 +444,9 @@ def logging_to_sd(web, volumes):
 
 
 def test_logging_shown(web, volumes, logging_to_sd):
-    """Only the Volume being logged to says so, and Format isn't offered for it."""
+    """With Application Logging to the SD card only, reads the Volumes through the web
+    API: only the SD card shows it is being logged to, and it alone can't be Formatted;
+    once logging stops it no longer shows."""
     sd, usb = volume_json(web.http, SD), volume_json(web.http, USB)
     assert (sd["logging"], sd["canFormat"]) == (True, False)
     assert (usb["logging"], usb["canFormat"]) == (False, True)
@@ -384,8 +455,9 @@ def test_logging_shown(web, volumes, logging_to_sd):
 
 
 def test_refused_while_logging(web, volumes, logging_to_sd):
-    """PC Access and Format are refused with Storage's own reason, and logging carries
-    on."""
+    """With Application Logging to the SD card, asks the web API for PC Access and to
+    Format it: both are refused with Storage's own reason ("Application Logging to the
+    SD card is on"), and logging carries on."""
     reason = "Application Logging to the SD card is on"
     r = web.http.set(STORAGE_ID, "sdPcAccess", True)
     assert (r.status, r.error) == (400, reason)
@@ -395,8 +467,9 @@ def test_refused_while_logging(web, volumes, logging_to_sd):
 
 
 def test_download_while_logging(web, volumes, logging_to_sd):
-    """A data file being written downloads as far as its last flush, complete as far as
-    it goes; logging at 100 rows/s loses no row and has no gap."""
+    """Downloads the data file three times while Application Logging writes 100 rows a
+    second: each download has every row up to the last flush, complete, and logging
+    loses no row; after it stops, the file has all 2,000 rows and its header row."""
     web.usb.ok("TEST:DATA:RATE 100,2000")
     time.sleep(8)  # more than the 5 s flush interval
     for _ in range(3):

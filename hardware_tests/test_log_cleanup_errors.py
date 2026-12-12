@@ -40,8 +40,12 @@ def boot_while_deleting(logging):
 
 
 def test_cleanup_busy_goes_on(logging):
-    """The Volume busy for a moment while old folders are deleted: the deletion goes
-    on to the end, with no Warning."""
+    """With old log folders being deleted to make room on a small SD card filesystem,
+    makes the card report busy twice in a row (one short of giving up): the deletion
+    carries on to the end, and no Warning is raised.
+
+    Each test puts a small filesystem on the SD card, which must be test media, and
+    formats it afterwards (issue #69)."""
     logs, v = boot_while_deleting(logging)
     v.fail("BUSY", MAX_BUSY - 1)
     wait_until("failed", lambda: v.failing() == 0, 5)
@@ -50,12 +54,21 @@ def test_cleanup_busy_goes_on(logging):
 
 
 @pytest.mark.parametrize(
-    "error, count, text", [("IO", 1, "I/O error"), ("BUSY", MAX_BUSY, "Busy")]
+    "error, count, text",
+    [("IO", 1, "I/O error"), ("BUSY", MAX_BUSY, "Busy")],
+    ids=["io-error", "busy-too-long"],
 )
 def test_cleanup_error_warns(logging, uart, error, count, text):
-    """A Volume error, or the Volume busy for too long, while old folders are
-    deleted: the deletion stops, with a line in the Debug log and a Warning. The next
-    file finishes the half-deleted folder, though there's room for it by then."""
+    """With old log folders being deleted to make room on a small SD card filesystem,
+    makes the card fail as below: the deletion stops, with a line in the Debug log and a
+    Warning naming the error. The next log file finishes deleting the half-deleted
+    folder, and the Warning clears.
+
+    | Case | Failure | Warning and log text |
+    |---|---|---|
+    | io-error | one I/O error | I/O error |
+    | busy-too-long | busy 3 times in a row, the most it waits for | Busy |
+    """
     logs, v = boot_while_deleting(logging)
     v.fail(error, count)
     wait_until("failed", lambda: v.failing() == 0, 5)

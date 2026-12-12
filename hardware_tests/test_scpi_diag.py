@@ -81,8 +81,11 @@ def check_stacks(s):
 
 
 def test_diag_locked(scpi, uart):
-    """Before DIAG:UNL every DIAG command gives -203 and does nothing; a wrong key
-    gives -224 and doesn't unlock; after SYST:REB it is locked again."""
+    """Sends every DIAGnostic command before unlocking: each is refused with -203 and
+    does nothing. A wrong unlock key is refused with -224 and leaves them locked; the
+    right key unlocks them; and after a restart (SYST:REB) they are locked again.
+
+    The DIAGnostic commands are from issue #32."""
     for cmd in LOCKED:
         scpi.write(cmd)
         assert scpi.no_reply(0.3), cmd
@@ -106,8 +109,9 @@ def test_diag_locked(scpi, uart):
 
 
 def test_diag_warning(scpi_diag, uart):
-    """DIAG:WARN raises the CORE test Warning (UART and queue); DIAG:WARN:CLE clears
-    it."""
+    """Sends DIAG:WARN "bench check" over SCPI, then DIAG:WARN:CLE: the CORE test
+    Warning (106) is raised, on the UART and in the status register, then cleared, and
+    the error queue holds it once."""
     s = scpi_diag
     s.write('DIAG:WARN "bench check"')
     uart.wait_for(
@@ -123,8 +127,9 @@ def test_diag_warning(scpi_diag, uart):
 
 
 def test_diag_fatal(scpi_diag, uart):
-    """DIAG:FAT stops the device with Fatal Error 107 from CORE (on the UART), USB
-    stops answering, and an SWD reset recovers."""
+    """Sends DIAG:FAT "bench check" over SCPI: the board stops with Fatal Error 107 from
+    CORE on the UART, the USB port stops answering, and after an SWD reset it answers
+    again."""
     s = scpi_diag
     s.check_queue_at_end = False
     s.write('DIAG:FAT "bench check"')
@@ -147,8 +152,10 @@ def test_diag_fatal(scpi_diag, uart):
 
 
 def test_diag_stacks(scpi_diag):
-    """DIAG:MEM:STAC? lists every task with the stack words it has never used
-    (issue #77); every Core task is there, with at least 64 words to spare."""
+    """Asks for every task's unused stack over SCPI (DIAG:MEM:STAC?): every Core task is
+    listed, and each still has at least 64 words of stack it has never used.
+
+    The stack measurement is from issue #77."""
     check_stacks(scpi_diag)
 
 
@@ -170,9 +177,12 @@ def stalls(s) -> dict[str, int]:
 
 
 def test_diag_log_measurements(scpi_diag):
-    """DIAG:LOG:RING? gives each ring reader's most held and its ring's size;
-    DIAG:LOG:STAL? each Volume writer's longest gap between steps; DIAG:LOG:RES
-    starts both again (issue #77)."""
+    """Reads the log measurements over SCPI: DIAG:LOG:RING? gives each ring reader's
+    most held and its ring's size, DIAG:LOG:STAL? each Volume writer's longest gap
+    between steps, and DIAG:LOG:RES starts both again, after which every gap is under 1
+    s and every ring has held under 4 KiB.
+
+    The measurements are from issue #77."""
     s = scpi_diag
     held = rings(s)
     assert list(held) == RING_READERS
@@ -187,9 +197,10 @@ def test_diag_log_measurements(scpi_diag):
 
 @pytest.mark.watchdog_miss
 def test_diag_hang_watchdog(scpi_board, uart):
-    """Core firmware (the reset record needs the EEPROM, not DEBUG_EEPROM): DIAG:HANG
-    stops the SCPI task checking in; the watchdog resets the board, and the first
-    SYST:ERR? afterwards names the Service."""
+    """With the Core firmware (whose reset record needs the real EEPROM), sends
+    DIAG:HANG, which stops the SCPI task checking in: the watchdog resets the board
+    within 15 s, the reset reason is "watchdog", and the first SYST:ERR? afterwards is
+    105, naming the SCPI Service."""
     s = scpi_board(env=ENV, unlock=True)
     uart.clear()
     t0 = time.time()

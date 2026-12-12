@@ -36,8 +36,11 @@ def reading(s) -> float:
 
 
 def test_tmp102_sensor(scpi):
-    """THERMAL has a Status Value for the LCD Board's TMP102, in °C, within 0.5 °C of a
-    direct read of the chip, and plausible for a bench (10 to 50 °C)."""
+    """Reads THERMAL's Status Value for the LCD Board's TMP102 over SCPI and the chip
+    itself over I2C: the Status Value is in °C, within 0.5 °C of the chip, and plausible
+    for a bench (10 to 50 °C).
+
+    The THERMAL Service is from issue #52."""
     assert SENSOR in scpi.query('SYST:GTE:STAT:CAT? "THERMAL"')
     t = reading(scpi)
     direct = tmp102_celsius(scpi)
@@ -62,10 +65,11 @@ def fake(s, celsius: float) -> None:
 
 
 def test_threshold_parameters(scpi):
-    """The TMP102's warning and critical temperatures default to LCD Board v1's 50 and
-    60 °C, with a 5 °C hysteresis and °C as the unit. A warning temperature at or
-    above the critical one, or a critical one at or below the warning one, is
-    refused and changes nothing."""
+    """Reads and sets the TMP102's thresholds over SCPI: they default to 50 °C (warning)
+    and 60 °C (critical), with a 5 °C hysteresis, in °C; a warning temperature at or
+    above the critical one, or a critical one at or below the warning one, is refused
+    with -221 and changes nothing; and 45.5 °C is accepted as the warning temperature.
+    """
     assert param(scpi, "temperatureUnit") == "CELSIUS"
     assert param(scpi, f"{SENSOR}Warning") == "50.0"
     assert param(scpi, f"{SENSOR}Critical") == "60.0"
@@ -81,9 +85,10 @@ def test_threshold_parameters(scpi):
 
 
 def test_warning_temperature(scpi_diag):
-    """A Sensor above its warning temperature raises Warning 601, which gives the Sensor
-    and its reading. 2 °C below the warning temperature it stays raised (the 5 °C
-    hysteresis); 6 °C below, it clears."""
+    """Fakes the TMP102's reading over SCPI (DIAG:THERmal:FAKE): at 52 °C Warning 601 is
+    raised, giving the Sensor, its reading and the warning temperature; at 48 °C it
+    stays (within the 5 °C hysteresis); at 44 °C it clears; and clearing the fake brings
+    back the real reading."""
     s = scpi_diag
     assert s.status("THERMAL", "warningTemperature") == "0"
     fake(s, 52)
@@ -104,8 +109,8 @@ def test_warning_temperature(scpi_diag):
 
 
 def test_fake_refused(scpi_diag):
-    """DIAG:THERmal:FAKE refuses a Sensor that doesn't exist and a temperature a TMP102
-    can't read."""
+    """Fakes a reading for a Sensor that doesn't exist, and 151 °C, more than a TMP102
+    can read: they are refused with -224 and -222, and no Warning is raised."""
     s = scpi_diag
     s.write('DIAG:THER:FAKE "noSuchSensor",30')
     s.expect_error(-224)
@@ -133,9 +138,9 @@ def lcd(scpi_board):
 
 
 def test_critical_temperature(lcd, uart):
-    """A Sensor above its critical temperature stops the device with Fatal Error 602,
-    giving the Sensor, its reading and the critical temperature on the LCD and the
-    UART."""
+    """Fakes the TMP102 at 65 °C, above its 60 °C critical temperature: the board stops
+    with Fatal Error 602, showing the Sensor, its reading and the critical temperature
+    on the LCD and the UART."""
     go_critical(lcd())
     st = read_state()
     assert st.fatal == ["Fatal Error 602", "Critical temperature", CRITICAL_TEXT]
@@ -143,9 +148,10 @@ def test_critical_temperature(lcd, uart):
 
 
 def test_critical_restart_allowed(lcd, uart):
-    """With the default thresholds the real TMP102 is below the 50 °C warning
-    temperature, so the restart is allowed even though THERMAL saw 65 °C (a fake): the
-    cell reads "Restart" and a 3 s hold restarts, recording Fatal Error 602."""
+    """With the real TMP102 below its 50 °C warning temperature, fakes 65 °C to cause
+    the critical temperature's Fatal Error: restarting is allowed, as the check reads
+    the real chip; Soft Key 4 reads "Restart" and a 3 s hold restarts, reporting Fatal
+    Error 602."""
     s = lcd(env=TEST_ENV)
     assert reading(s) < WARNING, "the bench is too warm for this test"
     go_critical(s)
@@ -158,10 +164,10 @@ def test_critical_restart_allowed(lcd, uart):
 
 
 def test_critical_restart_blocked(lcd, uart):
-    """With the warning temperature below room temperature (5 °C), the restart is
-    blocked: the cell reads "Blocked", the reason is the real TMP102's reading (within
-    1 °C of the reading just before) against the warning temperature, and a 4 s hold
-    doesn't restart. The config is in RAM, so the next reset restores it."""
+    """Sets the warning temperature to 5 °C, below the room's, then causes the critical
+    temperature's Fatal Error: restarting is blocked; Soft Key 4 reads "Blocked", the
+    reason gives the real TMP102's reading (within 1 °C of a direct read) against 5 °C,
+    and a 4 s hold doesn't restart."""
     s = lcd()
     s.set_parameter("THERMAL", f"{SENSOR}Warning", "5")
     wait_status(s, "warningTemperature", "1")
@@ -183,9 +189,10 @@ def test_critical_restart_blocked(lcd, uart):
 
 
 def test_temperature_unit(lcd):
-    """In FAHRENHEIT the readings, thresholds, hysteresis and Warning text are all in
-    °F, on SCPI and on the LCD, and thresholds are entered in °F. Temperatures are kept
-    in °C: one entered in °F reads back in °C once the unit is CELSIUS again."""
+    """Sets the temperature unit to FAHRENHEIT: readings, thresholds, hysteresis and the
+    Warning text are in °F over SCPI and on the LCD's Thermal page, and thresholds are
+    entered in °F (303 °F is refused). Set back to CELSIUS, a threshold entered as 113
+    °F reads 45.0 °C."""
     s = lcd()
     celsius = reading(s)
     s.set_parameter("THERMAL", "temperatureUnit", "FAHRENHEIT")
@@ -210,9 +217,9 @@ def test_temperature_unit(lcd):
 
 
 def test_no_fans_without_io_board(scpi, uart):
-    """With no IO Board there are no fans: THERMAL reports 0, with no fan Status
-    Values or curve parameters, and the test Application's optional fan mapping
-    applies without an error."""
+    """With no IO Board fitted, reads THERMAL over SCPI and the UART: there are 0 fans,
+    no fan Status Values or curve parameters, and the test Application's optional fan
+    mapping is applied without an error."""
     if scpi.status("CORE", "ioBoard") != '"not fitted"':
         pytest.skip("an IO Board is fitted")
     assert scpi.status("THERMAL", "fans") == "0"
@@ -231,11 +238,17 @@ def test_no_fans_without_io_board(scpi, uart):
             "Fan mapped to a Sensor that isn't present: fan 1: noSuchSensor",
         ),
     ],
+    ids=["fans-required", "sensor-missing"],
 )
 def test_fan_mapping_fatal(scenario, code, text, run_scenario):
-    """The Application's fan mapping, applied in its first tick, is a Fatal Error if
-    it requires a fan that wasn't detected (here, none is fitted) or names a Sensor
-    that isn't present."""
+    """Boots a test scenario whose fan mapping can't be met, with no IO Board fitted: in
+    the Application's first tick, the board stops with the Fatal Error below.
+
+    | Case | The scenario's fan mapping | Fatal Error |
+    |---|---|---|
+    | fans-required | requires fan 1, not detected | 603 Required fan not detected |
+    | sensor-missing | fan 1 follows a missing Sensor | 604 Fan mapped to a Sensor... |
+    """
     uart = run_scenario(scenario, env=TEST_RAM_ENV)
     uart.wait_for(rf"\t{code}\t{re.escape(text)}$", 5)
 
@@ -268,7 +281,8 @@ def wait_duty(s, want: int, tolerance: int = 0, timeout: float = 3.0) -> None:
 
 @pytest.mark.needs_boards("io")
 def test_fan_detection(scpi):
-    """Every fan in the IO Board model's definition is detected and turning."""
+    """With an IO Board fitted, reads THERMAL's fan Status Values over SCPI: every fan
+    in the IO Board model's definition is detected and turning."""
     s = scpi
     for n in range(1, need_fans(s) + 1):
         assert s.status("THERMAL", f"fan{n}Detected") == "1"
@@ -277,10 +291,10 @@ def test_fan_detection(scpi):
 
 @pytest.mark.needs_boards("io")
 def test_fan_curve(scpi_diag):
-    """Fan 1 follows the LCD Board's TMP102 along its default curve (25 °C 20 %,
-    32 °C 35 %, 39 °C 55 %, 46 °C 80 %, 50 °C 100 %): clamped below the first point,
-    linear between points. With a 10 s filter, a step reaches about 63 % of the way in
-    10 s."""
+    """With an IO Board fitted, fakes the TMP102's reading and reads fan 1's duty from
+    the IO Expander: it follows the default curve (25 °C 20 % up to 50 °C 100 %), held
+    at 20 % below the first point and linear between points; with a 10 s filter, a step
+    goes about 63 % of the way in 10 s."""
     s = scpi_diag
     need_fans(s)
     s.set_parameter("THERMAL", "fanFilter", "0")
@@ -297,8 +311,8 @@ def test_fan_curve(scpi_diag):
 
 @pytest.mark.needs_boards("io")
 def test_curve_ascending(scpi):
-    """A curve temperature that would put the points out of ascending order is
-    refused, and changes nothing."""
+    """With an IO Board fitted, sets a fan curve temperature that would put the points
+    out of order over SCPI: it is refused with -221 and nothing changes."""
     s = scpi
     need_fans(s)
     s.write('SYST:GTE:PAR "THERMAL","fan1Temp2",40')  # above point 3's 39 °C
@@ -308,8 +322,8 @@ def test_curve_ascending(scpi):
 
 @pytest.mark.needs_boards("io")
 def test_warning_fans_full(scpi_diag):
-    """Above the warning temperature every fan goes to 100 % at once, bypassing even
-    a long filter."""
+    """With an IO Board fitted and a 120 s fan filter, fakes the TMP102 above its
+    warning temperature: every fan goes to 100 % at once."""
     s = scpi_diag
     fans = need_fans(s)
     s.set_parameter("THERMAL", "fanFilter", "120")
@@ -321,8 +335,8 @@ def test_warning_fans_full(scpi_diag):
 
 @pytest.mark.needs_boards("io")
 def test_critical_fans_full(lcd, uart):
-    """Before the critical temperature's Fatal Error, every fan is set to 100 % and
-    read back, as the UART shows (SCPI is gone by then)."""
+    """With an IO Board fitted, causes the critical temperature's Fatal Error: before
+    it, every fan is set to 100 % and read back, as the UART shows."""
     s = lcd()
     fans = need_fans(s)
     go_critical(s)
@@ -333,8 +347,9 @@ def test_critical_fans_full(lcd, uart):
 
 @pytest.mark.needs_boards("io")
 def test_watchdog_kept(scpi):
-    """THERMAL writes the IO Expander every second, so after 15 s its watchdog (10 s)
-    has not expired: INT_STATUS bit 7 is clear."""
+    """With an IO Board fitted, waits 15 s, then reads the IO Expander's interrupt
+    status: its 10 s watchdog hasn't expired (bit 7 clear), as THERMAL writes it every
+    second."""
     s = scpi
     if s.status("CORE", "ioBoard") == '"not fitted"':
         pytest.fail("no IO Board fitted")

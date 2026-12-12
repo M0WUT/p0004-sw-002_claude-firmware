@@ -44,6 +44,16 @@ def test_fail(): assert False
 def test_skip(): pytest.skip('dummy')
 @pytest.mark.xfail(reason='dummy')
 def test_xfail(): assert False
+@pytest.mark.parametrize('n', [1, 2], ids=['one', 'two'])
+def test_cases(n):
+    '''Tries each n.
+
+    | Case | Value | Expected |
+    |---|---|---|
+    | one | 1 | passes |
+    | two | 2 * 1 | fails |
+    '''
+    assert n == 1
 """
 
 
@@ -114,9 +124,63 @@ def touch_test_file(repo: Path):
     git(repo, "add", "hardware_tests/test_dummy.py")
 
 
+REPORT = "hardware_tests/REPORT.html"
+
+
+def report_table(page: str, table_id: str) -> ET.Element:
+    """One of the report's tables. The report is an HTML page that is also well-formed
+    XML, so that it can be read here."""
+    table = ET.fromstring(page).find(f".//table[@id='{table_id}']")
+    assert table is not None, f"no {table_id} table"
+    return table
+
+
+def report_summary(page: str) -> dict[str, str]:
+    """The report's summary table: what was tested, where, and the result."""
+    rows = report_table(page, "summary").findall("tr")
+    return {tr.findtext("th", ""): tr.findtext("td", "") for tr in rows}
+
+
+def report_chunks(page: str) -> dict[str, list[str]]:
+    """A joined report's table of chunks, by chunk: the rest of each row."""
+    head, *body = report_table(page, "chunks").findall("tr")
+    rows = [[c.text or "" for c in tr] for tr in body]
+    return {r[0]: r[1:] for r in rows}
+
+
+def report_tests(page: str) -> dict:
+    """The report's Tests table, by test function: its file, what it checks, its table
+    of cases (header first) if any, its result, the result's classes, and the time."""
+    head, *body = report_table(page, "tests").findall("tr")
+    assert [th.text for th in head] == ["Test", "What it checks", "Result", "Time"]
+    rows = {}
+    for tr in body:
+        test, checks, result, time_s = tr.findall("td")
+        cases = checks.find("table")
+        rows[test.findtext("code", "")] = {
+            "file": test.findtext("span", ""),
+            "checks": (checks.text or "").strip(),
+            "cases": (
+                None
+                if cases is None
+                else [[c.text or "" for c in r] for r in cases.findall("tr")]
+            ),
+            "result": result.text,
+            "class": set(result.get("class", "").split()),
+            "time": time_s.text,
+        }
+    return rows
+
+
 def test_report_contents(repo):
-    """REPORT.md and report.xml record exactly what was tested, and every test's result
-    and time, with what it checks from its docstring."""
+    """Runs a dummy suite in a throwaway repo with --gte-report: REPORT.html records the
+    code and board tested, and one row per test function with its result, time and
+    docstring's first paragraph (as literal text), a parametrized test's cases in a
+    table within it.
+
+    report.xml lists every case.
+
+    The machinery is from issue #41; these tests need no board."""
     touch_test_file(repo)
     (repo / "docs/notes.md").write_text("unstaged edit\n")  # left unstaged on purpose
     parent = git(repo, "rev-parse", "--short=12", "HEAD").stdout.strip()
@@ -139,27 +203,47 @@ def test_report_contents(repo):
         text=True,
         env=clean_env(),
     )
-    md = (out / "REPORT.md").read_text()
-    assert "| Result | 1 passed, 1 failed, 1 skipped, 1 xfailed |" in md
-    assert f"| Parent commit | {parent} |" in md
-    assert "| Staged changes | sha256:" in md
-    assert "| Unstaged changes in working tree | yes |" in md
-    assert "| Firmware version | TESTVER |" in md
-    assert "| Board serial (STM32 UID) | TESTSERIAL |" in md
-    assert "| IO Board | not fitted |" in md
-    assert "| Instrument Board | not fitted |" in md
-    assert "| Test | What it checks | Result | Time |" in md
+    md = (out / "REPORT.html").read_text()
+    assert md.startswith("<!DOCTYPE html>")
+    s = report_summary(md)
+    assert s["Result"] == "2 passed, 2 failed, 1 skipped, 1 xfailed"
+    assert s["Parent commit"] == parent
+    assert s["Staged changes"].startswith("sha256:")
+    assert s["Unstaged changes in working tree"] == "yes"
+    assert s["Firmware version"] == "TESTVER"
+    assert s["Board serial (STM32 UID)"] == "TESTSERIAL"
+    assert s["IO Board"] == s["Instrument Board"] == "not fitted"
+    rows = report_tests(md)
+    assert list(rows) == ["test_pass", "test_fail", "test_skip", "test_xfail"] + [
+        "test_cases"
+    ]
     for name, checks, result in [
-        ("test_pass", r"Keeps &lt;a> &#124; \*b\* and c\_d.", "passed"),
+        ("test_pass", "Keeps <a> | *b* and c_d.", "passed"),
         ("test_fail", "", "failed"),
         ("test_skip", "", "skipped"),
         ("test_xfail", "", "xfailed"),
     ]:
-        row = f"| `hardware_tests/test_dummy.py::{name}` | {checks} | {result} | "
-        assert row in md
+        assert (rows[name]["checks"], rows[name]["result"]) == (checks, result)
+        assert rows[name]["class"] == {result, "nowrap"}
+        assert rows[name]["file"] == "test_dummy.py"
+        assert rows[name]["cases"] is None
+        assert re.fullmatch(r"\d+\.\d\d s", rows[name]["time"])
+    assert "Keeps &lt;a&gt; | *b* and c_d." in md  # literal text, as HTML
+    # A parametrized test is one row, with its cases in a table in what it checks.
+    cases = rows["test_cases"]
+    assert (cases["checks"], cases["result"]) == ("Tries each n.", "1 passed, 1 failed")
+    assert cases["class"] == {"failed", "nowrap"}  # the worst of its cases
+    header, one, two = cases["cases"]
+    assert header == ["Case", "Value", "Expected", "Result", "Time"]
+    assert one[:4] == ["one", "1", "passes", "passed"]
+    assert two[:4] == ["two", "2 * 1", "fails", "failed"]
+    assert re.fullmatch(r"\d+\.\d\d s", one[4])
+    assert "test_cases[" not in md
     assert "Not in the report" not in md
     cases = ET.parse(out / "report.xml").getroot().iter("testcase")
     assert sorted(c.get("name", "") for c in cases) == [
+        "test_cases[one]",
+        "test_cases[two]",
         "test_fail",
         "test_pass",
         "test_skip",
@@ -168,59 +252,58 @@ def test_report_contents(repo):
 
 
 def test_hook_never_blocks(repo):
-    """A failing test never blocks the commit, and the report is part of that same
-    commit."""
+    """Commits a change to a dummy failing suite through the pre-commit hook: the commit
+    goes through, and the report, showing the failures, is part of that same commit."""
     touch_test_file(repo)
     r = commit(repo, "change a test", hook_env(GTE_HOOK_HARDWARE="present"))
     assert r.returncode == 0, r.stderr
     assert git(repo, "log", "-1", "--format=%s").stdout.strip() == "change a test"
     files = committed_files(repo)
-    assert "hardware_tests/REPORT.md" in files
+    assert REPORT in files
     assert "hardware_tests/report.xml" in files
-    assert "1 failed" in (repo / "hardware_tests/REPORT.md").read_text()
+    assert "2 failed" in report_summary((repo / REPORT).read_text())["Result"]
 
 
 def test_hook_skips_docs_only(repo):
-    """A commit that stages only docs runs nothing and leaves the report alone."""
+    """Commits a change to docs only through the pre-commit hook: nothing runs, and the
+    report is left as it was."""
     touch_test_file(repo)
     commit(repo, "first", hook_env(GTE_HOOK_HARDWARE="present"))
-    before = (repo / "hardware_tests/REPORT.md").read_text()
+    before = (repo / REPORT).read_text()
     (repo / "docs/notes.md").write_text("docs only\n")
     git(repo, "add", "docs/notes.md")
     r = commit(repo, "docs", hook_env(GTE_HOOK_HARDWARE="present"))
     assert r.returncode == 0, r.stderr
     assert committed_files(repo) == ["docs/notes.md"]
-    assert (repo / "hardware_tests/REPORT.md").read_text() == before
+    assert (repo / REPORT).read_text() == before
 
 
 def test_hook_no_hardware(repo):
-    """With no STLINK-V3 the commit still goes through and the report says why nothing
-    ran."""
+    """Commits through the pre-commit hook with no STLINK-V3 attached: the commit goes
+    through, and the committed report says "not run: no hardware attached"."""
     touch_test_file(repo)
     r = commit(repo, "no board", hook_env(GTE_HOOK_HARDWARE="absent"))
     assert r.returncode == 0, r.stderr
-    assert (
-        "| Result | not run: no hardware attached |"
-        in (repo / "hardware_tests/REPORT.md").read_text()
-    )
-    assert "hardware_tests/REPORT.md" in committed_files(repo)
+    result = report_summary((repo / REPORT).read_text())["Result"]
+    assert result == "not run: no hardware attached"
+    assert REPORT in committed_files(repo)
 
 
 def test_hook_skip_env(repo):
-    """GTE_SKIP_TESTS=1 skips the suite on purpose, and the report says so."""
+    """Commits through the pre-commit hook with GTE_SKIP_TESTS=1: the suite isn't run,
+    and the committed report says "not run: skipped by GTE_SKIP_TESTS"."""
     touch_test_file(repo)
     r = commit(repo, "skip", hook_env(GTE_HOOK_HARDWARE="present", GTE_SKIP_TESTS="1"))
     assert r.returncode == 0, r.stderr
-    assert (
-        "| Result | not run: skipped by GTE_SKIP_TESTS |"
-        in (repo / "hardware_tests/REPORT.md").read_text()
-    )
-    assert "hardware_tests/REPORT.md" in committed_files(repo)
+    result = report_summary((repo / REPORT).read_text())["Result"]
+    assert result == "not run: skipped by GTE_SKIP_TESTS"
+    assert REPORT in committed_files(repo)
 
 
 def test_hook_pytest_missing(repo, tmp_path):
-    """When pytest can't start (say a worktree with no hardware_tests/.venv), the report
-    says the suite didn't run, never an earlier run's result."""
+    """Commits through the pre-commit hook with a Python that can't start pytest (as in
+    a worktree with no venv): the committed report says "not run: pytest did not start",
+    never an earlier run's result."""
     touch_test_file(repo)
     commit(repo, "first", hook_env(GTE_HOOK_HARDWARE="present"))
     no_pytest = tmp_path / "python"
@@ -230,10 +313,11 @@ def test_hook_pytest_missing(repo, tmp_path):
     env = clean_env(GTE_HOOK_PYTHON=str(no_pytest), GTE_HOOK_HARDWARE="present")
     r = commit(repo, "no pytest", env)
     assert r.returncode == 0, r.stderr
-    report = (repo / "hardware_tests/REPORT.md").read_text()
-    assert "| Result | not run: pytest did not start (exit 1) |" in report, report
+    report = (repo / REPORT).read_text()
+    result = report_summary(report)["Result"]
+    assert result == "not run: pytest did not start (exit 1)", report
     assert "passed" not in r.stdout, r.stdout
-    assert "hardware_tests/REPORT.md" in committed_files(repo)
+    assert REPORT in committed_files(repo)
 
 
 # ------------------------------------------------------------------------- rigs
@@ -277,9 +361,12 @@ BOOT = "GTE boot env=p0004-pcb-001_v1-test version=1"
 
 
 def test_watchdog_miss_split():
-    """A test's watchdog misses are its own only from its first boot on: what the UART
-    printed before that, and what that first boot reports from the record, happened
-    before the test started (issue #60)."""
+    """Splits made-up UART text into a test's own watchdog misses and earlier ones: only
+    what comes from the test's first boot on is the test's own; misses printed before
+    that boot, and what that boot reports from the reset record, are from before the
+    test started.
+
+    From issue #60."""
     assert watchdog_misses(f"{MISS}\n{BOOT}\n{LAST}\nok\n") == ([], [MISS, LAST])
     assert watchdog_misses(f"{BOOT}\n{MISS}\n{BOOT}\n{LAST}\n") == ([MISS, LAST], [])
     assert watchdog_misses(f"stale\n{BOOT}\nok\n") == ([], [])
@@ -287,8 +374,9 @@ def test_watchdog_miss_split():
 
 
 def test_rigs_found(sysfs):
-    """A rig is a hub with everything below it, on both halves of a USB 3 hub; devices
-    elsewhere, and the same port numbers on another controller, are not part of it."""
+    """Finds rigs in a fake sysfs: a rig is a hub with its STLINK and Ethernet adapter
+    below it, on both halves of a USB 3 hub, and devices elsewhere, or on the same ports
+    of another controller, are not part of it."""
     fake_rig(sysfs, "AAA")
     fake_rig(sysfs, "BBB", "3-2.1", "4-2.1")
     fake_rig(sysfs, "CCC", "1-2.4", "2-2.4")
@@ -303,7 +391,8 @@ def test_rigs_found(sysfs):
 
 
 def test_rigs_ambiguous(sysfs):
-    """Two STLINKs or two Ethernet adapters on one hub are refused, not guessed at."""
+    """Finds rigs in a fake sysfs with two Ethernet adapters, then two STLINKs, on one
+    hub: each is refused with an error, not guessed at."""
     fake_rig(sysfs, "AAA")
     (sysfs / "bus/usb/devices/2-2.1.1/2-2.1.1:1.0/net/second").mkdir()
     with pytest.raises(RuntimeError, match="Ethernet"):
@@ -407,15 +496,17 @@ def rig_suite(tmp_path, sysfs) -> RigSuite:
 
 
 def test_rig_taken(rig_suite):
-    """A run with hardware tests holds its rig by itself, and lets go after."""
+    """Runs a dummy hardware test: it takes the free rig by itself, and lets it go
+    after."""
     r = rig_suite("-k", "marked")
     assert r.returncode == 0 and "RIG AAA" in r.stdout, r.stdout + r.stderr
     assert not rig_suite.lock.exists()
 
 
 def test_rig_only_for_hardware(rig_suite):
-    """Tests that don't need the board take no rig, nor does listing tests. Code that
-    touches the board takes one even in a test that isn't marked."""
+    """Runs dummy tests while the only rig is taken: a test that doesn't need the board,
+    and listing tests, take no rig; code that touches the board takes one even in a test
+    that isn't marked as hardware."""
     with claimed(rig_suite.lock):
         r = rig_suite("-k", "plain", GTE_BENCH_WAIT_S="0")
         assert r.returncode == 0, r.stdout + r.stderr
@@ -425,8 +516,9 @@ def test_rig_only_for_hardware(rig_suite):
 
 
 def test_rig_busy(rig_suite):
-    """While someone else has the only rig, nothing runs: the run ends after the wait,
-    failing, and says who has it."""
+    """Runs dummy hardware tests while someone else holds the only rig: nothing runs,
+    and the run ends after the wait, failing with the busy exit code, saying who has the
+    rig."""
     with claimed(rig_suite.lock):
         for which in ("marked", "guarded"):
             r = rig_suite("-k", which, GTE_BENCH_WAIT_S="1")
@@ -437,7 +529,8 @@ def test_rig_busy(rig_suite):
 
 
 def test_rig_waits(rig_suite):
-    """It starts as soon as a rig is free."""
+    """Runs a dummy hardware test while the rig is held for 3 s more: it waits and
+    starts as soon as the rig is free."""
     with claimed(rig_suite.lock):
         threading.Timer(3, rig_suite.lock.unlink, kwargs={"missing_ok": True}).start()
         start = time.time()
@@ -447,13 +540,14 @@ def test_rig_waits(rig_suite):
 
 
 def test_rig_wait_fits():
-    """The wait outlasts a whole chunk, and a full wait and then a chunk at its limit
-    stay under the 2 h a background command may run."""
+    """Compares the rig wait with the chunk limit: the wait outlasts a whole chunk, and
+    a full wait plus a chunk at its limit stays under the 2 h a background command may
+    run."""
     assert gte_chunks.LIMIT_MIN < rigs.WAIT_S / 60 < 120 - gte_chunks.LIMIT_MIN
 
 
 def test_rig_killed(rig_suite):
-    """A run that is killed leaves its rig free."""
+    """Kills a dummy run that holds the rig: the rig is free for the next run."""
     p = rig_suite.holding(30)
     p.kill()
     p.wait()
@@ -462,8 +556,8 @@ def test_rig_killed(rig_suite):
 
 
 def test_rig_random(rig_suite, sysfs):
-    """With several rigs free, which one a run gets is random, and a busy one is never
-    taken."""
+    """Runs dummy hardware tests with two of three rigs free: runs get either free rig,
+    at random, and never the busy one."""
     fake_rig(sysfs, "BBB", "3-2.1", "4-2.1")
     fake_rig(sysfs, "CCC", "1-2.4", "2-2.4")
     with claimed(rig_suite.lock):
@@ -477,14 +571,16 @@ def test_rig_random(rig_suite, sysfs):
 
 
 def test_rig_inherited(rig_suite):
-    """Under "rigs.py run", it uses the rig it was given: no waiting for itself."""
+    """Runs a dummy hardware test under "rigs.py run": it uses the rig it was given,
+    without waiting for itself."""
     tool = (sys.executable, str(HERE / "rigs.py"), "run", "--")
     r = rig_suite("-k", "marked", prefix=tool, GTE_BENCH_WAIT_S="1")
     assert r.returncode == 0, r.stdout + r.stderr
 
 
 def test_rig_tool(rig_suite):
-    """rigs.py run gives its command the rig's STLINK, and gives up like pytest."""
+    """Runs a command under "rigs.py run": it gets the rig's STLINK serial number, and
+    with the rig busy it gives up with the busy exit code, as pytest does."""
     tool = [sys.executable, str(HERE / "rigs.py"), "run", "--"]
     show = [sys.executable, "-c", "import os; print(os.environ['GTE_STLINK'])"]
     env = rig_suite.env(GTE_BENCH_WAIT_S="1")
@@ -515,8 +611,9 @@ def claim_suite(rig_suite: RigSuite) -> str:
 
 
 def test_suite_claim(rig_suite):
-    """A suite claim holds the rig from claim to release: its runs use it, one after
-    another, and nobody else gets it in between, even with no run going."""
+    """Claims a rig for a suite and runs dummy tests with and without the claim's token:
+    the suite's runs use the rig, one after another, nobody else gets it even with no
+    run going, and after release it is free."""
     token = claim_suite(rig_suite)
     for _ in range(2):
         r = rig_suite("-k", "marked", GTE_RIG_CLAIM=token, GTE_BENCH_WAIT_S="1")
@@ -533,8 +630,9 @@ def test_suite_claim(rig_suite):
 
 
 def test_suite_runs_one_at_a_time(rig_suite):
-    """A second run of the same suite waits for the first to end, and a run of the
-    suite that is killed leaves the rig to the suite, not to anyone else."""
+    """Starts two runs of one suite claim at once, then kills one: the second waits for
+    the first to end, and a killed run leaves the rig to the suite, not to anyone else.
+    """
     token = claim_suite(rig_suite)
     p = rig_suite.holding(3, GTE_RIG_CLAIM=token)
     start = time.time()
@@ -551,8 +649,8 @@ def test_suite_runs_one_at_a_time(rig_suite):
 
 
 def test_suite_claim_lapses(rig_suite):
-    """A suite claim with no run under it lapses, and its token then fails, saying
-    why, rather than taking another rig."""
+    """Lets a suite claim with no run under it lapse: another run then gets the rig, and
+    the claim's token fails, saying no rig has that claim."""
     token = claim_suite(rig_suite)
     time.sleep(1.5)
     r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="1", GTE_RIG_LAPSE_S="1")
@@ -562,8 +660,8 @@ def test_suite_claim_lapses(rig_suite):
 
 
 def test_suite_lapse_after_killed_run(rig_suite):
-    """A run under a suite claim keeps the claim fresh while it runs, so if it is
-    killed, the claim lapses only the lapse time after that, not after its start."""
+    """Kills a run under a suite claim 4 s in, with a 2 s lapse time: the claim is still
+    held straight after, as the run kept it fresh, and lapses 2 s later."""
     token = claim_suite(rig_suite)
     p = rig_suite.holding(30, GTE_RIG_CLAIM=token, GTE_RIG_LAPSE_S="2")
     time.sleep(4)  # longer than the lapse
@@ -577,7 +675,8 @@ def test_suite_lapse_after_killed_run(rig_suite):
 
 
 def test_suite_release_refused(rig_suite):
-    """Release needs the suite's token, and refuses while one of its runs is going."""
+    """Tries to release a suite claim with the wrong token, and while one of its runs is
+    going: both are refused; the right token with no run going releases it."""
     token = claim_suite(rig_suite)
     assert rigs_tool(rig_suite, "release", "wrong").returncode == 1
     tool = [sys.executable, str(HERE / "rigs.py"), "run", "--"]
@@ -593,8 +692,9 @@ def test_suite_release_refused(rig_suite):
 
 
 def test_hook_bench_busy(repo, tmp_path, sysfs):
-    """While other runs hold every rig, the hook's pytest waits, then the report says
-    "not run: bench busy"; the commit still goes through."""
+    """Commits through the pre-commit hook while another run holds every rig: the hook's
+    pytest waits, then gives up, the commit goes through, and the report says "not run:
+    bench busy"."""
     tests = repo / "hardware_tests"
     (tests / "conftest.py").write_text(
         DUMMY_CONFTEST.replace("['gte_report']", "['gte_report', 'rigs']")
@@ -613,8 +713,9 @@ def test_hook_bench_busy(repo, tmp_path, sysfs):
     with claimed(tmp_path / "gte-rig-AAA.claim"):
         r = commit(repo, "busy", env)
     assert r.returncode == 0, r.stderr
-    report = (tests / "REPORT.md").read_text()
-    assert "| Result | not run: bench busy |" in report, report + r.stdout + r.stderr
+    report = (tests / "REPORT.html").read_text()
+    result = report_summary(report)["Result"]
+    assert result == "not run: bench busy", report + r.stdout + r.stderr
 
 
 # ----------------------------------------------------------------------- chunks
@@ -638,7 +739,15 @@ pytestmark = pytest.mark.core1
 def test_a():
     '''Checks a.'''
 @pytest.mark.parametrize('n', [1, 2])
-def test_b(n): assert n == 1 or os.environ.get('PASS_B')
+def test_b(n):
+    '''Checks b.
+
+    | Case | n |
+    |---|---|
+    | 1 | one |
+    | 2 | two |
+    '''
+    assert n == 1 or os.environ.get('PASS_B')
 def test_skip(): pytest.skip('dummy')
 """
 WEB_TESTS = """
@@ -689,14 +798,14 @@ def joined(repo: Path, *args: str) -> str:
     """The joined report."""
     r = chunk(repo, "--gte-merge", *args)
     assert r.returncode == 0, r.stdout + r.stderr
-    return (repo / "hardware_tests/REPORT.md").read_text()
+    return (repo / REPORT).read_text()
 
 
 def refused(repo: Path, why: str, *args: str):
     """The merge is refused, saying why, and writes no report."""
     r = chunk(repo, "--gte-merge", *args)
     assert r.returncode != 0 and why in r.stdout + r.stderr, r.stdout + r.stderr
-    assert not (repo / "hardware_tests/REPORT.md").exists()
+    assert not (repo / REPORT).exists()
 
 
 def saved(repo: Path, name: str) -> Path:
@@ -713,8 +822,8 @@ def pytest_collection_finish(session):
 
 
 def test_chunks_cover_everything(tmp_path):
-    """Every test of the real suite is in exactly one chunk, and a name's chunks are
-    numbered from 1 without gaps."""
+    """Lists the real suite's chunk marks: every test is in exactly one chunk, and each
+    name's chunks are numbered from 1 with no gaps."""
     (tmp_path / "print_marks.py").write_text(PRINT_MARKS)
     r = subprocess.run(
         [sys.executable, "-m", "pytest", "--collect-only", "-q", "hardware_tests"]
@@ -741,7 +850,15 @@ def test_chunks_cover_everything(tmp_path):
     ids=["none", "two", "unknown"],
 )
 def test_chunk_mark_required(chunk_repo, marks):
-    """A test with no chunk mark, two, or an unknown one stops the collection."""
+    """Adds a dummy test with the chunk marks below: collection stops, saying a test
+    needs exactly one chunk mark.
+
+    | Case | Chunk marks |
+    |---|---|
+    | none | none |
+    | two | core1 and web1 |
+    | unknown | cor1, which isn't a chunk |
+    """
     path = chunk_repo / "hardware_tests/test_more.py"
     path.write_text(f"import pytest\n{marks}\ndef test_more(): pass\n")
     r = chunk(chunk_repo)
@@ -749,7 +866,8 @@ def test_chunk_mark_required(chunk_repo, marks):
 
 
 def test_chunk_runs_its_own(chunk_repo):
-    """A chunk runs its tests only, and says where it saved its result."""
+    """Runs one chunk of a dummy suite: only its tests run, its result is saved as
+    complete, and the run says where it saved it."""
     r = chunk(chunk_repo, "--gte-chunk", "web1")
     assert r.returncode == 0 and "1 passed, 5 deselected" in r.stdout, r.stdout
     record = json.loads(saved(chunk_repo, "web1").read_text())
@@ -774,15 +892,29 @@ def test_chunk_runs_its_own(chunk_repo):
     ids=" ".join,
 )
 def test_chunk_whole_only(chunk_repo, args):
-    """Nothing narrower than a whole chunk, or a whole suite to join, is accepted."""
+    """Runs a chunk, or a merge, with the options below: each is refused as a usage
+    error, and nothing is saved.
+
+    | Case | Why it is refused |
+    |---|---|
+    | --gte-chunk web1 -k c | -k narrows the chunk |
+    | --gte-chunk web1 -m core1 | -m narrows it |
+    | --gte-chunk web1 -x | -x could stop it part-way |
+    | --gte-chunk web1 --no-flash | the firmware must be flashed |
+    | --gte-chunk web1 hardware_tests/test_web.py | a file narrows it |
+    | --gte-chunk web1 --gte-merge | a chunk and a merge at once |
+    | --gte-chunk web3 | no such chunk |
+    | --gte-chunk nothing1 | no such chunk |
+    | --gte-merge -k c | a merge is of the whole suite |
+    """
     r = chunk(chunk_repo, *args)
     assert r.returncode == pytest.ExitCode.USAGE_ERROR, r.stdout + r.stderr
     assert not list((chunk_repo / "hardware_tests").glob("logs/chunks/*.json"))
 
 
 def test_chunk_needs_staged(chunk_repo):
-    """With unstaged or untracked changes a chunk and a merge are refused, as the hash
-    wouldn't say what was tested."""
+    """Runs a chunk, and a merge, with an untracked file present: both are refused, as
+    the staged hash wouldn't say what was tested."""
     (chunk_repo / "new.txt").write_text("untracked")
     for option in (["--gte-chunk", "web1"], ["--gte-merge"]):
         r = chunk(chunk_repo, *option)
@@ -790,20 +922,34 @@ def test_chunk_needs_staged(chunk_repo):
 
 
 def test_merge(chunk_repo):
-    """The joined report and XML hold every test once, in the suite's order, with the
-    right counts, the chunks' rigs and Boards, and each test's description."""
+    """Runs a dummy suite's three chunks, one with another board serial, then joins
+    them: the joined report and XML hold every test once, in the suite's order, with the
+    right counts, each chunk's rig and Boards, each test's description, and the cases of
+    a parametrized test."""
     run_chunks(chunk_repo, ["web2", "core1"])
     run_chunks(chunk_repo, ["web1"], BOARD="BOARD2")
     md = joined(chunk_repo)
-    assert "| Result | 4 passed, 1 failed, 1 skipped |" in md
-    assert "| Joined from | 3 chunks, on 1 rig(s) |" in md
-    assert "| Unstaged changes in working tree | no |" in md
-    assert "| Firmware version | TESTVER |" in md
-    assert "| Board serial (STM32 UID) | BOARD1, BOARD2 |" in md
-    assert re.search(r"\| web1 \| none \| BOARD2 \|.* 1 passed \| none \|", md)
-    assert "test_core.py::test_a` | Checks a. | passed |" in md
-    order = ["test_a", "test_b[1]", "test_b[2]", "test_skip", "test_c", "test_d"]
-    assert re.findall(r"`hardware_tests/\S+::(\S+)`", md) == order
+    s = report_summary(md)
+    assert s["Result"] == "4 passed, 1 failed, 1 skipped"
+    assert s["Joined from"] == "3 chunks, on 1 rig(s)"
+    assert s["Unstaged changes in working tree"] == "no"
+    assert s["Firmware version"] == "TESTVER"
+    assert s["Board serial (STM32 UID)"] == "BOARD1, BOARD2"
+    web1 = report_chunks(md)["web1"]
+    assert web1[:2] == ["none", "BOARD2"] and web1[-2:] == ["1 passed", "none"]
+    rows = report_tests(md)
+    assert list(rows) == ["test_a", "test_b", "test_skip", "test_c", "test_d"]
+    assert (rows["test_a"]["checks"], rows["test_a"]["result"]) == (
+        "Checks a.",
+        "passed",
+    )
+    b = rows["test_b"]
+    assert (b["checks"], b["result"]) == ("Checks b.", "1 passed, 1 failed")
+    assert [r[:3] for r in b["cases"]] == [
+        ["Case", "n", "Result"],
+        ["1", "one", "passed"],
+        ["2", "two", "failed"],
+    ]
     xml = chunk_repo / "hardware_tests/report.xml"
     (suite,) = ET.parse(xml).getroot().iter("testsuite")
     got = [suite.get(k) for k in ("tests", "failures", "errors", "skipped")]
@@ -812,7 +958,8 @@ def test_merge(chunk_repo):
 
 
 def test_merge_refuses_missing(chunk_repo):
-    """Refused with no results, with a chunk missing, and with one cut short."""
+    """Joins with no results, with a chunk missing, and with one cut short: each is
+    refused, saying which chunk, and no report is written."""
     refused(chunk_repo, "core1 has not been run")
     run_chunks(chunk_repo, ["core1", "web1"])
     refused(chunk_repo, "web2 has not been run")
@@ -821,7 +968,8 @@ def test_merge_refuses_missing(chunk_repo):
 
 
 def test_merge_refuses_other_code(chunk_repo):
-    """Refused for a chunk run on other staged changes, or on another parent commit."""
+    """Joins chunks run before the staged changes, or the parent commit, changed: each
+    is refused, saying which chunk was run on other code."""
     run_chunks(chunk_repo)
     (chunk_repo / "docs/notes.md").write_text("changed\n")
     git(chunk_repo, "add", ".")
@@ -832,7 +980,8 @@ def test_merge_refuses_other_code(chunk_repo):
 
 
 def test_merge_refuses_changed_while_running(chunk_repo):
-    """A chunk during which the code changed doesn't count."""
+    """Changes a test file while a chunk runs, then joins: that chunk's result is marked
+    code-changed, and the join is refused."""
     run_chunks(chunk_repo, ["core1", "web1"])
     chunk(chunk_repo, "--gte-chunk", "web2", TOUCH="1")
     record = json.loads(saved(chunk_repo, "web2").read_text())
@@ -842,21 +991,23 @@ def test_merge_refuses_changed_while_running(chunk_repo):
 
 
 def test_merge_refuses_firmware(chunk_repo):
-    """Refused if the chunks ran different firmware versions."""
+    """Joins chunks run with different firmware versions: it is refused."""
     run_chunks(chunk_repo, ["core1", "web1"])
     run_chunks(chunk_repo, ["web2"], FW="OTHER")
     refused(chunk_repo, "different firmware versions")
 
 
 def test_merge_refuses_options(chunk_repo):
-    """Refused if only some chunks ran with --manual."""
+    """Joins chunks of which only one ran with --manual: it is refused, saying the
+    options differ."""
     run_chunks(chunk_repo, ["core1", "web1"])
     assert chunk(chunk_repo, "--gte-chunk", "web2", "--manual").returncode == 0
     refused(chunk_repo, "different options")
 
 
 def test_merge_refuses_wrong_tests(chunk_repo):
-    """Refused if a test is in no chunk's results, or in two, or isn't in the suite."""
+    """Edits a chunk's saved results so a test is repeated, isn't in the suite, or is
+    missing: each join is refused, saying which."""
     run_chunks(chunk_repo)
     path = saved(chunk_repo, "web1")
     record = json.loads(path.read_text())
@@ -873,7 +1024,8 @@ def test_merge_refuses_wrong_tests(chunk_repo):
 
 
 def test_merge_refuses_long(chunk_repo):
-    """Refused, saying which to split, if a chunk took longer than the limit."""
+    """Edits a chunk's saved time to just over the 58 min limit and joins: it is
+    refused, saying which chunk to split."""
     run_chunks(chunk_repo)
     path = saved(chunk_repo, "web1")
     record = json.loads(path.read_text())
@@ -883,20 +1035,22 @@ def test_merge_refuses_long(chunk_repo):
 
 
 def test_merge_latest_attempt(chunk_repo):
-    """A chunk run again counts as it was the last time, and the report lists what came
-    before."""
+    """Runs a chunk again and cuts another short, then joins: each chunk counts as its
+    last complete run, and the Chunks table lists the earlier attempts."""
     run_chunks(chunk_repo)
     run_chunks(chunk_repo, ["core1"], PASS_B="1")
     assert chunk(chunk_repo, "--gte-chunk", "web2", EXIT="1").returncode == 9
     md = joined(chunk_repo)
-    assert "| Result | 5 passed, 1 skipped |" in md
-    before = "complete: 2 passed, 1 failed, 1 skipped |"
-    assert f"| 3 passed, 1 skipped | {before}" in md
-    assert "| 1 passed | cut short: - |" in md
+    assert report_summary(md)["Result"] == "5 passed, 1 skipped"
+    chunks = report_chunks(md)
+    before = "complete: 2 passed, 1 failed, 1 skipped"
+    assert chunks["core1"][-2:] == ["3 passed, 1 skipped", before]
+    assert chunks["web2"][-2:] == ["1 passed", "cut short: -"]
 
 
 def test_merge_other_directory(chunk_repo, tmp_path):
-    """Results made in another checkout are joined with --gte-results."""
+    """Moves a chunk's results to another directory and joins: it is refused, then
+    joined with --gte-results naming that directory."""
     run_chunks(chunk_repo)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
@@ -907,44 +1061,55 @@ def test_merge_other_directory(chunk_repo, tmp_path):
 
 
 def test_hook_uses_joined_report(chunk_repo):
-    """The hook commits a joined report of exactly what is staged, whatever its results
-    and even with no hardware or GTE_SKIP_TESTS, and runs nothing."""
+    """Joins a dummy suite's chunks and commits through the pre-commit hook with no
+    hardware and GTE_SKIP_TESTS set: the hook commits the joined report and XML
+    unchanged, and runs nothing."""
     run_chunks(chunk_repo)
     md = joined(chunk_repo)
     env = hook_env(GTE_HOOK_HARDWARE="absent", GTE_SKIP_TESTS="1")
     r = commit(chunk_repo, "joined", env)
     assert r.returncode == 0, r.stderr
-    assert {"hardware_tests/REPORT.md", "hardware_tests/report.xml"} <= set(
-        committed_files(chunk_repo)
-    )
-    assert (chunk_repo / "hardware_tests/REPORT.md").read_text() == md
+    assert {REPORT, "hardware_tests/report.xml"} <= set(committed_files(chunk_repo))
+    assert (chunk_repo / REPORT).read_text() == md
 
 
 @pytest.mark.parametrize("why", ["staged", "unstaged", "parent", "not joined"])
 def test_hook_refuses_other_report(chunk_repo, why):
-    """A report of other changes or another parent, with unstaged changes about, or
-    that isn't a joined one: the hook runs the suite, as if there were none."""
+    """Joins a dummy suite's chunks, then makes the report not match what is committed,
+    as below, and commits: the hook runs the suite itself, as if there were no joined
+    report.
+
+    | Case | Why the joined report doesn't count |
+    |---|---|
+    | staged | other changes were staged after it |
+    | unstaged | there are unstaged changes |
+    | parent | it names another parent commit |
+    | not joined | it isn't a joined report |
+    """
     run_chunks(chunk_repo)
     md = joined(chunk_repo)
-    report = chunk_repo / "hardware_tests/REPORT.md"
+    report = chunk_repo / REPORT
     if why in ("staged", "unstaged"):
         (chunk_repo / "docs/notes.md").write_text("more\n")
     if why == "staged":
         git(chunk_repo, "add", "docs")
     if why == "parent":
-        report.write_text(re.sub(r"(Parent commit \| )\w+", r"\g<1>0000000", md))
+        parent = r"(<th>Parent commit</th><td>)\w+"
+        report.write_text(re.sub(parent, r"\g<1>0000000", md))
     if why == "not joined":
-        report.write_text(re.sub(r"\| Joined from .*\n", "", md))
+        report.write_text(re.sub(r"<tr><th>Joined from</th>.*\n", "", md))
     r = commit(chunk_repo, "other", hook_env(GTE_HOOK_HARDWARE="present"))
     assert r.returncode == 0, r.stderr
     assert "running the hardware test suite" in r.stdout + r.stderr
     md = report.read_text()
-    assert "Joined from" not in md and "4 passed, 1 failed, 1 skipped" in md
+    s = report_summary(md)
+    assert "Joined from" not in s and s["Result"] == "4 passed, 1 failed, 1 skipped"
 
 
 def test_openocd_and_ports_guarded():
-    """The real suite loads rigs.py, and everything that reaches the board (OpenOCD, the
-    UART and SCPI ports) takes a rig, and the first two use that rig's STLINK."""
+    """Reads conftest.py: the real suite loads rigs.py, and everything that reaches the
+    board (OpenOCD, the UART and SCPI ports) takes a rig, OpenOCD and the UART using
+    that rig's STLINK."""
     text = (HERE / "conftest.py").read_text()
     assert re.search(r"pytest_plugins = .*\"rigs\"", text)
     for where in ("def openocd(", "class UartCapture", "class Scpi"):
@@ -954,7 +1119,8 @@ def test_openocd_and_ports_guarded():
 
 
 def test_spikes_not_collected():
-    """The suite never collects the bring-up spikes."""
+    """Lists the real suite's tests: none of the bring-up spikes under bringup/ is
+    collected, though they still exist."""
     assert list(
         (REPO / "bringup").rglob("test_*.py")
     ), "expected the spikes to still exist under bringup/"
@@ -980,7 +1146,7 @@ def test_spikes_not_collected():
 
 
 def test_every_test_described():
-    """Every test has a docstring, which the report shows as what it checks."""
+    """Reads every test file: every test function has a docstring."""
     missing = [
         f"{path.name}::{node.name}"
         for path in sorted(HERE.glob("test_*.py"))
@@ -990,6 +1156,94 @@ def test_every_test_described():
         and not ast.get_docstring(node)
     ]
     assert not missing, f"no docstring: {missing}"
+
+
+BAD_DOCS = """
+import pytest
+def test_issue():
+    '''Fixed in #68.'''
+def test_question():
+    '''As agreed in Open Question 7.'''
+@pytest.mark.parametrize('n', [1, 2])
+def test_no_table(n):
+    '''Tries n.'''
+@pytest.mark.parametrize('n', [1, 2], ids=['a', 'b'])
+def test_not_case(n):
+    '''Tries n.
+
+    | Id | n |
+    |---|---|
+    | a | 1 |
+    | b | 2 |
+    '''
+@pytest.mark.parametrize('n', [1, 2, 3], ids=['a', 'b', 'c'])
+def test_bad_table(n):
+    '''Tries n.
+
+    | Case | n | Time |
+    |---|---|---|
+    | a | 1 | 1 s |
+    | a | 1 | 1 s |
+    | b | 2 |
+    | z | 9 | 1 s |
+    '''
+"""
+
+
+def doc_check(repo: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "hardware_tests"]
+        + ["-p", "no:cacheprovider", "--gte-doc-check"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        env=clean_env(),
+    )
+
+
+def test_doc_check_finds_problems(repo):
+    """Runs the docstring check (--gte-doc-check) on dummy tests with bad docstrings: it
+    names each first paragraph that refers to an issue or a plan's question, and each
+    fault in a parametrized test's case table (missing, no Case column, a Result or Time
+    column, a case missing or repeated, a wrong-width row, a row for no case).
+
+    The phrases it looks for are "#" with an issue number and "open" "question"
+    together."""
+    (repo / "hardware_tests/test_bad.py").write_text(BAD_DOCS)
+    r = doc_check(repo)
+    out = r.stdout + r.stderr
+    assert r.returncode != 0, out
+    test = "hardware_tests/test_bad.py::"
+    for problem in [
+        "test_issue: the first paragraph refers to #68",
+        "test_question: the first paragraph refers to Open Question",
+        "test_no_table: no table of cases",
+        "test_not_case: the table's first column is Id, not Case",
+        "test_bad_table: the table has a Time column, which the report adds",
+        "test_bad_table: case a has 2 rows",
+        "test_bad_table: row b has 2 cells, not 3",
+        "test_bad_table: no row for case c",
+        "test_bad_table: row z is not a case",
+    ]:
+        assert test + problem in out, out
+    assert "9 docstring problems" in out, out
+
+
+def test_doc_check_passes(repo):
+    """Runs the docstring check on good dummy tests, one mentioning the colour #080808:
+    it passes, not taking the colour for an issue number."""
+    (repo / "hardware_tests/test_colour.py").write_text(
+        "def test_colour():\n    '''The background is #080808, the title #e1970c.'''\n"
+    )
+    r = doc_check(repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_every_test_documented():
+    """Runs the docstring check on the real suite: every test's first paragraph stands
+    alone, and every parametrized test has a table of exactly its cases."""
+    r = doc_check(REPO)
+    assert r.returncode == 0, r.stdout + r.stderr
 
 
 def python_files() -> list[str]:
@@ -1005,8 +1259,8 @@ def python_files() -> list[str]:
 
 
 def test_python_style():
-    """All of the repo's Python is black-formatted, passes flake8 (max line 88) and
-    pyright, and pyrightconfig.json names no missing paths."""
+    """Checks all of the repo's Python: it is black-formatted, passes flake8 (lines up
+    to 88) and pyright, and pyrightconfig.json names no missing paths."""
     files = python_files()
     venv_bin = Path(sys.executable).parent
     black = subprocess.run(
@@ -1081,10 +1335,12 @@ ICON_GLYPHS = {
 
 
 def test_icon_font_committed():
-    """The committed icon font (issue #71) holds exactly the seven Font Awesome 5
-    glyphs, at 12 px and 4 bpp, made by the pinned lv_font_conv from the Font
-    Awesome file of the LVGL version platformio.ini uses; the UI Service draws each
-    of them."""
+    """Reads the committed icon font and its script: it holds exactly the seven Font
+    Awesome 5 icons, at 12 px and 4 bpp, made by the pinned lv_font_conv from the Font
+    Awesome file of the LVGL version in platformio.ini, and the UI Service draws each of
+    them.
+
+    The icon font is from issue #71."""
     font = (REPO / "lib/services/src/gte/icon_font_12.c").read_text()
     start = re.search(r"\.range_start = (\d+)", font)
     offsets = re.search(r"unicode_list_0\[\] = \{([^}]*)\}", font)
@@ -1107,8 +1363,8 @@ def test_icon_font_committed():
 
 
 def test_cpp_style():
-    """Our C++ follows Google style: clang-format (Google) and a clean cpplint.
-    Anything inside an @scpi documentation block is exempt."""
+    """Checks our C++: it passes clang-format (Google style) and cpplint, except inside
+    @scpi documentation blocks."""
     files = cpp_files()
     assert "lib/services/src/gte/gte.cc" in files
     venv_bin = Path(sys.executable).parent
@@ -1142,10 +1398,11 @@ def test_cpp_style():
 
 
 def test_build_ignores_outer_git(monkeypatch):
-    """Builds run PlatformIO without the outer git's GIT_* variables. Under the
-    pre-commit hook, git sets GIT_INDEX_FILE (and in a worktree GIT_DIR); a build
-    that installs a git-pinned library (the Vrekrer SCPI parser) would otherwise clone
-    into the commit's own index and break the commit (issue #50)."""
+    """Starts a build with GIT_INDEX_FILE and GIT_DIR set, as the pre-commit hook has
+    them: PlatformIO is run without them, so a library it clones can't break the commit.
+
+    Found in issue #50, where the Vrekrer SCPI parser was cloned into the commit's
+    index."""
     import conftest
 
     seen = {}
@@ -1195,9 +1452,11 @@ def nmcli_env(tmp_path, monkeypatch):
 
 
 def test_take_down_refused(nmcli_env):
-    """nmcli can return 0 although polkit refused it and the profile stayed up; the
-    tests then fail later on a DHCP lease timeout, like a firmware fault (issue #79).
-    take_down() checks, and fails at once naming the host network."""
+    """Takes the bench network profile down with a fake nmcli that reports success but
+    leaves it up: take_down() fails at once, naming the host network and showing nmcli's
+    output, rather than letting a test fail later on a DHCP timeout.
+
+    nmcli can return 0 when polkit refused it (issue #79)."""
     nmcli_env.setenv("STATE", "activated")
     with pytest.raises(pytest.fail.Exception) as failed:
         take_down("bench-profile")
@@ -1208,7 +1467,9 @@ def test_take_down_refused(nmcli_env):
 
 
 def test_take_down_unknown_state(nmcli_env):
-    """If nmcli can't say what state the profile is in, that isn't taken as down."""
+    """Takes the bench network profile down with a fake nmcli that can't say the
+    profile's state: take_down() fails, showing nmcli's error, rather than taking it as
+    down."""
     nmcli_env.setenv("SHOW_EXIT", "10")
     with pytest.raises(pytest.fail.Exception) as failed:
         take_down("bench-profile")
@@ -1218,5 +1479,6 @@ def test_take_down_unknown_state(nmcli_env):
 
 
 def test_take_down(nmcli_env):
-    """Once the profile is really down, take_down() lets the test go on."""
+    """Takes the bench network profile down with a fake nmcli that really takes it down:
+    take_down() returns and the test goes on."""
     take_down("bench-profile")

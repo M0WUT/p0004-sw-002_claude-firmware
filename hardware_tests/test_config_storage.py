@@ -101,8 +101,11 @@ def wait_started(u):
 
 
 def test_values_persist(scpi_board):
-    """Values set over SCPI, including Log levels, survive a reset. Blocks span
-    pages and start mid-page, exercising the driver."""
+    """With the real EEPROM, sets values in two Services over SCPI (including a log
+    level) and resets the board: every value reads back the same, through config blocks
+    that span EEPROM pages and start mid-page.
+
+    Config storage is from issue #43."""
     set_values(scpi_board)
     s = scpi_board(env=TEST_ENV, config=None)
     assert count(s) == "20"
@@ -113,8 +116,9 @@ def test_values_persist(scpi_board):
 
 
 def test_format_matches_sw001(scpi_board):
-    """The stored bytes (re-read from the chip at boot) follow docs/eeprom.md,
-    checked by an independent model."""
+    """Sets values, resets, and reads the stored config over SWD (as re-read from the
+    chip at boot): its layout follows docs/eeprom.md, checked by a separate model in the
+    test, with every CRC right and the values where they should be."""
     set_values(scpi_board)
     scpi_board(env=TEST_ENV, config=None)
     blocks = parse(image())
@@ -130,7 +134,9 @@ def test_format_matches_sw001(scpi_board):
 
 
 def test_block_grows_and_shifts(scpi_board):
-    """A block that grows is reallocated by shifting; the others keep their data."""
+    """Stores values, then boots firmware whose TEST_AUX block is 40 bytes bigger: the
+    block grows, a block after it moves up by 40 bytes, and every value reads back the
+    same."""
     set_values(scpi_board)
     before = parse(image())
     s = scpi_board(env=TEST_V2_ENV, config=None)
@@ -143,14 +149,16 @@ def test_block_grows_and_shifts(scpi_board):
 
 
 def test_eeprom_full_fatal(run_scenario, uart):
-    """A config too big for the EEPROM is a Fatal Error naming the Service."""
+    """Boots a test scenario whose config is too big for the EEPROM: the board stops
+    with Fatal Error 20 "Config EEPROM full", naming the Service (TEST_BIG)."""
     with pytest.raises(pytest.fail.Exception):
         run_scenario("eeprom_full")  # never reaches "Test scenario"
     uart.wait_for(r"\[ConfigStorage\]\s*\tERROR\t20\tConfig EEPROM full: TEST_BIG$", 2)
 
 
 def test_stale_application_block_ignored(scpi_board, run_scenario):
-    """A block for a ServiceId no longer registered stays, ignored."""
+    """Stores values, then boots with no Application registered: the Application's and
+    TEST_AUX's blocks stay in the EEPROM, ignored."""
     set_values(scpi_board)
     u = run_scenario("no_app", config=None)
     u.wait_for(r"No Application$", 5)
@@ -163,7 +171,9 @@ def test_stale_application_block_ignored(scpi_board, run_scenario):
 
 
 def test_migration_chain(scpi_board):
-    """A version 1 block loads in version 2 firmware through the 1->2 hook."""
+    """Stores version 1 config, then boots firmware whose blocks are version 2: each
+    block goes through its 1 to 2 migration step (offset becomes 2 x count, a tag is
+    set) and is saved as version 2."""
     set_values(scpi_board)
     s = scpi_board(env=TEST_V2_ENV, config=None)
     assert s.parameter(APP_NAME, "offset") == "40", "1->2 hook sets 2 x count"
@@ -172,7 +182,9 @@ def test_migration_chain(scpi_board):
 
 
 def test_missing_migration_fatal(run_scenario, uart):
-    """No 1->2 step: a Fatal Error naming the Service and the Soft Keys 1+4 fix."""
+    """Stores version 1 config, then boots firmware with no 1 to 2 migration step: the
+    board stops with Fatal Error 21, naming the Service and how to fix it (hold Soft
+    Keys 1 and 4 at power-on to Factory Reset)."""
     u = run_scenario("normal")
     wait_started(u)
     with pytest.raises(pytest.fail.Exception):
@@ -185,7 +197,8 @@ def test_missing_migration_fatal(run_scenario, uart):
 
 
 def test_downgrade_fatal(run_scenario, uart):
-    """Version 2 data in version 1 firmware is a Fatal Error."""
+    """Stores version 2 config, then boots version 1 firmware: the board stops with
+    Fatal Error 21 saying the stored version is 2 and the firmware's 1."""
     u = run_scenario("normal", env=TEST_V2_ENV)
     wait_started(u)
     with pytest.raises(pytest.fail.Exception):
@@ -209,7 +222,9 @@ def boot_to_prompt(scpi_board, uart, action: str) -> None:
 
 
 def test_blank_prompt(scpi_board, uart):
-    """Blank EEPROM: boot stops, prompt repeats every 2 s, no Service, no reset."""
+    """Boots with a blank EEPROM and watches the UART for 10 s: the boot stops before
+    any Service, the "Blank EEPROM detected" prompt repeats every 2 s, and the board
+    doesn't reset; holding Soft Key 4 for 3 s carries on."""
     boot_to_prompt(scpi_board, uart, "blank")
     time.sleep(10)
     prompts = uart.lines_matching(
@@ -227,7 +242,8 @@ def test_blank_prompt(scpi_board, uart):
 
 
 def test_corrupt_block_prompt(scpi_board, uart):
-    """A Service's CRC failure names that Service and says corrupt."""
+    """Boots with TEST_AUX's block corrupted: the prompt says TEST_AUX's config is
+    corrupt (CRC failed) and how to reset it, and holding Soft Key 4 for 3 s does so."""
     boot_to_prompt(scpi_board, uart, "corrupt_aux")
     uart.wait_for(
         r"\[ConfigStorage\]\s*\tERROR\t\tConfig for TEST_AUX corrupt \(CRC failed\)\. "
@@ -240,7 +256,8 @@ def test_corrupt_block_prompt(scpi_board, uart):
 
 
 def test_corrupt_table_prompt(scpi_board, uart):
-    """An allocation table CRC failure names the table."""
+    """Boots with the allocation table corrupted: the prompt says the table is corrupt
+    (CRC failed), and holding Soft Key 4 for 3 s re-initialises."""
     boot_to_prompt(scpi_board, uart, "corrupt_table")
     uart.wait_for(r"\tConfig allocation table corrupt \(CRC failed\)\.", 2)
     hold_keys(KEY4)
@@ -249,8 +266,9 @@ def test_corrupt_table_prompt(scpi_board, uart):
 
 
 def test_hold_key4_reinitialises(scpi_board, scpi_attach, uart):
-    """Holding Soft Key 4 for 3 s re-initialises only the failed block; a short
-    hold does nothing."""
+    """Boots with TEST_AUX's block corrupted and holds Soft Key 4, first for 1.5 s, then
+    3 s: the short hold does nothing; the long one resets TEST_AUX alone to its
+    defaults, and the Application keeps its stored values."""
     boot_to_prompt(scpi_board, uart, "corrupt_aux")
     hold_keys(KEY4)
     time.sleep(1.5)
@@ -271,8 +289,9 @@ def test_hold_key4_reinitialises(scpi_board, scpi_attach, uart):
 
 
 def test_factory_reset_keys_at_power_on(scpi_board, scpi_attach, uart):
-    """Soft Keys 1+4 held 5 s at boot: everything to defaults, stale blocks
-    reclaimed, restart. A 3 s hold cancels."""
+    """Stores values, holds Soft Keys 1 and 4 at reset for 3 s (cancelled, values kept),
+    then for 5 s with no Application registered: the Factory Reset sets everything to
+    defaults, removes the blocks of Services no longer registered, and restarts."""
     set_values(scpi_board)
 
     uart.clear()
@@ -316,7 +335,9 @@ def test_factory_reset_keys_at_power_on(scpi_board, scpi_attach, uart):
 
 
 def test_factory_reset_before_config_load(run_scenario, uart):
-    """Factory Reset still works when a migration Fatal Error would stop the boot."""
+    """Boots firmware whose missing migration stops the boot with Fatal Error 21, then
+    holds Soft Keys 1 and 4 at reset: the Factory Reset still works, and the board then
+    boots without the error."""
     u = run_scenario("normal")
     wait_started(u)
     with pytest.raises(pytest.fail.Exception):
@@ -334,7 +355,9 @@ def test_factory_reset_before_config_load(run_scenario, uart):
 
 
 def test_debug_eeprom_is_ram_only(scpi_board, uart):
-    """DEBUG_EEPROM: no prompt on a fresh board, values lost at every reset."""
+    """Boots the DEBUG_EEPROM build, sets values and resets: the boot says the config is
+    in RAM only, there is no prompt on a fresh board, and the values are lost at the
+    reset."""
     set_values(scpi_board, env=TEST_RAM_ENV, config=None)
     uart.wait_for(r"DEBUG_EEPROM: config is in RAM only, lost at every reset$", 2)
     s = scpi_board(env=TEST_RAM_ENV, config=None)
@@ -343,7 +366,8 @@ def test_debug_eeprom_is_ram_only(scpi_board, uart):
 
 
 def test_mac_untouched(scpi_board, scpi_attach, uart):
-    """The factory MAC reads the same before and after a Factory Reset."""
+    """Reads the MAC address over SCPI, does a Factory Reset (Soft Keys 1 and 4 at
+    reset) and reads it again: it is the same."""
     s = scpi_board(env=TEST_ENV)
     before = s.status("NETWORK", "mac")
     assert re.fullmatch(r'"[0-9A-F]{2}(:[0-9A-F]{2}){5}"', before), before
@@ -358,8 +382,9 @@ def test_mac_untouched(scpi_board, scpi_attach, uart):
 
 
 def test_fatal_record_logged_next_boot(scpi_board, run_scenario, uart):
-    """The fatal loop's polled-I2C record: the last Fatal Error is logged once
-    at the next boot."""
+    """Causes a Fatal Error over SCPI (TEST:FAT), then boots twice: the first boot logs
+    "Last Fatal Error: 1450 Test fatal error: boom (APPLICATION_TEST)" from CORE, and
+    the second doesn't."""
     s = scpi_board(env=TEST_ENV)
     s.check_queue_at_end = False
     s.write("TEST:FAT")
@@ -382,7 +407,8 @@ SOFT_KEY_PINS = (10, 12, 9, 14)  # Soft Keys 1-4: PE10, PE12, PE9, PE14
 
 
 def test_soft_key_pins(run_scenario):
-    """The Soft Key pins are inputs with pull-ups."""
+    """Reads GPIOE's registers over SWD: the four Soft Key pins (PE10, PE12, PE9, PE14)
+    are inputs with pull-ups."""
     u = run_scenario("normal")
     wait_started(u)
     out = openocd(
@@ -399,7 +425,8 @@ def test_soft_key_pins(run_scenario):
 
 @pytest.mark.manual
 def test_real_soft_keys(run_scenario):
-    """Manual: press Soft Keys 1-4 in turn when asked."""
+    """A person presses and releases Soft Keys 1 to 4 in turn when asked: each press and
+    release is logged on the UART."""
     u = run_scenario("normal")
     wait_started(u)
     for key in range(1, 5):

@@ -36,13 +36,16 @@ def tcp(net):
 
 
 def test_tcp_idn(net, tcp):
-    """*IDN? over TCP is the same as over USB."""
+    """Sends *IDN? over TCP port 5025: the answer is the same as over USB.
+
+    SCPI over TCP is from issue #46."""
     assert tcp.query("*IDN?") == net.idn
 
 
 def test_tcp_line_reader(tcp):
-    """LF and CRLF, empty lines, several lines in one segment, and a line split across
-    segments; every reply ends with exactly one LF."""
+    """Sends commands over TCP ending in LF and CRLF, empty lines, several lines in one
+    segment and one line split across two segments 0.5 s apart: every command runs, and
+    every reply ends with exactly one LF."""
     tcp.write("*OPC?", end="\r\n")
     assert tcp.read_line() == "1"
     tcp.write("\n\r\n*OPC?")
@@ -57,14 +60,17 @@ def test_tcp_line_reader(tcp):
 
 
 def test_tcp_overlong_line(tcp):
-    """An overlong line gives -363 and none of it runs."""
+    """Sends a line over TCP longer than the input buffer: it gives -363 and none of it
+    runs."""
     tcp.write("*ESE 1;" + " " * 300 + "*ESE 2")
     tcp.expect_error(-363)
     assert tcp.query("*ESE?") == "0"
 
 
 def test_tcp_long_reply(tcp):
-    """Over the W5500's 2 KiB socket buffer, read quickly and then slowly."""
+    """Asks over TCP for a reply longer than the W5500's 2 KiB socket buffer, first
+    reading it at once, then sending the request ten times and reading the replies 3 s
+    later: every reply arrives whole."""
     tcp.ok('DIAG:UNL "GTE-ENGINEERING"')
     line = ";".join([":DIAG:COMM:CAT?"] * 4)
     whole = tcp.query(line)
@@ -77,7 +83,8 @@ def test_tcp_long_reply(tcp):
 
 
 def test_tcp_soak(tcp):
-    """2,000 back-to-back queries, all correct."""
+    """Sends 2,000 queries back to back over TCP: every answer is right, and they take
+    under 60 s."""
     start = time.time()
     for i in range(2000):
         assert tcp.query(f"*ESE {i % 256};*ESE?") == str(i % 256)
@@ -85,7 +92,8 @@ def test_tcp_soak(tcp):
 
 
 def test_tcp_half_close(net):
-    """A client that sends and shuts its side (nc -N) still gets its replies."""
+    """Sends two queries over TCP and then shuts its sending side, as nc -N does: both
+    replies still arrive, and then the board closes the connection."""
     c = net.tcp()
     c.write("*OPC?\nSYST:VERS?")
     c.sock.shutdown(socket.SHUT_WR)
@@ -94,8 +102,8 @@ def test_tcp_half_close(net):
 
 
 def test_tcp_reconnect(net):
-    """50 connections, each straight after the last closes: no socket leaks, and none
-    refused."""
+    """Opens 50 TCP connections, each straight after the last closes, sending *OPC? on
+    each: none is refused, every one answers, and no errors are left in the queue."""
     for _ in range(50):
         c = TcpScpi(net.ip)
         assert c.query("*OPC?") == "1"
@@ -106,7 +114,8 @@ def test_tcp_reconnect(net):
 
 
 def test_pyvisa_socket(net):
-    """PyVISA opens the port as a TCPIP SOCKET resource."""
+    """Opens the board's SCPI port with PyVISA as a TCPIP SOCKET resource and sends
+    *IDN?: the answer is the same as over USB."""
     rm = pyvisa.ResourceManager("@py")
     inst = rm.open_resource(
         f"TCPIP::{net.ip}::{SCPI_PORT}::SOCKET",
@@ -121,7 +130,8 @@ def test_pyvisa_socket(net):
 
 
 def test_tcp_reboot(net, tcp, uart):
-    """SYST:REB over TCP: the connection closes, and TCP works after the restart."""
+    """Sends SYST:REB over TCP: the board closes the connection, restarts (reset reason
+    "software") with the same address, and answers over TCP again."""
     uart.clear()
     tcp.write("SYST:REB")
     assert tcp.closed_by_peer(3)

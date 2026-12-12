@@ -262,7 +262,12 @@ def drain_warnings(s, *codes: int):
 
 
 def test_parameters(scpi):
-    """#16's settings with their defaults; the password is Secret."""
+    """Reads HOME_ASSISTANT's Config Parameters over SCPI: they are the agreed settings,
+    with their defaults (off, no broker host, port 1883, prefix homeassistant, every 5
+    s), and the password can't be read back (-221).
+
+    The settings were agreed in #16; the HOME_ASSISTANT Service is from issue #53. The
+    broker is in the test."""
     s = scpi
     assert quoted_list(s.query(f'SYST:GTE:PAR:CAT? "{SERVICE}"')) == [
         "logLevel",
@@ -286,7 +291,8 @@ def test_parameters(scpi):
 
 
 def test_disabled(ha):
-    """Set up but not enabled: no connection at all."""
+    """Sets the test broker's host and port but leaves the export off, and waits 15 s:
+    there is no connection at all, and the connection Status Value reads "disabled"."""
     ha.set("brokerHost", f'"{host().ip}"')
     ha.set("brokerPort", str(ha.broker.port))
     time.sleep(15)
@@ -298,8 +304,9 @@ def test_disabled(ha):
 
 
 def test_connect(ha):
-    """CONNECT carries the client id, credentials, a keep-alive and the Last Will;
-    then `online` is published, retained."""
+    """Turns the export on and reads the test broker's CONNECT: it carries the client
+    id, the username and password, a 10 s keep-alive, a clean session and the Last Will
+    (offline, retained); then "online" is published, retained, and there is no error."""
     ha.enable()
     session = ha.connected()
     c = session.connect
@@ -317,7 +324,8 @@ def test_connect(ha):
 
 
 def test_keep_alive(ha):
-    """Nothing to publish for two keep-alive periods: PINGREQs keep it up."""
+    """Connects with nothing to publish for two 10 s keep-alive periods: PINGREQs keep
+    the one connection up."""
     ha.enable(interval=60)
     session = ha.connected()
     time.sleep(2 * KEEP_ALIVE + 2)
@@ -327,8 +335,9 @@ def test_keep_alive(ha):
 
 
 def test_refused(ha):
-    """A refused CONNECT is Warning 1201, retried no faster than every 5 s; once the
-    broker accepts, the Warning clears."""
+    """Has the test broker refuse the CONNECT (not authorised), then accept: the refusal
+    is Warning 1201, retries come no faster than every 5 s, and once the broker accepts
+    the Warning clears."""
     ha.broker.connack_code = NOT_AUTHORISED
     ha.enable()
     first = ha.broker.wait("a CONNECT", lambda: ha.broker.sessions, CONNECT_TIMEOUT)[0]
@@ -346,7 +355,9 @@ def test_refused(ha):
 
 
 def test_unreachable(ha):
-    """Nothing listening on the port is Warning 1202, and it keeps trying."""
+    """Turns the export on with nothing listening on the broker's port, then starts
+    listening: it is Warning 1202, it keeps trying, and it connects and clears the
+    Warning once the broker is there."""
     ha.broker.stop_listening()
     ha.enable(port=ha.broker.port)
     wait_connection(ha, "unreachable")
@@ -357,8 +368,8 @@ def test_unreachable(ha):
 
 
 def test_disabled_clears_warning(ha):
-    """Turning the export off clears its Warning: a broker that isn't used isn't
-    a problem."""
+    """With the broker unreachable (Warning 1202), turns the export off: the Warning
+    clears and the connection reads "disabled"."""
     ha.broker.stop_listening()
     ha.enable(port=ha.broker.port)
     wait_connection(ha, "unreachable")
@@ -370,8 +381,8 @@ def test_disabled_clears_warning(ha):
 
 
 def test_enable_needs_broker_host(scpi):
-    """With no broker host, turning the export on is refused (-221), and it
-    stays off."""
+    """Turns the export on with no broker host set: it is refused with -221 naming the
+    broker host, and stays off."""
     scpi.write(f'SYST:GTE:PAR "{SERVICE}","enabled",ON')
     _, text = scpi.expect_error(-221)
     assert "broker host" in text
@@ -379,8 +390,9 @@ def test_enable_needs_broker_host(scpi):
 
 
 def test_no_broker_host(ha):
-    """The broker host cleared while the export is on: Warning 1203 while it is
-    empty, and no connection. A host again connects and clears the Warning."""
+    """Clears the broker host while connected, then sets it again: while empty there is
+    no connection and Warning 1203; with a host again it connects and the Warning
+    clears."""
     ha.enable()
     first = ha.connected()
     ha.set("brokerHost", '""')
@@ -393,8 +405,8 @@ def test_no_broker_host(ha):
 
 
 def test_broker_hostname(ha):
-    """The broker host as a name, resolved through the bench DNS; the "broker"
-    Status Value gives the address in use."""
+    """If the bench network has DNS, gives the broker host as a name: it is looked up
+    and connects, and the broker Status Value gives the address in use."""
     if bench_dns() == "0.0.0.0":
         pytest.skip("the bench network has no DNS server")
     ha.enable()
@@ -407,9 +419,9 @@ def test_broker_hostname(ha):
 
 
 def test_discovery_complete(ha):
-    """One retained discovery message per Status Value and non-secret Config
-    Parameter of every Service but OSS_LICENCES, and nothing else. No two share an
-    id or a name."""
+    """Connects and reads the retained discovery messages: there is one per Status Value
+    and non-secret Config Parameter of every Service but OSS_LICENCES, and nothing else;
+    no two share an id or a name; and the entities Status Value counts them."""
     ha.enable()
     ha.connected()
     ids = [f"{ha.device}_{svc.lower()}_{fid}" for svc, _, fid in exported(ha.s)]
@@ -427,7 +439,10 @@ def test_discovery_complete(ha):
 
 
 def test_discovery_payload(ha):
-    """Every entity's name, ids, topics, icon and device; read-only."""
+    """Reads every discovery message: each entity's name is "<Service> · <Label>", with
+    its ids, topics, icon (a cog for a Config Parameter) and device (manufacturer M0WUT,
+    model and version the Instrument's, named after the hostname), and none can be
+    written to."""
     ha.enable()
     ha.connected()
     hostname = ha.net.par("hostname").strip('"')
@@ -459,8 +474,10 @@ def test_discovery_payload(ha):
 
 
 def test_entity_kinds(ha):
-    """Booleans are binary_sensors; temperatures have their unit, a device class and
-    a state class; Config Parameters have the cog icon and no device class."""
+    """Reads the discovery messages of chosen values: booleans are binary sensors;
+    temperatures have their unit, a device class and a state class; bytes have their
+    unit and class; and Config Parameters have the cog icon and no device or state
+    class."""
     ha.enable()
     ha.connected()
     warning = ha.entity("THERMAL", "warningTemperature")
@@ -487,8 +504,8 @@ def test_entity_kinds(ha):
 
 @pytest.mark.needs_boards("io")
 def test_power_and_fan_icons(ha):
-    """Voltage, current, power and fan speed icons (no such Sensors on LCD Board
-    v1)."""
+    """With an IO Board fitted, reads the discovery messages: voltage, current, power
+    and fan speed entities exist, each with its own icon."""
     ha.enable()
     ha.connected()
     seen = {e.config.get("unit_of_measurement") for e in ha.entities().values()}
@@ -502,8 +519,9 @@ def test_power_and_fan_icons(ha):
 
 
 def test_states_match_scpi(ha):
-    """Every entity's retained state is the value SCPI gives (temperatures in whole
-    degrees, booleans ON/OFF)."""
+    """With the temperature faked at 31.4 °C, connects and reads every entity's retained
+    state: each is the value SCPI gives (temperatures in whole degrees, so 31, booleans
+    ON or OFF)."""
     ha.s.ok(f'DIAG:THER:FAKE "{SENSOR}",31.4')  # a steady temperature
     ha.enable()
     ha.connected()
@@ -530,8 +548,9 @@ def test_states_match_scpi(ha):
 
 
 def test_secrets_never_sent(ha):
-    """No Secret Config Parameter is an entity, and no password is ever sent except
-    HOME_ASSISTANT's own, in CONNECT."""
+    """Sets the test Application's secret, connects, and reads everything sent to the
+    broker: no secret Config Parameter is an entity, and no password is sent except
+    HOME_ASSISTANT's own, once, in CONNECT."""
     ha.s.set_parameter(APP, "password", f'"{APP_PASSWORD}"')
     ha.enable()
     ha.connected()
@@ -544,7 +563,8 @@ def test_secrets_never_sent(ha):
 
 
 def test_warning_count(ha):
-    """CORE's active Warning count is an entity, and follows Warnings."""
+    """Raises and clears a Warning while connected: CORE's active Warning count entity
+    goes from 0 to 1 and back to 0."""
     ha.enable()
     ha.connected()
     assert ha.state("CORE", "activeWarnings") == "0"
@@ -558,8 +578,9 @@ def test_warning_count(ha):
 
 
 def test_publish_on_change(ha):
-    """A changed value is published within the interval; unchanged ones aren't
-    published again."""
+    """With a 2 s publish interval, changes Count over SCPI: it is published once,
+    retained, within the interval, and values that didn't change aren't published again.
+    """
     ha.enable(interval=2)
     ha.connected()
     time.sleep(3)
@@ -580,8 +601,9 @@ def test_publish_on_change(ha):
 
 
 def test_rate_limit(ha):
-    """A value changing every 200 ms is published at most once per interval, and
-    its last value within an interval of the last change."""
+    """With a 2 s publish interval, changes the temperature every 200 ms for 8 s, then
+    to 42: it is published at most once per interval, and 42 within an interval of the
+    last change."""
     ha.enable(interval=2)
     ha.connected()
     topic = ha.entity("THERMAL", SENSOR).config["state_topic"]
@@ -600,8 +622,8 @@ def test_rate_limit(ha):
 
 
 def test_change_threshold(ha):
-    """A temperature is published in whole degrees, so a change that doesn't move
-    the whole degree isn't published."""
+    """Fakes the temperature at 30.2 °C, then 30.4 and 31.2: as temperatures are
+    published in whole degrees, 30.4 isn't published and 31.2 is, as 31."""
     ha.s.ok(f'DIAG:THER:FAKE "{SENSOR}",30.2')
     ha.enable(interval=1)
     ha.connected()
@@ -625,8 +647,8 @@ def full_publish(ha: Ha, since: float) -> set[str]:
 
 
 def test_reconnect(ha):
-    """The broker drops the connection: the GTE reconnects and publishes everything
-    again."""
+    """Has the test broker drop the connection: the board reconnects and publishes every
+    discovery message and state again."""
     ha.enable()
     first = ha.connected()
     count = len(ha.entities())
@@ -641,7 +663,8 @@ def test_reconnect(ha):
 
 
 def test_link_loss(ha):
-    """The link drops and comes back: reconnect with a full publish."""
+    """Takes the Ethernet link down for 3 s and brings it back: the board reconnects and
+    publishes every discovery message again."""
     ha.enable()
     first = ha.connected()
     ha.s.ok("DIAG:NETW:LINK 0")
@@ -655,8 +678,10 @@ def test_link_loss(ha):
 
 
 def test_live_settings(ha):
-    """A new discovery prefix: `offline`, a clean disconnect, and everything
-    discovered again under the new prefix. No restart."""
+    """Changes the discovery prefix, then the username, then the broker port, with no
+    restart: each time "offline" is published, the old connection ends cleanly, and the
+    board connects again with the new setting (everything rediscovered under the new
+    prefix)."""
     ha.enable()
     first = ha.connected()
     ha.set("discoveryPrefix", '"gte-test"')
@@ -684,8 +709,8 @@ def test_live_settings(ha):
 
 
 def test_disable(ha):
-    """Turning it off publishes `offline` and disconnects cleanly, for good; on
-    again connects."""
+    """Turns the export off, waits 7 s, then turns it on: off publishes "offline" and
+    disconnects cleanly, with no reconnecting; on connects again."""
     ha.enable()
     first = ha.connected()
     ha.set("enabled", "OFF")
@@ -701,8 +726,8 @@ def test_disable(ha):
 
 
 def test_hostname(scpi_board, uart, broker):
-    """After a hostname change and a restart, the HA device is named after the new
-    hostname, and the unique ids stay the same."""
+    """With the real EEPROM, changes the hostname and restarts: the Home Assistant
+    device is named after the new hostname, and the unique ids stay the same."""
     ha = Ha(start_net(scpi_board, uart, env=TEST_ENV), broker)
     ha.enable()
     first = ha.connected()
@@ -720,8 +745,9 @@ def test_hostname(scpi_board, uart, broker):
 
 
 def test_temperature_unit(ha):
-    """With THERMAL in Fahrenheit, temperatures are rediscovered in °F and published
-    in whole °F."""
+    """With the temperature faked at 30 °C, sets THERMAL to Fahrenheit: temperatures are
+    rediscovered in °F and published in whole °F (86 for the reading, 122 for the
+    warning temperature)."""
     ha.s.ok(f'DIAG:THER:FAKE "{SENSOR}",30')
     ha.enable()
     ha.connected()
@@ -742,7 +768,9 @@ def test_temperature_unit(ha):
 
 
 def test_status_values(ha):
-    """HOME_ASSISTANT's own Status Values."""
+    """Reads HOME_ASSISTANT's own Status Values before and after connecting: connection,
+    broker and entities read "disabled", "", 0, then the broker's address and the number
+    of entities."""
     assert quoted_list(ha.s.query(f'SYST:GTE:STAT:CAT? "{SERVICE}"')) == [
         "connection",
         "broker",
@@ -758,9 +786,11 @@ def test_status_values(ha):
 
 
 def test_memory(ha):
-    """After two full publishes (connect, broker drop, reconnect), the
-    HOME_ASSISTANT task has at least MIN_STACK_WORDS of its stack never used, and
-    its entity records take no more than HEAP_SHARE of the heap."""
+    """Connects, has the broker drop the connection and reconnects (two full publishes),
+    then reads the stack and heap: the HOME_ASSISTANT task has at least 64 words of
+    stack never used, and its entity records take no more than 6 KiB of the heap.
+
+    The limit is from the 5,432 B measured for #53."""
     before = int(ha.s.status("CORE", "heapFree"))
     ha.enable()
     first = ha.connected()
@@ -846,17 +876,18 @@ def real(scpi_board, uart, home_assistant_server) -> RealHa:
 
 
 def test_real_entities(real):
-    """Home Assistant accepts every discovery message: exactly one entity per
-    exported value, each named after its device and then "<Service> · <Label>".
-    Nothing about MQTT in its log."""
+    """Exports to a real Home Assistant server: it accepts every discovery message,
+    making exactly one entity per exported value, each named after the device and then
+    "<Service> · <Label>", with nothing about MQTT in its log."""
     found = real.by_name()
     assert set(found) == {f"{real.hostname} {n}" for n in real.names.values()}
     assert real.server.errors() == []
 
 
 def test_real_device(real):
-    """Every entity is on one HA device: id gte_<mac>, manufacturer M0WUT, model
-    and software version the Instrument's, named after the hostname."""
+    """Exports to a real Home Assistant server: every entity is on one device, with id
+    gte_<mac>, manufacturer M0WUT, the Instrument's model and version, named after the
+    hostname."""
     mac = real.net.mac.replace(":", "").lower()
     devices = set()
     for e in real.by_name().values():
@@ -924,10 +955,25 @@ KINDS = {
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_real_value_kinds(real, kind):
-    """Each kind of value as Home Assistant shows it: its domain, state, unit,
-    device class, state class and icon. Booleans are on/off binary sensors,
-    temperatures whole degrees, and Status Values with a number are measurements.
-    A Config Parameter's state is its SCPI value."""
+    """Exports to a real Home Assistant server and reads the entity below: its domain,
+    state, unit, device class, state class (measurement for a numeric Status Value) and
+    icon are as shown. A Config Parameter's state is its SCPI value.
+
+    | Case | Value | Domain | State | Unit and device class | Icon |
+    |---|---|---|---|---|---|
+    | boolean status | ready | binary_sensor | on | - | toggle-switch-outline |
+    | integer status | THERMAL fans | sensor | 0 | - | information-outline |
+    | bytes status | dataUsed | sensor | 1288490188 | B, data_size | harddisk |
+    | temperature status | temperature | sensor | 24 | °C, temperature | thermometer |
+    | text status | label | sensor | TEST | - | information-outline |
+    | integer parameter | count | sensor | its SCPI value | - | cog |
+    | float parameter | gain | sensor | its SCPI value | dB | cog |
+    | boolean parameter | enabled | binary_sensor | on or off | - | cog |
+    | text parameter | name | sensor | its SCPI value | - | cog |
+    | enumeration parameter | mode | sensor | its SCPI value | - | cog |
+    | IP address parameter | address | sensor | its SCPI value | - | cog |
+    | temperature parameter | LCD Board warning | sensor | 50 | °C | cog |
+    """
     k = KINDS[kind]
     service, fid, domain, state = k.service, k.id, k.domain, k.state
     if "{" in state:
@@ -953,8 +999,9 @@ def test_real_value_kinds(real, kind):
 
 
 def test_real_values(real):
-    """Changes reach Home Assistant: a temperature in whole degrees, a Config
-    Parameter, and the active Warning count."""
+    """Exports to a real Home Assistant server and changes values over SCPI: the
+    temperature (33.4 °C shown as 33), Count, and the active Warning count all reach it.
+    """
     s = real.s
     s.ok(f'DIAG:THER:FAKE "{SENSOR}",33.4')
     real.wait_state("THERMAL", SENSOR, "33")
@@ -969,8 +1016,9 @@ def test_real_values(real):
 
 
 def test_real_unavailable(real):
-    """The link drops: the broker publishes the Last Will and every entity goes
-    unavailable. The link comes back: every entity is available again."""
+    """Exports to a real Home Assistant server, takes the Ethernet link down, then
+    brings it back: the broker publishes the Last Will and every entity goes
+    unavailable, then every entity is available again."""
     s = real.s
 
     def states() -> set[str]:

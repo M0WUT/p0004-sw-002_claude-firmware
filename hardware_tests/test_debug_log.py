@@ -25,8 +25,17 @@ pytestmark = [pytest.mark.hardware, pytest.mark.storage1]
 
 @each_volume
 def test_matches_uart(logging, uart, spec):
-    """Every log line of a boot is in log.csv as the UART printed it: order, timestamp,
-    Service, severity, code and text. The first is from before the Volume mounted."""
+    """Boots with the Volume below, raises and clears a Warning, then reads the boot's
+    log.csv as a PC: every line is as the UART printed it (order, timestamp, Service,
+    severity, code and text), starting from before the Volume mounted, and includes the
+    Warning.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+
+    The Debug log is from issue #48."""
     logs, v = logging(spec)
     folder = logs.wait_folder(spec)
     logs.warn(1, "for the log")
@@ -43,8 +52,16 @@ def test_matches_uart(logging, uart, spec):
 
 @each_volume
 def test_application_log(logging, spec):
-    """application_log.csv is exactly log.csv's lines from the Application Service
-    (bar any logged in the moment between the two being closed)."""
+    """Has the test Application log its test lines, then reads log.csv and
+    application_log.csv from the Volume below as a PC: application_log.csv is exactly
+    log.csv's lines from the Application (bar at most one logged as the files were
+    read).
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     logs, v = logging(spec)
     folder = logs.wait_folder(spec)
     logs.s.ok("TEST:LOG:SPEC")
@@ -57,8 +74,9 @@ def test_application_log(logging, spec):
 
 
 def test_rfc4180_quoting(logging):
-    """Messages with commas, quotes, CR, LF, a leading # and nothing at all come back
-    unchanged; supplementary text follows ": "."""
+    """Has the test Application log messages with commas, quotes, CR, LF, a leading #
+    and nothing at all, then reads application_log.csv as a PC: each comes back
+    unchanged, and supplementary text follows ": "."""
     logs, v = logging(SD)
     folder = logs.wait_folder(SD)
     logs.s.ok("TEST:LOG:SPEC")
@@ -81,8 +99,15 @@ def test_rfc4180_quoting(logging):
 
 @each_volume
 def test_header(logging, spec):
-    """#key,value lines: versions, Instrument, serial number, the three Boards and the
-    start time, agreeing with *IDN? and CORE's Status Values."""
+    """Reads log.csv's header (#key,value lines) from the Volume below as a PC: the
+    versions, Instrument, serial number, the three Boards and the start time agree with
+    *IDN? and CORE's Status Values.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     logs, v = logging(spec)
     folder = logs.wait_folder(spec)
     (log,) = fetch(v, f"{folder}/log.csv")
@@ -109,8 +134,10 @@ def test_header(logging, spec):
 
 
 def test_log_level(logging, uart):
-    """A line below its Service's Log level is in neither the UART nor the file. Each
-    Service has its own level, applied at once, and Helpers follow CORE's."""
+    """Sets CORE's log level to DEBUG and then WARNING, and other Services' levels,
+    comparing log.csv with the UART: a line below its Service's level is in neither,
+    each Service's level applies at once and to it alone, and Helpers (the Watchdog)
+    follow CORE's."""
     logs, v = logging(SD)
     folder = logs.wait_folder(SD)
     logs.s.set_parameter("CORE", "logLevel", "DEBUG")
@@ -137,7 +164,9 @@ def test_log_level(logging, uart):
 
 
 def test_warning_lines(logging):
-    """A Warning raised, raised again and cleared: its lines, with its code."""
+    """Raises a test Warning, raises it again and clears it, then reads log.csv: there
+    are its two WARNING lines, then INFO lines for "already active" and "cleared", all
+    with its code."""
     logs, v = logging(SD)
     folder = logs.wait_folder(SD)
     logs.warn(2, "one")
@@ -154,7 +183,8 @@ def test_warning_lines(logging):
 
 
 def test_secret_not_logged(logging):
-    """Setting a secret parameter leaves its value in no file."""
+    """Sets the test Application's secret Config Parameter over SCPI, then reads both
+    log files: the value is in neither, and the line about it shows ****."""
     logs, v = logging(SD)
     folder = logs.wait_folder(SD)
     logs.s.set_parameter("APPLICATION_TEST", "password", '"hunter2xyz"')
@@ -165,8 +195,15 @@ def test_secret_not_logged(logging):
 
 @each_volume
 def test_switches(logging, spec):
-    """A Volume's switch off: its file stops, and the other's carries on. On again: it
-    goes on in the same file, with one header."""
+    """Turns the Debug log off for the Volume below, logs a line, then turns it on and
+    logs another: the first is only on the other Volume, the second is on both, and the
+    Volume goes on in the same file with one header.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     other = USB if spec is SD else SD
     logs, v, v2 = logging(spec, other)
     folder, folder2 = logs.wait_folder(spec), logs.wait_folder(other)
@@ -187,8 +224,10 @@ def test_switches(logging, spec):
 
 
 def test_switches_saved(logging, uart):
-    """The switches and the flush interval survive a restart (real EEPROM), and have
-    the right defaults and limits."""
+    """With the real EEPROM, reads STORAGE's logging switches and flush interval, tries
+    flush intervals of 0 and 61 s, then changes them and restarts: the defaults are
+    right (Debug log on, Application Logging off, 5 s), the bad intervals are refused
+    with -222, and the changes survive the restart."""
     logs, _ = logging(SD, env=TEST_ENV)
     s = logs.s
     for name, value in [
@@ -217,8 +256,17 @@ def test_switches_saved(logging, uart):
 @each_volume
 @pytest.mark.parametrize("seconds", [1, 10])
 def test_flush(logging, uart, spec, seconds):
-    """Reset without warning 1.5 flush intervals after a line: it's in the file, and
-    the file is whole."""
+    """Sets the flush interval below, logs a line, and resets the board without warning
+    1.5 intervals later: the line is in log.csv on the Volume below, and the file is
+    whole.
+
+    | Case | Flush interval | Volume |
+    |---|---|---|
+    | 1-sd | 1 s | the SD card |
+    | 1-usb | 1 s | the USB stick |
+    | 10-sd | 10 s | the SD card |
+    | 10-usb | 10 s | the USB stick |
+    """
     logs, v = logging(spec)
     folder = logs.wait_folder(spec)
     logs.set("logFlushInterval", str(seconds))
@@ -235,8 +283,14 @@ def test_flush(logging, uart, spec, seconds):
 
 @each_volume
 def test_clean_close(logging, uart, spec):
-    """A line logged just before SYST:REB, or before PC Access goes on, is in the
-    file, whatever the flush interval."""
+    """With a 60 s flush interval, logs a line and turns PC Access on, then logs another
+    and restarts (SYST:REB): each line is in log.csv on the Volume below.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     logs, v = logging(spec, env=TEST_ENV)
     folder = logs.wait_folder(spec)
     logs.set("logFlushInterval", "60")
@@ -255,8 +309,15 @@ def test_clean_close(logging, uart, spec):
 
 @each_volume
 def test_pc_access_drops(logging, spec):
-    """Lines logged while a Volume has PC Access on never reach it, even afterwards;
-    the other Volume has them."""
+    """Logs a line while the Volume below has PC Access on, then another after: the
+    first never reaches that Volume, even afterwards, and the other Volume has it; the
+    second is on both.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     other = USB if spec is SD else SD
     logs, v, v2 = logging(spec, other)
     folder, folder2 = logs.wait_folder(spec), logs.wait_folder(other)
@@ -273,8 +334,9 @@ def test_pc_access_drops(logging, spec):
 
 
 def test_fatal_logged_next_boot(logging, uart):
-    """After a Fatal Error the next boot's log.csv has one INFO line about it, and the
-    boot after that has none."""
+    """With the real EEPROM, causes a Fatal Error (DIAG:FATal), then boots twice: the
+    first boot's log.csv has one INFO line from CORE about the last Fatal Error (107),
+    and the second boot's has none."""
     logs, v = logging(SD, env=TEST_ENV)
     logs.s.check_queue_at_end = False
     uart.clear()
@@ -293,8 +355,9 @@ def test_fatal_logged_next_boot(logging, uart):
 
 
 def test_log_storm(logging, uart):
-    """Two tasks logging as fast as they can for 10 s: every line is in the file or
-    counted as lost, none torn; SCPI answers within 200 ms; no missed check-in."""
+    """Has two tasks log as fast as they can for 10 s: every line is in log.csv or
+    counted as lost, none is torn or out of order, SCPI always answers within 200 ms,
+    and no task misses its watchdog check-in."""
     logs, v = logging(SD)
     folder = logs.wait_folder(SD)
     logs.s.ok("TEST:LOG:FLO 10000")
@@ -326,7 +389,9 @@ def test_log_storm(logging, uart):
 
 
 def test_no_volume(logging, uart):
-    """With no Volume, and one fitted later: no Warning, and its folder appears."""
+    """Removes both Volumes, raises and clears a Warning, then refits them: there is no
+    Warning about having nowhere to log, the line logged meanwhile is not in the new
+    file, and the boot's folder appears once a Volume is fitted."""
     logs, v = logging(SD)
     for spec in (SD, USB):
         logs.s.ok(f"{spec.detect} 0")
@@ -344,7 +409,8 @@ def test_no_volume(logging, uart):
 
 
 def test_core_has_no_application_log(scpi_board, logging):
-    """The Core firmware (no Application) writes log.csv and no application_log.csv."""
+    """Boots the Core firmware (no Application) and reads its log folder on the SD card:
+    it holds log.csv and no application_log.csv."""
     core = scpi_board(env=ENV)
     wait_until(
         "a folder",

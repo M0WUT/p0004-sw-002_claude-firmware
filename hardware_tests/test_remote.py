@@ -138,10 +138,12 @@ def net_free(net) -> Net:
 
 @pytest.mark.sound
 def test_usb_session_is_remote(scpi_board, uart):
-    """Opening the CDC port starts remote operation, with one start sound; the
-    legend is the Local one and stays up on an Application page past its 5 s hide
-    time. Closing the port (DTR low) returns to local operation, with the stop
-    sound."""
+    """Opens the USB serial port, waits past an Application page's 5 s legend hide time,
+    then closes the port and opens it again: opening starts remote operation (one start
+    sound, the "Local" legend, which stays up), closing returns to local operation (the
+    stop sound, the page's own legend), and reopening starts it again.
+
+    Remote operation and the Local key are from issue #68."""
     s = scpi_board()
     st = wait_remote()
     assert st.page_kind == APP_PAGE
@@ -172,8 +174,8 @@ def test_usb_session_is_remote(scpi_board, uart):
 @needs_network
 @pytest.mark.sound
 def test_tcp_session_is_remote(net_free, uart):
-    """A TCP connection starts remote operation and its close ends it, with the same
-    sounds."""
+    """Opens a TCP SCPI session, then closes it: opening starts remote operation (start
+    sound, "Local" legend) and closing ends it (stop sound)."""
     wait_remote(False)
     n = buzzer_count()
     tcp = net_free.tcp()
@@ -191,8 +193,9 @@ def test_tcp_session_is_remote(net_free, uart):
 @needs_network
 @pytest.mark.sound
 def test_refused_connection_stays_local(net):
-    """With USB holding the session in local operation, a refused TCP client changes
-    nothing: still local, no sound."""
+    """With USB holding the session in local operation (SYST:LOC), a TCP client connects
+    and is refused: the Instrument stays in local operation, with no sound, and USB gets
+    one refusal Warning (1104)."""
     local_operation(net.usb)
     wait_remote(False)
     n = buzzer_count()
@@ -212,8 +215,9 @@ def test_refused_connection_stays_local(net):
 @needs_network
 @pytest.mark.sound
 def test_waiting_usb_starts_remote(net_free, uart):
-    """A USB port waiting behind TCP: TCP closing ends remote operation (stop sound),
-    and USB's next whole line starts it again (start sound)."""
+    """With a TCP client holding the session and USB waiting behind it, the TCP client
+    closes: remote operation ends (stop sound), then USB's next whole line starts it
+    again (start sound), with one refusal Warning (1104) for the wait."""
     tcp = net_free.tcp()
     assert tcp.query("*OPC?") == "1"
     usb = Scpi(net_free.usb.path)
@@ -239,10 +243,10 @@ def test_waiting_usb_starts_remote(net_free, uart):
 
 @pytest.mark.sound
 def test_syst_loc_and_rem(scpi_board):
-    """SYST:LOC returns to local operation with the session kept: keys work, the
-    legend is the page's own, and the stop sound plays. Later commands keep it local.
-    SYST:REM goes back to remote (start sound). Each is a no-op in its own state.
-    SYST:RWL is not implemented (-113)."""
+    """Sends SYST:LOC, then other commands, then SYST:REM: SYST:LOC returns to local
+    operation with the session kept (keys work, the page's own legend, the stop sound)
+    and it stays local; SYST:REM goes back to remote (start sound); each does nothing in
+    its own state; SYST:RWLock is refused with -113."""
     s = scpi_board()
     wait_remote()
     n = buzzer_count()
@@ -273,9 +277,9 @@ def test_syst_loc_and_rem(scpi_board):
 
 
 def test_nothing_else_changes(scpi_board):
-    """Going into and out of remote operation (SYST:LOC/REM and a new session) keeps
-    *ESE, the error queue, an active Warning, a changed Config Parameter and the page
-    shown: there is no *RST."""
+    """Changes *ESE, an error, a Warning, a Config Parameter and the page shown, then
+    goes in and out of remote operation (SYST:REM/LOC and a new session): all of them
+    are kept, as there is no *RST."""
     s = scpi_board(unlock=True)
     local_operation(s)
     press(1)  # Next: off the first page
@@ -306,8 +310,8 @@ def test_nothing_else_changes(scpi_board):
 
 @needs_network
 def test_fatal_error_unresponsive(net_free):
-    """A Fatal Error leaves SCPI unresponsive: the TCP session gets no reply, FIN or
-    RST, and the USB device stays enumerated but answers nothing."""
+    """Causes a Fatal Error over a TCP session: the TCP session gets no reply, FIN or
+    RST for 5 s, and the USB device stays enumerated but answers nothing."""
     tcp = net_free.tcp()
     tcp.ok(f'DIAG:UNL "{DIAG_KEY}"')
     usb = Scpi(net_free.usb.path)
@@ -324,8 +328,8 @@ def test_fatal_error_unresponsive(net_free):
 
 
 def test_errors_keep_session(scpi_board, uart):
-    """SCPI errors and Warnings leave the session open and the Instrument in remote
-    operation."""
+    """Causes SCPI errors and raises a Warning in remote operation: the session stays
+    open, the Instrument stays in remote operation, and the errors are queued."""
     s = scpi_board()
     wait_remote()
     uart.clear()
@@ -344,8 +348,8 @@ def test_errors_keep_session(scpi_board, uart):
 
 @pytest.mark.sound
 def test_remote_sounds_off(scpi_board):
-    """With remoteBeep OFF, remote operation starting and stopping (SYST:LOC/REM,
-    Local, and a session closing and opening) makes no sound."""
+    """With remoteBeep OFF, goes in and out of remote operation through SYST:LOC/REM,
+    the Local key and a session closing and opening: none of it makes a sound."""
     s = scpi_board()
     s.set_parameter("UI", "remoteBeep", "OFF")
     n = buzzer_count()
@@ -401,9 +405,10 @@ def assert_keys_refused(s: Scpi):
 
 @pytest.mark.sound
 def test_keys_refused(scpi_board):
-    """On an Application page, a Service page and the Warnings page, every Soft Key
-    but Local is refused silently, and the page keeps updating live (the Application
-    page's counter is redrawn; a new Warning gets its row)."""
+    """In remote operation, presses every Soft Key on an Application page, a Service
+    page and the Warnings page: keys 1 to 3, and a short press of Local, do nothing and
+    make no key sound, while the page keeps updating (the Application's counter is
+    redrawn, a new Warning gets its row)."""
     s = scpi_board()
     assert wait_remote().page_kind == APP_PAGE
     assert_keys_refused(s)
@@ -472,8 +477,17 @@ def open_format_confirm(s: Scpi) -> None:
     ids=["select", "editor", "refusal", "restart", "format_confirm"],
 )
 def test_remote_cancels(scpi_board, opener):
-    """SYST:REM cancels whatever is in progress without saving: back to browsing the
-    same page with no dialog."""
+    """In local operation, opens what is below on the LCD, then sends SYST:REM: it is
+    cancelled without saving, back to browsing the same page with no dialog.
+
+    | Case | Open on the LCD |
+    |---|---|
+    | select | a Service page's selection list |
+    | editor | Gain's editor, with a change not saved |
+    | refusal | the popup refusing a Save |
+    | restart | the Restart now / Later popup |
+    | format_confirm | the Format SD card confirmation |
+    """
     s = scpi_board()
     s.ok("SYST:LOC")
     wait_remote(False)
@@ -494,8 +508,9 @@ def test_remote_cancels(scpi_board, opener):
 
 
 def test_new_session_cancels(scpi_board, uart):
-    """A new session starting remote operation cancels an open editor as SYST:REM
-    does: back to browsing the same page, nothing saved."""
+    """Leaves Gain's editor open in local operation, closes the session, then opens a
+    new one: the new session's remote operation cancels the editor, back to browsing the
+    same page, nothing saved."""
     s = scpi_board()
     local_operation(s)
     open_number_editor(s)
@@ -516,10 +531,10 @@ def test_new_session_cancels(scpi_board, uart):
 
 
 def test_key_down_across_change(scpi_board, uart):
-    """A key already down when remote operation starts or stops is ignored until
-    released: Next held while remote operation starts does nothing on release, Local
-    held from before a start, or across a stop and a start, doesn't count, and Next
-    held across SYST:LOC doesn't act. Once released, a new press acts as normal."""
+    """Holds keys while remote operation starts and stops: a key already down when it
+    starts or stops is ignored until released (Next does nothing on release, Local held
+    across a start, or across a stop and a start, doesn't count), and a new press
+    afterwards acts as normal."""
     s = scpi_board()
     local_operation(s)
     wait_remote(False)
@@ -573,8 +588,8 @@ def test_key_down_across_change(scpi_board, uart):
 
 
 def test_fatal_restart_hold_in_remote(scpi_board, uart):
-    """The Fatal Error screen's Restart hold works in remote operation (a session
-    open, no SYST:LOC): Restart held 3 s restarts the Instrument."""
+    """In remote operation, causes the critical temperature's Fatal Error: holding
+    Restart for 3 s still restarts the Instrument."""
     s = scpi_board(env=TEST_ENV, unlock=True)
     wait_remote()
     assert reading(s) < WARNING, "the bench is too warm for this test"
@@ -586,10 +601,10 @@ def test_fatal_restart_hold_in_remote(scpi_board, uart):
 
 
 def test_format_overlay_blocks_local(scpi_board, erasable, uart):
-    """In remote operation, a Format started over SCPI keeps its progress overlay:
-    holding Local 3 s does nothing until the Format ends, then the legend is Local
-    again and the hold closes the session. On the USB stick, which takes longer.
-    Erases it."""
+    """In remote operation, starts a Format of the USB stick over SCPI and holds Local
+    for 3.4 s: the progress overlay stays and the hold does nothing until the Format
+    ends; then the legend is Local again and a hold closes the session. The stick is
+    erased."""
     v = erasable(USB, open_lcd(scpi_board, unlock=True))
     v.s.ok("SYST:REM")
     v.start_format()
@@ -631,10 +646,10 @@ def cycle_dtr(usb: Scpi, uart) -> None:
 @needs_network
 @pytest.mark.sound
 def test_local_usb(net, uart):
-    """Holding Local shows its progress, and 2 s does nothing. 3 s closes the USB
-    session: logged as INFO "Session released: USB (Local)", no Warning, local
-    operation, the stop sound. The port, still open, is then ignored, even after a
-    TCP session comes and goes, until DTR goes low then high."""
+    """In remote operation over USB, holds Local for 2 s, then 3 s: 2 s shows progress
+    and does nothing; 3 s closes the USB session (logged as INFO "Session released: USB
+    (Local)", no Warning, the stop sound); the still-open port is then ignored, even
+    after a TCP session comes and goes, until DTR goes low then high."""
     usb = net.usb
     wait_remote()
     states = hold_sampling(4, 2000, [700, 1700, 2300])
@@ -666,8 +681,9 @@ def test_local_usb(net, uart):
 
 @needs_network
 def test_local_tcp(net_free, uart):
-    """Local closes a TCP session's connection, logged as "Session released: TCP
-    (Local)"; a client may connect again at once, which starts remote operation."""
+    """Holds Local with a TCP session open: the connection is closed, logged as "Session
+    released: TCP (Local)", and a client can connect again at once, starting remote
+    operation."""
     tcp = net_free.tcp()
     assert tcp.query("*OPC?") == "1"
     wait_remote()
@@ -684,8 +700,9 @@ def test_local_tcp(net_free, uart):
 
 @needs_network
 def test_local_ignores_waiting_usb(net_free, uart):
-    """A USB port waiting behind TCP's session when Local is held is ignored too,
-    until DTR goes low then high; a new TCP client takes the session meanwhile."""
+    """Holds Local while USB waits behind a TCP session: the TCP connection closes and
+    the waiting USB port is ignored too, even after another TCP client comes and goes,
+    until DTR goes low then high."""
     tcp = net_free.tcp()
     assert tcp.query("*OPC?") == "1"
     usb = Scpi(net_free.usb.path)
@@ -710,8 +727,9 @@ def test_local_ignores_waiting_usb(net_free, uart):
 
 @needs_network
 def test_local_lets_command_finish(net_free, uart):
-    """Local held while a command runs: the command finishes (all of its line), the
-    rest of the input is dropped, and the session closes."""
+    """Holds Local while a TCP command line is running (a 2 s wait, then setting A): the
+    running line finishes, the line sent after it is dropped (B unchanged), and the
+    session closes."""
     tcp = net_free.tcp()
     tcp.write("TEST:A:VAL 0;:TEST:B:VAL 0")
     assert tcp.query("*OPC?") == "1"

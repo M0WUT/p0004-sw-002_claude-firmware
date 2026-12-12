@@ -14,12 +14,14 @@ WARN_106 = "Engineering test Warning (DIAG:WARNing)"
 
 
 def test_syst_vers(scpi):
-    """SYST:VERS? gives the SCPI version the firmware follows, 1999.0."""
+    """Sends SYST:VERS?: it answers 1999.0, the SCPI version the firmware follows."""
     assert scpi.query("SYST:VERS?") == "1999.0"
 
 
 def test_error_queue(scpi):
-    """Oldest first; SYST:ERR:COUN? counts; empty gives 0,"No error"."""
+    """Causes two errors, then reads the error queue over SCPI: SYST:ERR:COUN? counts
+    them, SYST:ERR? gives them oldest first (-113, then -222), and once empty it gives
+    0,"No error" and the count is 0."""
     scpi.write("BOGUS")
     scpi.write("*ESE 999")
     assert scpi.query("SYST:ERR:COUN?") == "2"
@@ -31,7 +33,8 @@ def test_error_queue(scpi):
 
 
 def test_error_queue_overflow(scpi):
-    """Past 16 entries the newest becomes -350 and the oldest are kept."""
+    """Causes 21 errors: the queue holds 16, keeping the oldest 15, and the newest entry
+    is -350 "Queue overflow"."""
     scpi.write("*ESE 999")
     for _ in range(20):
         scpi.write("BOGUS")
@@ -43,7 +46,8 @@ def test_error_queue_overflow(scpi):
 
 
 def test_warning_in_error_queue(scpi_diag):
-    """A raised Warning is queued as <code>,"<message>: <supplementary>"."""
+    """Raises a Warning over SCPI (DIAG:WARN "bench check"): it is queued as an error,
+    106,"Engineering test Warning (DIAG:WARNing): bench check"."""
     s = scpi_diag
     s.write('DIAG:WARN "bench check"')
     assert s.errors() == [(106, f"{WARN_106}: bench check")]
@@ -51,8 +55,10 @@ def test_warning_in_error_queue(scpi_diag):
 
 
 def test_ques_warning_bit(scpi_diag):
-    """QUES bit 9: COND? 512 while a Warning is active and 0 once cleared; EVEN?
-    latches and clears on read; STAT:QUES:ENAB 512 sets STB bit 3."""
+    """Raises and clears Warnings while reading the QUEStionable register over SCPI: bit
+    9 (512) is set in the condition register only while a Warning is active, the event
+    register keeps it until read, and with STAT:QUES:ENAB 512 a Warning sets bit 3 of
+    *STB?."""
     s = scpi_diag
     assert s.query("STAT:QUES:COND?;STAT:QUES?") == "0;0"
     s.write('DIAG:WARN "one"')
@@ -71,8 +77,9 @@ def test_ques_warning_bit(scpi_diag):
 
 
 def test_oper_register(scpi):
-    """An Application OPERation bit (9): COND?, EVEN? (cleared by reading) and ENAB
-    routing it to STB bit 7."""
+    """Sets and clears the test Application's OPERation bit 9 over SCPI: the condition
+    register shows it while set, the event register keeps it until read, and with
+    STAT:OPER:ENAB 512 it sets bit 7 (128) of *STB?."""
     assert scpi.query("STAT:OPER:COND?;STAT:OPER?") == "0;0"
     scpi.ok("TEST:OPER 1")
     assert scpi.query("STAT:OPER:COND?") == "512"
@@ -85,7 +92,8 @@ def test_oper_register(scpi):
 
 
 def test_enable_queries(scpi):
-    """The enable registers read back; masks above 65535 give -222."""
+    """Sets the OPERation and QUEStionable enable registers over SCPI: they read back as
+    set, and masks above 65535 are refused with -222, leaving them unchanged."""
     scpi.ok("STAT:OPER:ENAB 65535;STAT:QUES:ENAB 528")
     assert scpi.query("STAT:OPER:ENAB?;STAT:QUES:ENAB?") == "65535;528"
     scpi.write("STAT:OPER:ENAB 65536")
@@ -95,14 +103,15 @@ def test_enable_queries(scpi):
 
 
 def test_stat_pres(scpi):
-    """STAT:PRES returns both enable registers to 0."""
+    """Sets both enable registers, then sends STAT:PRES: both read 0."""
     scpi.ok("STAT:OPER:ENAB 512;STAT:QUES:ENAB 512;STAT:PRES")
     assert scpi.query("STAT:OPER:ENAB?;STAT:QUES:ENAB?") == "0;0"
 
 
 def test_syst_reboot(scpi_board, uart):
-    """Real EEPROM: SYST:REB restarts (reset reason software), USB comes back, the
-    pending Reset-mode change is applied and nothing is waiting any more."""
+    """With the real EEPROM, changes a Reset-mode Config Parameter (channels) and sends
+    SYST:REB: the board restarts (reset reason "software"), USB comes back, the new
+    value has been applied, and no restart is waiting any more."""
     s = scpi_board(env=TEST_ENV)
     s.ok(f'SYST:GTE:PAR {APP},"channels",6')
     assert s.query("SYST:GTE:RES:REQ?") == "1"
@@ -120,8 +129,9 @@ def test_syst_reboot(scpi_board, uart):
 
 
 def test_factory_reset(scpi_board, uart):
-    """Real EEPROM: SYST:SEC:IMM restores every Service's defaults (Log levels too)
-    after a restart; the MAC is unchanged."""
+    """With the real EEPROM, changes Config Parameters of two Services (including a log
+    level), then sends SYST:SEC:IMM: after the restart every one is back at its default,
+    and the MAC address is unchanged."""
     s = scpi_board(env=TEST_ENV)
     mac = uart.wait_for(r"\[CORE\].*\tMAC ([0-9A-F:]{17})$", 1).group(1)
     s.ok(f'SYST:GTE:PAR {APP},"count",20')

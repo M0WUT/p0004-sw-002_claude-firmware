@@ -41,8 +41,13 @@ def power_on_limits(s: Scpi):
 
 
 def test_probe(scpi):
-    """The EEPROM and TMP102 ACK; the Board and IO Expander addresses don't (none are
-    fitted). 500 probes of an absent address don't disturb the next read."""
+    """Probes I2C addresses on the LCD Board's internal bus through the test
+    Application: the config EEPROM (0x50) and the TMP102 (0x48) answer, the Board and IO
+    Expander addresses don't (nothing is fitted), and 500 probes of an unused address
+    don't disturb the next EEPROM read.
+
+    The I2C driver is from issue #45. TEST:BUS commands call it; bus 4 is the internal
+    bus, 1 is CN7 and 2 is CN8."""
     assert probe(scpi, EEPROM) and probe(scpi, TMP102)
     for addr in (0x51, 0x52, 0x30):
         assert not probe(scpi, addr), f"something ACKs at {addr:#x}"
@@ -52,9 +57,9 @@ def test_probe(scpi):
 
 
 def test_read_known_registers(scpi):
-    """The TMP102's limits read their power-on values in both byte orders, by byte, by
-    word and as a block, and the EEPROM's factory ID reads through 2-byte addressing.
-    """
+    """Reads registers whose values the datasheets give: the TMP102's temperature limits
+    read their power-on values (75 and 80 °C) in both byte orders, by byte, by word and
+    as a block, and the EEPROM's factory ID reads through 2-byte addressing."""
     power_on_limits(scpi)
     assert word(scpi, T_LOW) == 0x4B00
     assert word(scpi, T_HIGH) == 0x5000
@@ -65,8 +70,9 @@ def test_read_known_registers(scpi):
 
 
 def test_write_read_back(scpi):
-    """A 16-bit write to the TMP102's T_HIGH reads back in the same byte order, and a
-    byte write to a spare EEPROM address reads back; both are restored."""
+    """Writes a 16-bit value to the TMP102's high limit in each byte order, and a byte
+    to a spare EEPROM address: each reads back as written, the other limit is unchanged,
+    and both are put back afterwards."""
     power_on_limits(scpi)
     try:
         scpi.ok(f"TEST:BUS:WORD 4,{TMP102},1,{T_HIGH},{MSB},{0x5120}")
@@ -90,7 +96,8 @@ def test_write_read_back(scpi):
 
 
 def test_data_nack(scpi):
-    """Reading a block from an absent address gives -1 and nothing else happens."""
+    """Reads blocks from an I2C address nothing answers at: each read gives -1, the next
+    EEPROM read works, and there is no Warning."""
     assert data(scpi, ABSENT, 1, 0, 4) == "-1"
     assert data(scpi, ABSENT, 2, 0, 1) == "-1"
     assert data(scpi, EEPROM, 2, 0x7FFA, 2) == "2948"
@@ -108,16 +115,26 @@ def test_data_nack(scpi):
     ids=["read8", "read16", "write8", "write16"],
 )
 def test_failure_fatal(scpi, uart, command, code, message):
-    """A failed byte or word transfer while running is a Fatal Error naming the bus,
-    address and register."""
+    """Sends a byte or word transfer to an I2C address nothing answers at, through the
+    test Application: the board stops with a Fatal Error naming the bus, address and
+    register ("I2C4 0x10 reg 0x07").
+
+    | Case | Transfer | Fatal Error |
+    |---|---|---|
+    | read8 | read a byte | 1: I2C read failed |
+    | read16 | read a word | 1: I2C read failed |
+    | write8 | write a byte | 2: I2C write failed |
+    | write16 | write a word | 2: I2C write failed |
+    """
     scpi.check_queue_at_end = False
     scpi.write(command)
     uart.wait_for(rf"\[I2CBus\]\s*\tERROR\t{code}\t{message}: I2C4 0x10 reg 0x07$", 5)
 
 
 def test_failure_recorded(scpi_board, uart):
-    """Real EEPROM: the Fatal Error after a failed read is still saved over the same
-    bus, and reported at the next boot."""
+    """With the real EEPROM, reads a byte from an I2C address nothing answers at, then
+    resets the board: the Fatal Error was saved to the EEPROM, over the same bus, and
+    the next boot reports it as the last Fatal Error."""
     s = scpi_board(env=TEST_ENV)
     s.check_queue_at_end = False
     s.write(f"TEST:BUS:BYTE? 4,{ABSENT},1,7")
@@ -129,8 +146,9 @@ def test_failure_recorded(scpi_board, uart):
 
 
 def test_scan(scpi, uart):
-    """The boot scan finds the EEPROM and TMP102 on the internal bus and nothing on
-    CN7 and CN8 (nothing is plugged in), in CORE's Status Values and the boot log."""
+    """Reads the boot's I2C scan from the UART and CORE's Status Values: the internal
+    bus has the TMP102 and the EEPROM (0x48, 0x50), and CN7 and CN8 have nothing
+    (nothing is plugged in)."""
     m = uart.wait_for(SCAN_RE, 2)
     assert m.groups()[:3] == ("0x48,0x50", "none", "none")
     assert scpi.status("CORE", "i2cInternal") == '"0x48,0x50"'
@@ -139,7 +157,8 @@ def test_scan(scpi, uart):
 
 
 def test_scan_once_and_quick(scpi, uart):
-    """All three buses are scanned once, in under 100 ms, and not again."""
+    """Watches the UART from boot for 5 s: the three I2C buses are scanned once, taking
+    under 100 ms, and not again."""
     m = uart.wait_for(SCAN_RE, 2)
     assert int(m.group(4)) < 100
     time.sleep(5)
@@ -149,9 +168,16 @@ def test_scan_once_and_quick(scpi, uart):
 @pytest.mark.manual
 @pytest.mark.parametrize("connector", ["CN7", "CN8"])
 def test_manual_user_bus(connector, request, scpi_board, uart):
-    """A person plugs an I2C device into CN7 (then CN8): it is listed on that bus only
-    after a restart. With SDA shorted to GND the board still boots, quickly, and
-    reports "bus stuck"."""
+    """A person plugs an I2C device into the connector below, then shorts its SDA to
+    GND, the board restarting each time: the device is listed on that connector only;
+    with the short, the board still boots, with the scan under 100 ms, and reports "bus
+    stuck".
+
+    | Case | Connector | Status Value |
+    |---|---|---|
+    | CN7 | CN7, the I2C1 bus | i2cCn7 |
+    | CN8 | CN8, the I2C2 bus | i2cCn8 |
+    """
 
     def ask(text: str):
         capture = request.config.pluginmanager.getplugin("capturemanager")

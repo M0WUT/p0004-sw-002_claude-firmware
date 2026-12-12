@@ -58,9 +58,10 @@ def lcd(scpi_board):
 
 
 def test_ui_survives_update_storm(lcd, uart):
-    """Two tasks change Status Values at ~1 kHz for 20 s while keys are pressed:
-    no Fatal Error, no watchdog reset, flushes keep completing, and the page shows
-    the final values, as SCPI gives them."""
+    """Has two test Application tasks change Status Values about 1,000 times a second
+    for 20 s while Soft Keys scroll the LCD: there is no Fatal Error or reset, the LCD
+    goes on flushing frames, each task makes over 15,000 changes, and the page ends
+    showing the final values SCPI gives."""
     s = lcd()
     goto_page("Test Application")
     before = read_state()
@@ -89,7 +90,8 @@ def test_ui_survives_update_storm(lcd, uart):
 
 
 def test_cdc_soak(scpi):
-    """2,000 back-to-back queries: every reply complete and correct."""
+    """Sends 2,000 queries back to back over USB, alternating *IDN? and SYST:ERR:COUN?:
+    every reply is complete and right."""
     idn = f"M0WUT,{TEST_PRODUCT},{board_uid()},{TEST_VERSION}"
     bad = []
     t0 = time.time()
@@ -103,8 +105,9 @@ def test_cdc_soak(scpi):
 
 
 def test_bus_shared_between_tasks(scpi_board):
-    """20 s of EEPROM reads and config saves in the SCPI task, with another task
-    reading the TMP102 all the time: every value is right."""
+    """For 20 s, reads the EEPROM and saves Config Parameters over SCPI while another
+    task reads the TMP102 on the same I2C bus all the time: every value read is right,
+    with over 500 EEPROM reads and over 5,000 TMP102 reads."""
     s = scpi_board(env=TEST_ENV)
     s.ok("TEST:BUS:STR 20000")
     end, n = time.time() + 19, 0
@@ -120,7 +123,9 @@ def test_bus_shared_between_tasks(scpi_board):
 
 
 def test_cleanup_responsive(logging, uart):
-    """Deleting a folder of 1,000 files during a run: no row lost and no missed
+    """Boots with a small SD card filesystem that must delete an old log folder of 1,000
+    files to make room, while Application Logging writes 15,000 rows at 200 a second: no
+    row is lost, the folder is deleted within 240 s, and no task misses its watchdog
     check-in."""
     logs, v = logging(SD)
     small_volume(v)
@@ -149,8 +154,9 @@ def test_cleanup_responsive(logging, uart):
 
 @needs_network
 def test_clock_held(logging, uart):
-    """A clock correction during Application Logging waits: the rows' times have no
-    jump. It's applied on stop, on *RST, and when the last Volume is lost."""
+    """Turns NTP on, with a test time server 1 day off, during Application Logging: the
+    rows' times have no jump, and the correction is applied when logging stops, on *RST,
+    and when the last Volume is lost, each time within 30 s of the server's time."""
     logs, v = logging(SD)
     s = logs.s
     server = Server()
@@ -207,8 +213,9 @@ def test_clock_held(logging, uart):
 
 
 def test_services_run_during_format(erasable, uart):
-    """While the USB stick is formatted, SCPI answers in < 250 ms, the LCD goes on being
-    drawn, the SD card works, and no Service misses a check-in."""
+    """Formats the USB stick over SCPI while writing a file to the SD card: SCPI answers
+    *IDN? within 250 ms throughout, the LCD goes on drawing, the SD card file is
+    written, and no task misses its watchdog check-in."""
     v = erasable(USB)
     other = Vol(v.s, SD).ready()
     first = read_state()
@@ -230,7 +237,8 @@ def test_services_run_during_format(erasable, uart):
 
 
 def test_scpi_during_transfers(both):
-    """While both drives are busy, every *IDN? on USB is answered in < 250 ms."""
+    """Reads and writes both drives as a PC for 20 s while sending *IDN? over USB: every
+    reply comes within 250 ms."""
     s = both[0].s
     busy = Busy(both)
     slowest = 0.0
@@ -248,7 +256,8 @@ def test_scpi_during_transfers(both):
 
 @needs_network
 def test_tcp_scpi_during_transfers(scpi_board, uart):
-    """The same over TCP."""
+    """Keeps both Volumes busy for 20 s while sending *IDN? over TCP: every reply comes
+    within 250 ms."""
     n = start_net(scpi_board, uart)
     vols = [Vol(n.usb, spec).ready() for spec in VOLUMES]
     busy = Busy(vols)
@@ -269,7 +278,8 @@ def test_tcp_scpi_during_transfers(scpi_board, uart):
 
 
 def test_lcd_during_transfers(both):
-    """While both drives are busy, key presses act and frames are flushed."""
+    """Reads and writes both drives as a PC while pressing a Soft Key five times: each
+    press changes the LCD's page, and frames go on being flushed with no DMA error."""
     wait_page()
     local_operation(both[0].s)
     busy = Busy(both)
@@ -287,8 +297,9 @@ def test_lcd_during_transfers(both):
 
 
 def test_scpi_during_requests(web):
-    """With two clients requesting as fast as they can, SCPI answers within 250 ms, on
-    USB and then on TCP, and a Soft Key still changes the LCD's page."""
+    """With two web clients requesting as fast as they can, sends 100 *IDN? over USB,
+    presses a Soft Key, then sends 100 *IDN? over TCP: every reply comes within 250 ms,
+    the key changes the page, and both clients get their replies without error."""
     idn = web.usb.query("*IDN?")
     with Load(web.ip, "/lib/uplot.js") as a, Load(web.ip, "/api/services") as b:
         worst = 0.0
@@ -315,9 +326,9 @@ def test_scpi_during_requests(web):
 
 
 def test_log_written_during_requests(web):
-    """Three clients requesting as fast as they can for 30 s, with lines logged all the
-    time: the Debug log's SD card and USB stick carry on (no I/O Warning), and no
-    check-in is missed."""
+    """With three web clients requesting as fast as they can for 30 s, sets a Config
+    Parameter over SCPI all the time so lines are logged: the clients get their replies,
+    there are no errors or I/O Warnings, and no task misses its watchdog check-in."""
     paths = ("/lib/uplot.js", "/api/services", "/api/summary")
     with (
         Load(web.ip, paths[0]) as a,

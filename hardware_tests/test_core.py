@@ -59,8 +59,11 @@ def restart(s, uart):
 
 
 def test_core_status_values(scpi):
-    """CORE's Status Values: ids, labels, the LCD Board as its PCB and version, and
-    the free heap no less than its lowest (issue #77)."""
+    """Reads CORE's Status Values over SCPI: the ids and labels are the expected ones,
+    in order; the LCD Board reads "P0004-PCB-001 v1"; and the free heap is at least the
+    lowest free heap and under 512 KiB.
+
+    The free heap Status Values are from issue #77."""
     ids = quoted(scpi.query('SYST:GTE:STAT:CAT? "CORE"'))
     labels = quoted(scpi.query("SYST:GTE:CORE:STAT:LAB?"))
     assert list(zip(ids, labels)) == STATUS
@@ -71,8 +74,11 @@ def test_core_status_values(scpi):
 
 
 def test_heap_budget(core_scpi):
-    """Core alone, at idle with both Volumes mounted, keeps at least HEAP_BUDGET of
-    heap free for the Instrument (issue #77)."""
+    """With Core alone (no Application), both Volumes mounted and the board idle, reads
+    the free heap over SCPI: at least 160 KiB is free, kept for an Instrument's
+    Application.
+
+    The budget, HEAP_BUDGET, is from issue #77."""
     s = core_scpi
     for volume in ("sdState", "usbState"):
         wait_until(volume, lambda v=volume: s.status("STORAGE", v) == '"GTE"', 30)
@@ -82,8 +88,8 @@ def test_heap_budget(core_scpi):
 
 
 def test_power_on_count_increments(scpi_board, uart):
-    """Fresh config counts this boot: 1. A software restart and an SWD reset each add
-    1."""
+    """Boots with a fresh config, restarts over SCPI (SYST:REB), then resets the board
+    through SWD, reading the power-on count after each: it reads 1, then 2, then 3."""
     s = scpi_board(env=TEST_ENV)
     assert count(s) == "1"
     s = restart(s, uart)
@@ -94,8 +100,9 @@ def test_power_on_count_increments(scpi_board, uart):
 
 
 def test_power_on_count_editable(scpi_board, uart):
-    """Set to 100, it reads 100 at once and 101 after a restart. Negative, text and
-    too-large values are refused and change nothing."""
+    """Sets the power-on count to 100 over SCPI, then tries -1, 2147483648 and "abc": it
+    reads 100 at once, with no restart needed; each bad value is refused with an error
+    and changes nothing; and after a restart it reads 101."""
     s = scpi_board(env=TEST_ENV)
     s.set_parameter("CORE", COUNT, "100")
     assert count(s) == "100"
@@ -111,7 +118,8 @@ def test_power_on_count_editable(scpi_board, uart):
 
 
 def test_power_on_count_maximum(scpi_board, uart):
-    """At its maximum it stays there instead of wrapping."""
+    """Sets the power-on count to its maximum, 2147483647, and restarts: it still reads
+    2147483647 instead of wrapping round."""
     s = scpi_board(env=TEST_ENV)
     s.set_parameter("CORE", COUNT, str(MAX))
     s = restart(s, uart)
@@ -120,8 +128,9 @@ def test_power_on_count_maximum(scpi_board, uart):
 
 
 def test_power_on_count_defaults(scpi_board, scpi_attach, uart):
-    """Resetting CORE's parameters gives 0; a Factory Reset gives 1, as the restart
-    after it is counted."""
+    """Sets the power-on count to 100 and resets CORE's parameters to their defaults
+    over SCPI: it reads 0. Sets it to 100 again and does a Factory Reset (keys 1 and 4
+    held at reset): it reads 1, as the restart after the Factory Reset is counted."""
     s = scpi_board(env=TEST_ENV)
     s.set_parameter("CORE", COUNT, "100")
     s.ok('SYST:GTE:PAR:DEF "CORE"')
@@ -138,8 +147,8 @@ def test_power_on_count_defaults(scpi_board, scpi_attach, uart):
 
 
 def test_power_on_count_writes_little(scpi_board, uart):
-    """Across a restart, only the count's lowest byte and its block's CRC change in the
-    stored config."""
+    """Restarts the board and compares the stored config in the EEPROM before and after:
+    only the power-on count's lowest byte (1 to 2) and its block's CRC have changed."""
     s = scpi_board(env=TEST_ENV)
     firmware = build_cached(TEST_ENV)
     before = read_config_image(firmware)

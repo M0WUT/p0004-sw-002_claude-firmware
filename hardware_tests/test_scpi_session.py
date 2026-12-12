@@ -13,8 +13,11 @@ pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 
 def test_needs_dtr(scpi, uart):
-    """With DTR low a set isn't applied and a query gets no reply; raising DTR opens
-    the session."""
+    """Opens the USB serial port with DTR low and sends a set and a query: the set isn't
+    applied and the query gets no reply. Raising DTR then opens the session, and SCPI
+    answers.
+
+    The SCPI session is from issue #15."""
     path = scpi.path
     scpi.close()
     uart.wait_for(r"\[SCPI\].*Session released: USB", 2)
@@ -33,8 +36,9 @@ def test_needs_dtr(scpi, uart):
 
 
 def test_release_and_reopen(scpi, uart):
-    """Closing the port (DTR drops) releases the session; reopening works without a
-    reset, and the error queue is kept."""
+    """Causes an error, then closes the USB serial port (DTR drops) and opens it again:
+    the session is released and opens again without a reset, and the error is still in
+    the queue."""
     path = scpi.path
     scpi.write("BOGUS")
     assert scpi.query("SYST:ERR:COUN?") == "1"
@@ -96,7 +100,11 @@ def usb_session(net: Net, uart) -> Scpi:
 
 @needs_network
 def test_tcp_refused_while_usb_open(net):
-    """A TCP client is closed unanswered, with one Warning, while USB has it."""
+    """While USB holds the SCPI session, connects over TCP and sends *IDN?: the TCP
+    connection is closed unanswered, USB gets one Warning (1104) naming the refused TCP
+    client and USB as the holder, and USB's settings are unchanged.
+
+    There is one SCPI session in all, USB or TCP (#46)."""
     net.usb.ok("*ESE 7")
     assert closed_unanswered(net.ip)
     refused_once(net.usb, f"TCP {host().ip}", "USB")
@@ -105,7 +113,9 @@ def test_tcp_refused_while_usb_open(net):
 
 @needs_network
 def test_usb_refused_while_tcp_open(net_free):
-    """USB gets no reply and nothing runs, with one Warning, while TCP has it."""
+    """While a TCP client holds the SCPI session, sends a set and a query over USB: USB
+    gets no reply and the set isn't applied, and the TCP client gets one Warning (1104)
+    naming USB as refused."""
     tcp = net_free.tcp()
     assert tcp.query("*ESE 7;*ESE?") == "7"
     usb = Scpi(net_free.usb.path)
@@ -122,7 +132,9 @@ def test_usb_refused_while_tcp_open(net_free):
 
 @needs_network
 def test_second_tcp_client_refused(net_free):
-    """A second TCP client is refused while the first has the session."""
+    """While one TCP client holds the SCPI session, a second connects: the second is
+    closed unanswered, the first gets one Warning (1104), and the first still answers.
+    """
     tcp = net_free.tcp()
     assert tcp.query("*OPC?") == "1"
     assert closed_unanswered(net_free.ip)
@@ -133,7 +145,9 @@ def test_second_tcp_client_refused(net_free):
 
 @needs_network
 def test_refused_attempts_dont_overflow(net):
-    """20 refusals are one active Warning (more than 8 active is a Fatal Error)."""
+    """While USB holds the SCPI session, 20 TCP clients connect one after another: each
+    is refused, the refusal stays one active Warning (updated 19 times, so the limit of
+    8 active Warnings is never reached), and there is no Fatal Error."""
     for _ in range(20):
         assert closed_unanswered(net.ip)
         time.sleep(0.2)
@@ -151,7 +165,14 @@ def test_refused_attempts_dont_overflow(net):
 @needs_network
 @pytest.mark.parametrize("how", ["close", "reset"])
 def test_tcp_release(net_free, uart, how):
-    """A TCP client closing (FIN or RST) frees the session for USB, with no Warning."""
+    """A TCP client holding the SCPI session closes its connection as below: the session
+    is released and USB can then open it, with no Warning.
+
+    | Case | How the TCP client closes |
+    |---|---|
+    | close | normally (FIN) |
+    | reset | abruptly (RST) |
+    """
     tcp = net_free.tcp()
     assert tcp.query("*OPC?") == "1"
     tcp.close() if how == "close" else tcp.reset()
@@ -164,7 +185,8 @@ def test_tcp_release(net_free, uart, how):
 
 @needs_network
 def test_dtr_release(net_free):
-    """Closing the CDC port frees the session for TCP, with no Warning."""
+    """With USB's session freed by closing the USB serial port, a TCP client connects:
+    it gets the session, with no Warning."""
     tcp = net_free.tcp()
     assert tcp.query("*OPC?") == "1"
     assert tcp.errors() == []
@@ -173,7 +195,9 @@ def test_dtr_release(net_free):
 
 @needs_network
 def test_link_down_release(net, uart):
-    """The link dropping frees a TCP session."""
+    """A TCP client holding the SCPI session takes the Ethernet link down
+    (DIAG:NETW:LINK 0): the session is released, and USB can then open it with no
+    Warning."""
     net.free_session()
     tcp = net.tcp()
     tcp.write(f'DIAG:UNL "{DIAG_KEY}"')
@@ -192,9 +216,11 @@ IDLE_S = 70
 
 @needs_network
 def test_idle_session_kept(net, uart):
-    """A session is never released for being idle (#68): an idle USB session, then an
-    idle TCP session, each still answers after 70 s with nothing sent. There is no
-    idle time to set, and the boot log no longer mentions one."""
+    """Leaves a USB session, then a TCP session, idle for 70 s each: each still answers
+    afterwards, the TCP connection isn't closed, there is no idle time to set
+    (DIAG:SCPI:IDLE gives -113), and the boot log doesn't mention one.
+
+    Sessions are never released for being idle since #68."""
     # The boot log is in the capture (the SCPI Service logs this at every boot), so
     # the missing line means something.
     assert re.search(r"\d+ SCPI commands, \d+ keywords", uart.text), uart.text[-2000:]
@@ -215,7 +241,9 @@ def test_idle_session_kept(net, uart):
 
 @needs_network
 def test_waiting_usb_claims_after_release(net_free, uart):
-    """USB, turned away, is answered once TCP closes, without reopening the port."""
+    """Sends *IDN? over USB while a TCP client holds the SCPI session, gets no reply,
+    then the TCP client closes: USB is answered without reopening its port, with one
+    Warning (1104) for the refusal."""
     tcp = net_free.tcp()
     assert tcp.query("*OPC?") == "1"
     usb = Scpi(net_free.usb.path)
@@ -230,8 +258,9 @@ def test_waiting_usb_claims_after_release(net_free, uart):
 
 @needs_network
 def test_state_across_sessions(net, uart):
-    """Half a line from a closed session is dropped; the error queue is kept, and DIAG
-    stays unlocked until a restart."""
+    """Causes an error and sends half a command over USB, then hands the SCPI session to
+    TCP: the half command is dropped, the error queue is kept, and DIAG stays unlocked,
+    until a restart (SYST:REB) locks it again."""
     net.usb.write("BOGUS")
     net.usb.write("*ESE 1", end="")
     time.sleep(0.2)
@@ -253,8 +282,9 @@ def test_state_across_sessions(net, uart):
 
 @needs_network
 def test_split_usb_line_never_runs_in_part(net_free, uart):
-    """A USB command begun while TCP has the session, and finished after TCP closes, is
-    dropped whole; the next whole line takes the session."""
+    """Starts a USB command while TCP holds the SCPI session and finishes it after TCP
+    closes: the whole line is dropped, none of it runs, and the next whole line opens
+    the session, with one Warning (1104)."""
     tcp = net_free.tcp()
     assert tcp.query("*OPC?") == "1"
     usb = Scpi(net_free.usb.path)

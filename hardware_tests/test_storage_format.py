@@ -40,7 +40,17 @@ pytestmark = [pytest.mark.hardware, pytest.mark.storage1]
 
 @each_volume
 def test_format(erasable, spec):
-    """All files gone, GTE mounts it, Linux mounts it and finds nothing wrong."""
+    """Writes a file to the Volume below and Formats it over SCPI: the file is gone, the
+    board mounts the Volume again with little used, and Linux mounts it, finds it empty
+    of the file and finds nothing wrong (fsck).
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+
+    These erase the media: each test skips unless the Volume holds the GTE-TEST-MEDIA
+    marker in its root, and puts it back afterwards. Format is from issue #47."""
     v = erasable(spec)
     assert v.create("T-gone.bin", MIB).error == "OK"
     v.start_format()
@@ -59,7 +69,14 @@ def test_format(erasable, spec):
 
 @each_volume
 def test_format_progress(erasable, spec):
-    """Progress never goes down, moves through at least 5 values and ends at 100."""
+    """Formats the Volume below over SCPI, reading the progress throughout: it starts at
+    IDLE 0, never goes down, passes through at least 5 values, and ends at OK 100.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = erasable(spec)
     assert v.progress() == ("IDLE", 0)
     v.start_format()
@@ -72,7 +89,15 @@ def test_format_progress(erasable, spec):
 
 @each_volume
 def test_format_needs_confirmation(erasable, spec):
-    """Without "ERASE" nothing is written: -109, -224 or -104."""
+    """Asks over SCPI to Format the Volume below without "ERASE", with it in the wrong
+    case or form, and for a Volume that doesn't exist: each is refused (-109, -224 or
+    -104), and nothing is written.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = erasable(spec)
     assert v.create("T-kept.bin", 100).error == "OK"
     for args, code in [
@@ -92,8 +117,15 @@ def test_format_needs_confirmation(erasable, spec):
 
 @each_volume
 def test_format_refused(erasable, spec):
-    """Refused (-221) with PC Access on, with the Volume absent, and while one is
-    already running; nothing else changes."""
+    """Asks over SCPI to Format the Volume below while PC Access is on, while it is
+    absent and while a Format is already running: each is refused with -221, and nothing
+    else changes.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = erasable(spec)
     command = f'SYST:GTE:STOR:FORM {spec.name},"ERASE"'
     v.give()
@@ -117,7 +149,15 @@ def test_format_refused(erasable, spec):
 
 @each_volume
 def test_pc_access_refused_during_format(erasable, spec):
-    """PC Access on is refused, with a message, while a Format runs; works after."""
+    """Turns PC Access on over SCPI while the Volume below is being formatted: it is
+    refused with -221 saying the Volume is being formatted, writing a file is refused
+    too, and PC Access works once the Format has ended.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = erasable(spec)
     v.start_format()
     v.s.write(f'SYST:GTE:PAR "{SERVICE}","{spec.id("PcAccess")}",ON')
@@ -137,9 +177,10 @@ def lcd_sd(scpi_board, erasable) -> Vol:
 
 
 def test_format_overlay(scpi_board, erasable):
-    """Started over SCPI, the LCD shows a progress overlay that agrees with SCPI; no
-    key closes it or changes the page, the legend is blank, and it goes when the
-    Format ends, with the same page underneath. On the USB stick, which takes longer."""
+    """Starts a Format of the USB stick over SCPI (it takes longer than the SD card) and
+    reads the LCD while pressing Soft Keys: a progress overlay agrees with SCPI's
+    progress, no key closes it or changes the page, the legend is blank, and when the
+    Format ends it goes, leaving the same page underneath."""
     v = erasable(USB, open_lcd(scpi_board, unlock=True))
     before = goto_page("Core")
     v.start_format()
@@ -171,7 +212,9 @@ def test_format_overlay(scpi_board, erasable):
 
 
 def test_format_refused_on_lcd(lcd_sd):
-    """Yes held after PC Access has come on: refused, and the message stays until OK."""
+    """Starts to Format the SD card from the LCD's Storage page, then turns PC Access on
+    over SCPI before holding Yes: the Format is refused with a message, which stays
+    until OK is pressed."""
     v = lcd_sd
     select_format_row()
     press(3)
@@ -202,8 +245,9 @@ def select_format_row():
 
 
 def test_format_from_lcd(lcd_sd):
-    """Storage page, Edit, Format SD card: asks first. No, and a 1 s hold of Yes, do
-    nothing; holding Yes 3 s formats, with progress, and back to the list."""
+    """Formats the SD card from the LCD (Storage page, Edit, Format SD card): it asks
+    first; No, and holding Yes for only 1 s, do nothing; holding Yes for 3 s formats it,
+    showing progress, and goes back to the list."""
     v = lcd_sd
     assert v.create("T-lcd.bin", 100).error == "OK"
     select_format_row()
@@ -231,7 +275,8 @@ def test_format_from_lcd(lcd_sd):
 
 
 def test_format_offered_only_while_gte_owns(scpi_board):
-    """The Format row isn't there while PC Access is on."""
+    """Turns the SD card's PC Access on and off over SCPI while the LCD's Storage page
+    shows: the "Format SD card" row goes while PC Access is on and comes back after."""
     s = open_lcd(scpi_board, unlock=True)
     v = Vol(s, SD).ready()
     goto_page("Storage")
@@ -245,7 +290,14 @@ def test_format_offered_only_while_gte_owns(scpi_board):
 
 @each_volume
 def test_storage_page(scpi_board, spec):
-    """The Storage page has rows for the Volume, and they follow it."""
+    """Shows the LCD's Storage page and removes and refits the Volume below: its rows
+    read "GTE" with PC Access off, then "Absent".
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     s = open_lcd(scpi_board, unlock=True)
     v = Vol(s, spec).ready()
     goto_page("Storage")
@@ -260,8 +312,15 @@ def test_storage_page(scpi_board, spec):
 
 @each_volume
 def test_format_medium_removed(erasable, spec, uart):
-    """Removed part-way: a Warning, the overlay closes and the Volume is absent. Put
-    back it is there again (perhaps unusable), and another Format works."""
+    """Removes the Volume below part-way through a Format: the Format fails with a
+    Warning, the overlay closes, and the Volume is absent. Put back, it is found again
+    (perhaps unusable), and another Format works and the Warning clears.
+
+    | Case | Volume | Warning |
+    |---|---|---|
+    | sd | the SD card | 805 |
+    | usb | the USB stick | 806 |
+    """
     v = erasable(spec)
     v.start_format()
     wait_until("part-way", lambda: v.progress()[1] >= 10, 20, 0.01)

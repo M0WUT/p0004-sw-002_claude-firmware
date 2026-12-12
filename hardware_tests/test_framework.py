@@ -91,8 +91,11 @@ def led_samples(
 
 
 def test_initialise_order(run_scenario):
-    """Every Service initialises in registration order before the scheduler starts; no
-    tick before."""
+    """Boots the test Application and reads the UART: CORE, TEST_AUX and the Application
+    initialise in that order (their registration order), all before the scheduler
+    starts, and no Service ticks before it.
+
+    The Service framework is from issue #42."""
     u = run_scenario("normal", env=TEST_RAM_ENV)
     u.wait_for(r"\[APPLICATION_TEST\].*\ttick 2$", 3)
     lines = [m for _, m in [(t, line) for t, line in list(u.lines)]]
@@ -115,8 +118,9 @@ def test_initialise_order(run_scenario):
 
 
 def test_tick_periods(run_scenario):
-    """Services tick at their declared periods (100 ms and 250 ms) within ±1 %, by the
-    host clock."""
+    """Times the Application's and TEST_AUX's tick lines on the UART for 10 s by the
+    PC's clock: they tick at their declared 100 ms and 250 ms to within 1 %, with no
+    tick missed."""
     u = run_scenario("normal", env=TEST_RAM_ENV)
     u.wait_for(r"\ttick 2$", 3)
     time.sleep(10.5)
@@ -135,9 +139,11 @@ def test_tick_periods(run_scenario):
 
 
 def test_application_base(run_scenario):
-    """The Application derives from ApplicationService and is registered. With no
-    Instrument Board fitted there is nothing to validate, so its
-    validate_instrument_board() is not called (issue #45)."""
+    """Boots the test Application and reads the UART: it is registered as the
+    Application, and with no Instrument Board fitted its Instrument Board check is never
+    called.
+
+    The Instrument Board check is from issue #45."""
     u = run_scenario("normal", env=TEST_RAM_ENV)
     u.wait_for(r"\[ServiceHelper\].*\tApplication: APPLICATION_TEST$", 3)
     u.wait_for(r"starting the scheduler$", 5)
@@ -149,8 +155,9 @@ def test_application_base(run_scenario):
 
 
 def test_config_printed_at_boot(run_scenario):
-    """Each Service prints its Config Parameters at boot, with units; secrets are
-    masked."""
+    """Boots the test Application and reads the UART: each Service lists its Config
+    Parameters with their values and units (a Reset-mode one marked [reset]), and the
+    secret is printed as ****."""
     u = run_scenario("normal", env=TEST_RAM_ENV)
     u.wait_for(r"starting the scheduler$", 3)
     app = [m for _, _, src, _, _, m in log_lines(u) if src == "APPLICATION_TEST"]
@@ -174,9 +181,11 @@ def test_config_printed_at_boot(run_scenario):
 
 
 def test_too_many_config_params_fatal(run_scenario, uart):
-    """A Service declaring more Config Parameters than the limit (32, issue #75)
-    is a Fatal Error at boot naming it, rather than a parameter silently
-    dropped."""
+    """Boots a test scenario whose Service declares 33 Config Parameters, one over the
+    limit: the board stops with Fatal Error 40 naming the Service, rather than dropping
+    one.
+
+    The limit of 32 is from issue #75."""
     with pytest.raises(pytest.fail.Exception):
         run_scenario("too_many_params")  # stops before APPLICATION_TEST starts
     uart.wait_for(
@@ -190,8 +199,9 @@ def test_too_many_config_params_fatal(run_scenario, uart):
 
 
 def test_log_line_format(run_scenario):
-    """Every log line is: timestamp, [Service], severity, Error Code (or blank),
-    message."""
+    """Boots the test Application and reads every UART line after the boot line: each is
+    a timestamp, the [Service], the severity, an Error Code or blank, and the message.
+    """
     u = run_scenario("normal", env=TEST_RAM_ENV)
     u.wait_for(r"\ttick 5$", 3)
     raw = [line for _, line in list(u.lines) if line.strip()]
@@ -203,8 +213,9 @@ def test_log_line_format(run_scenario):
 
 
 def test_log_levels(scpi, uart):
-    """Per-Service Log levels, set over SCPI, filter messages on the UART; Helpers
-    follow CORE; changes apply at once."""
+    """Sets CORE's log level to DEBUG, TEST_AUX's to WARNING, then CORE's back to INFO
+    over SCPI, reading the UART: each Service's lines follow its own level at once, and
+    Helpers (the Watchdog) follow CORE's."""
     time.sleep(1)
     scpi.set_parameter("CORE", "logLevel", "DEBUG")
     time.sleep(1.5)
@@ -247,8 +258,9 @@ def test_log_levels(scpi, uart):
 
 
 def test_time_from_boot(run_scenario):
-    """Timestamps start at 1970-01-01T00:00:00 at boot and track real time within 0.5
-    %."""
+    """Boots the test Application and compares the timestamps of its tick lines with the
+    PC's clock over 10 s: they start at 1970-01-01T00:00:00 within 3 s of boot and keep
+    real time to within 0.5 %."""
     u = run_scenario("normal", env=TEST_RAM_ENV)
     u.wait_for(r"\ttick 2$", 3)
     time.sleep(10)
@@ -268,16 +280,18 @@ def test_time_from_boot(run_scenario):
 
 
 def test_error_code_numbering(scpi, uart):
-    """Codes are 100 x (ServiceId + 1) + n with the header's message and severity, in
-    the error queue and on the UART."""
+    """Raises the test Application's Warning 1 over SCPI: its code is 100 x (ServiceId +
+    1) + 1 = 1401, with the message from its declaration, in the error queue and on the
+    UART."""
     scpi.write('TEST:WARN 1,"first"')
     assert scpi.errors() == [(100 * (13 + 1) + 1, "Test warning 1: first")]
     uart.wait_for(r"\[APPLICATION_TEST\]\s*\tWARNING\t1401\tTest warning 1: first$", 2)
 
 
 def test_warning_raise(scpi, uart):
-    """A raise logs code, message and supplementary text, sets QUEStionable bit 9, and
-    turns the LED amber."""
+    """Raises a test Warning over SCPI, reading the UART and the LED over SWD: it logs
+    the code, message and text, sets QUEStionable bit 9, and turns the LED from off to
+    amber."""
     assert not scpi.warnings_active()
     assert led() == (False, False, False), "LED not off before any Warning"
     scpi.warn(1)
@@ -287,8 +301,9 @@ def test_warning_raise(scpi, uart):
 
 
 def test_warning_update_in_place(scpi, uart):
-    """Raising an active code again updates it, with no new entry: one clear leaves
-    none active."""
+    """Raises the same test Warning twice, then clears it once: the second raise is
+    logged as an update, not a new entry, and after the one clear no Warning is active.
+    """
     scpi.warn(1, text="first")
     scpi.warn(1, text="second")
     uart.wait_for(r"\tINFO\t1401\tWarning updated \(already active\)$", 2)
@@ -297,7 +312,8 @@ def test_warning_update_in_place(scpi, uart):
 
 
 def test_warning_clear(scpi, uart):
-    """Clearing by code removes only that one; with none left the LED goes off."""
+    """Raises two test Warnings and clears them one at a time: each clear removes only
+    that Warning; the LED stays amber while one is active and goes off once none is."""
     scpi.warn(1, 2)
     scpi.ok("TEST:WARN:CLE 1")
     uart.wait_for(r"\tINFO\t1401\tWarning cleared$", 2)
@@ -316,7 +332,8 @@ def stop(scpi, command: str):
 
 
 def test_nine_warnings_fatal(scpi, uart):
-    """A 9th active Warning is a Fatal Error."""
+    """Raises eight test Warnings, then a ninth: the board stops with Fatal Error 101
+    "More than 8 Warnings active", naming the new one."""
     scpi.warn(*range(1, 9))
     stop(scpi, 'TEST:WARN 9,"bench"')
     uart.wait_for(
@@ -328,11 +345,10 @@ def test_nine_warnings_fatal(scpi, uart):
 
 
 def test_fatal_error(scpi, uart):
-    """Printed with code and Service, repeated every 2 s, other tasks stop, red LED
-    blinks at 0.5 Hz,
-    and the board never reboots (10 s > the 4 s IWDG timeout, so the fatal loop feeds
-    it).
-    """
+    """Causes a Fatal Error over SCPI (TEST:FAT) and watches for 10 s, longer than the
+    watchdog's 4 s: the UART prints it with its code and Service, repeated every 2 s,
+    other tasks stop, the red LED blinks at 0.5 Hz with green and blue off, and the
+    board never restarts."""
     u = uart
     stop(scpi, "TEST:FAT")
     u.wait_for(r"\[APPLICATION_TEST\]\s*\tERROR\t1450\tTest fatal error: boom$", 5)
@@ -368,8 +384,9 @@ def test_fatal_error(scpi, uart):
 
 
 def test_fatal_clock_ignores_debugger(scpi, uart):
-    """A debugger that moves, resets and stops the cycle counter doesn't change the
-    Fatal Error loop's timing: the UART line still repeats every 2 s."""
+    """Causes a Fatal Error, then has a debugger move, reset and stop the cycle counter
+    twelve times: the UART line still repeats every 2 s, and the board doesn't restart.
+    """
     u = uart
     stop(scpi, "TEST:FAT")
     u.wait_for(r"^FATAL .*\tTest fatal error: boom$", 10)
@@ -382,7 +399,8 @@ def test_fatal_clock_ignores_debugger(scpi, uart):
 
 
 def test_stack_overflow_fatal(scpi, uart):
-    """An overflowing task is a Fatal Error naming its Service."""
+    """Makes TEST_AUX overflow its stack (TEST:STAC): the board stops with Fatal Error
+    102 "Task stack overflow", naming TEST_AUX."""
     stop(scpi, "TEST:STAC")
     uart.wait_for(r"\[CORE\]\s*\tERROR\t102\tTask stack overflow: TEST_AUX$", 8)
 
@@ -391,7 +409,8 @@ def test_stack_overflow_fatal(scpi, uart):
 
 
 def test_watchdog_quiet_when_healthy(run_scenario):
-    """20 s of normal running, no reset."""
+    """Runs the test Application normally for 20 s: the watchdog never resets the board,
+    and the Application ticks throughout."""
     u = run_scenario("normal", env=TEST_RAM_ENV)
     time.sleep(20)
     assert len(u.lines_matching(BOOT_RE)) == 1, "the board reset"
@@ -412,11 +431,12 @@ def cpu_shares(text: str) -> list[tuple[str, int]]:
 
 @pytest.mark.watchdog_miss
 def test_watchdog_resets_hung_task(scpi_board, uart):
-    """Real EEPROM (the record needs it): a task that stops checking in resets the
-    board. The supervisor logs how long since its last check-in and which tasks had
-    the CPU (issue #60). The next boot reports a watchdog reset and logs the Service
-    and how late it was, and raises a Warning naming it, which is first in the error
-    queue."""
+    """With the real EEPROM, makes TEST_AUX stop checking in (TEST:HANG): the watchdog
+    logs how long since its last check-in and which tasks had the CPU, then resets the
+    board within 8 s; the next boot reports a watchdog reset, logs the Service and how
+    late it was, and raises Warning 105 naming it, first in the error queue.
+
+    The late-task logging is from issue #60."""
     s = scpi_board(env=TEST_ENV)
     uart.clear()
     stop(s, "TEST:HANG")
@@ -450,12 +470,13 @@ def test_watchdog_resets_hung_task(scpi_board, uart):
 
 @pytest.mark.watchdog_miss
 def test_watchdog_miss_recovers(scpi_board, uart):
-    """Issue #60: a priority-2 task that keeps the CPU for 3 s makes the priority-1
-    tasks late. The supervisor names each one with how late, and the hog as having
-    the CPU; when they all check in again it logs the recovery and doesn't reset, and
-    no stack has come near its end. The
-    next boot, after an unrelated restart, reports a recovered miss naming them, not a
-    watchdog reset, and raises no Warning."""
+    """Has a priority-2 test task keep the CPU for 3 s, making the priority-1 tasks
+    late, then restarts the board (SYST:REB): the watchdog names each late task with how
+    late it was and the hog as having the CPU, logs the recovery when they all check in
+    again without resetting, and no stack came near its end; the next boot reports the
+    recovered miss, not a watchdog reset, and raises no Warning.
+
+    From issue #60."""
     s = scpi_board(env=TEST_ENV, unlock=True)
     uart.clear()
     s.ok("TEST:HOG 3000")
@@ -492,9 +513,11 @@ def test_watchdog_miss_recovers(scpi_board, uart):
 
 @pytest.mark.watchdog_miss
 def test_watchdog_miss_open_at_restart(scpi_board, uart):
-    """Issue #60's signature: tasks are late when SYST:REB restarts the board, before
-    the watchdog would. The next boot says the reset was software and which tasks
-    were late, and doesn't raise "Recovered from a watchdog reset"."""
+    """Has a test task keep the CPU for 6 s, making tasks late, and restarts the board
+    (SYST:REB) before the watchdog would: the next boot says the reset was software and
+    which tasks were late, and raises no "Recovered from a watchdog reset" Warning.
+
+    This is issue #60's signature."""
     s = scpi_board(env=TEST_ENV)
     uart.clear()
     s.ok("TEST:HOG 6000")
@@ -516,8 +539,8 @@ def test_watchdog_miss_open_at_restart(scpi_board, uart):
 
 
 def test_watchdog_frozen_under_debugger(run_scenario):
-    """Halting the core over SWD for 6 s (longer than the 4 s timeout) causes no
-    reset."""
+    """Halts the processor over SWD for 6 s, longer than the 4 s watchdog timeout, then
+    resumes it: the board doesn't reset, and ticks carry on."""
     u = run_scenario("normal", env=TEST_RAM_ENV)
     u.wait_for(r"\ttick 5$", 3)
     openocd("init; halt; sleep 6000; resume; shutdown", timeout=30)

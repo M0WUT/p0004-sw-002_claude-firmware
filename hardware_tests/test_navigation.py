@@ -80,8 +80,11 @@ def app_keys(s) -> dict[str, int]:
 
 
 def test_page_order(lcd):
-    """Next goes through the Application's pages, one page per Service, then
-    Warnings, and wraps back to the first page."""
+    """Presses Next (Soft Key 1) once for every page, reading the UI over SWD: it goes
+    through the test Application's two pages, one page per Service in registration
+    order, then Warnings, and wraps back to the first page.
+
+    The carousel and legend are from issue #50 (decided in #17)."""
     lcd()
     st = read_state()
     assert st.page_count == len(CAROUSEL)
@@ -95,9 +98,10 @@ def test_page_order(lcd):
 
 
 def test_service_page_rows(lcd):
-    """A Service page lists its Config Parameters, then its Status Values, each
-    with its label and value as the generic Display() formats it; secrets show as
-    dots. CORE's page carries the About values."""
+    """Sets some test Application values over SCPI, then reads its Service page and the
+    Core page: the rows are its Config Parameters then its Status Values, each with its
+    label and value formatted for its type (units, a secret as dots, bytes as GiB), and
+    the Core page's values match CORE's Status Values."""
     s = lcd()
     s.set_parameter(APP, "gain", "2.5")
     s.set_parameter(APP, "channels", "6")
@@ -154,8 +158,9 @@ def test_service_page_rows(lcd):
 
 
 def test_page_values_live(lcd):
-    """A Status Value change, and a Config Parameter set over SCPI, both show on the
-    open page within 0.5 s, with no key press."""
+    """With the test Application's page open, changes a Status Value and sets a Config
+    Parameter over SCPI: each shows on the page within 0.5 s, with no key pressed, and
+    the page doesn't change."""
     s = lcd()
     goto_page("Test Application")
     done = int(s.query("TEST:COUN 1234;UPT?"))
@@ -168,10 +173,10 @@ def test_page_values_live(lcd):
 
 
 def test_scroll_keys_only_on_long_pages(lcd):
-    """A page that fits: Next - - Edit, and Soft Keys 2 and 3 do nothing. A long
-    page: Next UP DOWN Edit; DOWN scrolls one row at a time and stops at the last
-    row, UP goes back to the top, scrolling never selects, and leaving with Next and
-    coming back starts at the top."""
+    """Presses the Soft Keys on a page that fits and on a long page: on the short page
+    the legend is Next - - Edit and keys 2 and 3 do nothing; on the long page it is Next
+    UP DOWN Edit, DOWN scrolls a row at a time and stops at the last, UP goes back to
+    the top, scrolling never selects, and coming back to the page starts at the top."""
     lcd()
     st = goto_page("Test Aux")
     assert st.row_count <= st.visible_rows
@@ -200,10 +205,12 @@ def test_scroll_keys_only_on_long_pages(lcd):
 
 
 def test_select_mode(lcd):
-    """Edit opens the selection list (UP DOWN Edit Back): the selection is clamped at
-    both ends and kept in view; Edit (Soft Key 3) is labelled on every Config
-    Parameter row and opens its editor (#57), and is blank and does nothing on a
-    Status Value row; Back returns to the page where it was."""
+    """Opens the test Application page's selection list (Edit) and moves through it: the
+    legend is UP DOWN Edit Back, the selection stops at both ends and stays in view,
+    Edit is shown on every Config Parameter row and opens its editor, it is blank and
+    does nothing on Status Value rows, and Back returns to the page where it was.
+
+    Edit opening the editor is from #57."""
     lcd()
     st = goto_page("Test Application")
     press(3)  # scroll down one row first
@@ -246,8 +253,9 @@ def test_select_mode(lcd):
 
 
 def test_application_pages(lcd):
-    """Each Application page has Next plus its own Soft Keys 2-4; a labelled key
-    reaches the Application, an unlabelled one does nothing."""
+    """Presses Soft Keys 2 to 4 on each of the test Application's pages: each page has
+    Next plus its own keys, a labelled key reaches the Application, and an unlabelled
+    one does nothing."""
     s = lcd()
     st = read_state()
     assert st.title == "Test page A"
@@ -267,8 +275,14 @@ def test_application_pages(lcd):
 
 @pytest.mark.parametrize("scenario", ["no_app", "no_pages"])
 def test_no_app_pages(lcd, scenario):
-    """With no Application pages (the Core-only firmware, or an Application that
-    registers none), the carousel starts at the first Service page."""
+    """Boots firmware with no Application pages, as below: the carousel starts at the
+    Core page and goes through every Service page and Warnings.
+
+    | Case | Firmware |
+    |---|---|
+    | no_app | the Core firmware, with no Application |
+    | no_pages | an Application that registers no pages |
+    """
     lcd(scenario)
     st = read_state()
     assert (st.page_index, st.title, st.page_kind) == (0, "Core", SERVICE_PAGE)
@@ -304,8 +318,8 @@ def test_no_app_pages(lcd, scenario):
 
 
 def test_legend_always_visible_on_core_screens(lcd):
-    """On Service pages, Warnings and the selection list the legend is still
-    visible 7 s after the last press (the Application screens hide it after 5 s)."""
+    """Waits 7 s with no key pressed on the Core page, the Warnings page and a selection
+    list: the legend is still visible on each."""
     lcd()
     goto_page("Core")
     time.sleep(7)
@@ -321,9 +335,9 @@ def test_legend_always_visible_on_core_screens(lcd):
 
 
 def test_legend_hides_on_application_screen(lcd):
-    """On an Application page the legend hides 5.0 s +-0.2 s after the last press
-    (firmware time), each press restarts that time, the first press after it hides
-    only shows it again, and the next press works normally."""
+    """Waits with no key pressed on a test Application page: the legend hides 5.0 s (to
+    within 0.2 s) after the last press, each press restarts that time, the first press
+    after it hides only shows it again, and the next press works normally."""
     s = lcd()
     # Start with the legend hidden (5 s after the carousel started), and make the
     # presses in one OpenOCD session, so their spacing doesn't depend on how long
@@ -350,8 +364,9 @@ def test_legend_hides_on_application_screen(lcd):
 
 
 def test_legend_overlays_page(lcd):
-    """Showing or hiding the legend doesn't move the page (the content keeps the
-    whole 320 x 170), and the legend is four 80 px cells, cell n over key n."""
+    """Takes snapshots with the legend shown and hidden: the page above it doesn't move
+    (the content keeps the whole 320 x 170), and the legend is four 80 px cells, each
+    over its key."""
     lcd()
     visible = snapshot("legend_visible")
     wait_state(lambda s: not s.legend_visible, 8, "the legend hiding")
@@ -377,9 +392,9 @@ def new_actions(before: list[str], after: list[str]) -> list[str]:
 
 
 def test_hold_fires_once(lcd):
-    """On Warnings -> Edit, Clear all shows "hold 2 s: Back". While it's held the
-    progress rises and its cell is highlighted; at 2 s Back happens once, and the
-    release doesn't also run Clear all."""
+    """On the Warnings page's selection list, holds "Clear all" (Soft Key 4) for 3 s:
+    its progress rises and its cell is highlighted, at 2 s Back happens once, and the
+    release doesn't also clear the Warnings."""
     s = lcd()
     s.warn(1)
     goto_page("Warnings")
@@ -400,10 +415,9 @@ def test_hold_fires_once(lcd):
 
 
 def test_warning_popup(lcd):
-    """A new Warning pops up over the page within 0.2 s with "Warning <code>", the
-    message and the supplementary text, goes 2.0 s +-0.2 s later, and the page
-    underneath hasn't changed. (The Test Application's page: none of its values
-    follow the Warnings, as Core's "Active Warnings" does.)"""
+    """Raises a Warning over SCPI with the test Application's page open: within 0.2 s a
+    popup shows "Warning 1401", the message and the text; it goes 2.0 s (to within 0.2
+    s) later, and the page underneath hasn't changed."""
     s = lcd()
     before = goto_page("Test Application")
     done = s.warn(1)
@@ -417,8 +431,8 @@ def test_warning_popup(lcd):
 
 
 def test_warning_popups_queue(lcd):
-    """Three Warnings raised together show one after another, 2 s each, in the
-    order raised."""
+    """Raises three Warnings at once: their popups show one after another, 2 s each, in
+    the order raised."""
     s = lcd()
     goto_page("Core")
     s.warn(1, 2, 3)
@@ -432,8 +446,8 @@ def test_warning_popups_queue(lcd):
 
 
 def test_warning_update_no_popup(lcd):
-    """Raising an active code again updates its row on the Warnings page but shows
-    no new popup."""
+    """Raises a Warning, then raises it again with new text: its row on the Warnings
+    page is updated, and no second popup shows."""
     s = lcd()
     s.warn(1)
     st = wait_state(lambda s: len(s.popup_log) == 1 and s.popup_code == 0, 4, "1")
@@ -445,9 +459,9 @@ def test_warning_update_no_popup(lcd):
 
 
 def test_warnings_page_list(lcd):
-    """The Warnings page lists the active Warnings (code, message, supplementary
-    text, time since boot), shows "No active warnings" when there are none, offers
-    Edit only when the list isn't empty, and scrolls when long."""
+    """Opens the Warnings page with none active, then one, then eight: it says "No
+    active warnings" with no Edit; then it lists each Warning's code, message, text and
+    time since boot, offers Edit, and scrolls once the list is long."""
     s = lcd()
     st = goto_page("Warnings")
     assert st.row_count == 0 and st.status_text == "No active warnings"
@@ -464,9 +478,9 @@ def test_warnings_page_list(lcd):
 
 
 def test_warnings_clear_one(lcd, uart):
-    """Edit -> UP DOWN -> Clear removes the selected Warning (the UART logs it, the
-    LED goes off after the last) and keeps a valid selection; clearing the last one
-    returns to the Warnings page."""
+    """Raises three Warnings and clears them one at a time from the Warnings page (Edit,
+    then Clear): each clear removes the selected Warning (logged on the UART) and keeps
+    a valid selection; clearing the last returns to the page, and the LED goes off."""
     s = lcd()
     s.warn(1, 2, 3)
     goto_page("Warnings")
@@ -488,8 +502,8 @@ def test_warnings_clear_one(lcd, uart):
 
 
 def test_warnings_clear_all(lcd, uart):
-    """Clear all clears every Warning; held for 2 s it is Back instead, and clears
-    nothing."""
+    """Raises three Warnings, holds "Clear all" for 2.5 s, then presses it briefly: the
+    hold goes Back and clears nothing; the short press clears every Warning."""
     s = lcd()
     s.warn(1, 2, 3)
     goto_page("Warnings")
@@ -508,8 +522,8 @@ def test_warnings_clear_all(lcd, uart):
 
 
 def test_cleared_condition_reraised(lcd):
-    """When a cleared Warning's condition is still present, its Service raises it
-    again: it pops up again and is back in the list."""
+    """Raises a Warning whose cause stays present, then clears it from the Warnings
+    page: its Service raises it again, so it pops up again and is back in the list."""
     s = lcd()
     s.write("TEST:WARN:STIC 1")
     assert s.errors() == [(1404, "Test warning 4: sticky")]
@@ -549,10 +563,10 @@ def wait_real_key(timeout: float = 120) -> int:
 
 @pytest.mark.manual
 def test_manual_display_looks_right(run_scenario, scpi_attach):
-    """A person checks how it looks: the startup screen, a Service page, a Warning
-    popup and the Fatal Error screen. At each one, press Soft Key 1 if it looks
-    right, Soft Key 4 if not. Look for: both logos, colours, legible text, legend
-    cells above their keys, no garbage at power-on, an even backlight."""
+    """A person looks at the startup screen, a Service page, a Warning popup and the
+    Fatal Error screen, pressing the real Soft Key 1 if each looks right (logos,
+    colours, legible text, legend over the keys, no garbage at power-on, even backlight)
+    and Soft Key 4 if not: all look right."""
     verdicts = {}
     run_scenario("slow_start")
     print("\nStartup screen (also: no garbage at power-on?)")
@@ -576,8 +590,8 @@ def test_manual_display_looks_right(run_scenario, scpi_attach):
 
 @pytest.mark.manual
 def test_manual_real_keys_navigate(lcd):
-    """Press the real Soft Key 1 three times: three page changes. This proves the
-    button -> GPIO -> UI path that the override skips."""
+    """A person presses the real Soft Key 1 three times: the page changes three times,
+    proving the button, GPIO and UI path that the tests' key override skips."""
     lcd()
     openocd(f"init; mww {KEYS_OVERRIDE_ADDR:#x} {keys_value(0):#x}; shutdown")
     before = read_state().page_changes

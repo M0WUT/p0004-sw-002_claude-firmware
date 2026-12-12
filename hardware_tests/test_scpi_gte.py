@@ -16,7 +16,10 @@ def par(s, name: str, extra: str = "") -> str:
 
 
 def test_service_catalog(scpi):
-    """Exactly the registered Services, quoted, upper case, in ServiceId order."""
+    """Sends SYST:GTE:CAT?: it lists exactly the registered Services, quoted and in
+    upper case, in ServiceId order.
+
+    The SYSTem:GTE tree is from issue #44."""
     assert scpi.query("SYST:GTE:CAT?") == (
         '"CORE","NETWORK","WEB","DISPLAY","UI","THERMAL","POWER",'
         '"STORAGE","USB_DEVICE","USB_HOST","SCPI","HOME_ASSISTANT",'
@@ -25,8 +28,9 @@ def test_service_catalog(scpi):
 
 
 def test_parameter_catalog(scpi):
-    """The worked example (CORE has "logLevel" and "powerOnCount"), the test
-    Application's full list, and -224 for an unknown Service."""
+    """Lists Config Parameters over SCPI (SYST:GTE:PAR:CAT?): CORE has "logLevel" and
+    "powerOnCount", the test Application has its nine in order, and an unknown Service
+    gets no reply and error -224."""
     assert scpi.query('SYST:GTE:PAR:CAT? "CORE"') == '"logLevel","powerOnCount"'
     assert scpi.query(f"SYST:GTE:PAR:CAT? {APP}") == (
         '"logLevel","count","gain","enabled","name","mode","password",'
@@ -38,7 +42,10 @@ def test_parameter_catalog(scpi):
 
 
 def test_parameter_read(scpi):
-    """One of each type, MIN/MAX/DEF, and the worked example (CORE logLevel INFO)."""
+    """Reads one test Application Config Parameter of each type over SCPI, and the
+    minimum, maximum and default of the numeric ones: each reads its default (count 10,
+    gain 1.5, enabled 1, name "GTE", mode SLOW, address 192.168.1.10; count 0 to 100,
+    gain 0.0 to 10.0), and CORE's logLevel reads INFO."""
     assert par(scpi, "count") == "10"
     assert par(scpi, "gain") == "1.5"
     assert par(scpi, "enabled") == "1"
@@ -59,8 +66,9 @@ def test_parameter_read(scpi):
 
 
 def test_parameter_set(scpi, uart):
-    """A valid set applies at once (side effect on the UART); enum names in any
-    case; booleans ON/OFF/1/0; MIN/MAX/DEF as values; an IP address."""
+    """Sets test Application Config Parameters over SCPI: a valid value applies at once
+    (its side effect logged on the UART), choices take any case, booleans take ON, OFF,
+    1 and 0, numbers take MIN, MAX and DEF, and an IP address is accepted."""
     scpi.ok(f'SYST:GTE:PAR {APP},"count",20')
     uart.wait_for(r"\[APPLICATION_TEST\].*Config count = 20: accepted", 2)
     uart.wait_for(r"\[APPLICATION_TEST\].*Side effect for count", 2)
@@ -92,10 +100,38 @@ def test_parameter_set(scpi, uart):
         ("mode", "MIN", -224, None),  # MIN on a non-numeric parameter
         ("nope", "1", -224, None),  # unknown parameter
     ],
+    ids=[
+        "count-high",
+        "count-step",
+        "gain-high",
+        "count-text",
+        "count-quoted",
+        "name-unquoted",
+        "name-17",
+        "mode-bad",
+        "mode-min",
+        "unknown",
+    ],
 )
 def test_parameter_errors(scpi, name, value, code, info):
-    """Each failure adds the agreed error (open question 7), with the reason where one
-    is given, and changes nothing."""
+    """Sets a test Application Config Parameter to a bad value over SCPI: the error
+    queue gets the error below, with the reason where there is one, and no parameter
+    changes.
+
+    | Case | Parameter | Value sent | Error | Why it is bad |
+    |---|---|---|---|---|
+    | count-high | count | 105 | -222 Out of range 0 to 100 | count runs 0 to 100 |
+    | count-step | count | 12 | -224 Must be a multiple of 5 from 0 | step is 5 |
+    | gain-high | gain | 9.0 | -221 Gain above 8 dB needs Enabled OFF | enabled is ON |
+    | count-text | count | abc | -104 | not a number |
+    | count-quoted | count | "20" | -104 | a number must not be quoted |
+    | name-unquoted | name | GTE2 | -104 | text must be quoted |
+    | name-17 | name | 17 letters, quoted | -222 | name holds 16 at most |
+    | mode-bad | mode | BOGUS | -224 | not one of mode's choices |
+    | mode-min | mode | MIN | -224 | MIN is only for numbers |
+    | unknown | nope | 1 | -224 | no such parameter |
+
+    The errors are those agreed in open question 7."""
     before = scpi.query(f"SYST:GTE:PAR:CAT? {APP}")
     values = {p.strip('"'): par(scpi, p.strip('"')) for p in before.split(",")[:6]}
     scpi.write(f'SYST:GTE:PAR {APP},"{name}",{value}')
@@ -106,14 +142,16 @@ def test_parameter_errors(scpi, name, value, code, info):
 
 
 def test_unknown_service(scpi):
-    """Setting a parameter of an unknown Service gives -224, naming that Service."""
+    """Sets a Config Parameter of a Service that doesn't exist over SCPI: it gives -224,
+    naming the Service."""
     scpi.write('SYST:GTE:PAR "NOPE","count",1')
     assert scpi.expect_error(-224)[1] == "Illegal parameter value; Unknown Service NOPE"
 
 
 def test_secret_parameter(scpi, uart):
-    """A secret can be written but not read (-221), and its value never appears in
-    a response or on the UART."""
+    """Sets the test Application's secret Config Parameter over SCPI, then tries to read
+    it: the read is refused with -221 and no reply, and the value appears in no
+    response, error or UART line (the UART shows ****)."""
     scpi.ok(f'SYST:GTE:PAR {APP},"password","s3cretValue"')
     scpi.write(f'SYST:GTE:PAR? {APP},"password"')
     assert scpi.no_reply()
@@ -131,8 +169,9 @@ def test_secret_parameter(scpi, uart):
 
 
 def test_parameter_defaults(scpi):
-    """PAR:DEF restores every parameter of one Service, including its Log level;
-    other Services keep theirs."""
+    """Changes three of the test Application's Config Parameters (including its log
+    level) and one of TEST_AUX's, then sends SYST:GTE:PAR:DEF for the Application: its
+    parameters go back to their defaults, and TEST_AUX's stays changed."""
     scpi.ok(f'SYST:GTE:PAR {APP},"count",20')
     scpi.ok(f'SYST:GTE:PAR {APP},"name","CHANGED"')
     scpi.ok(f'SYST:GTE:PAR {APP},"logLevel",WARNING')
@@ -145,8 +184,9 @@ def test_parameter_defaults(scpi):
 
 
 def test_restart_required(scpi, uart):
-    """RES:REQ? is 0, and 1 after a change to a Reset-mode parameter, which is saved
-    but not applied live (no side effect)."""
+    """Sets a Reset-mode Config Parameter (channels) over SCPI: SYST:GTE:RES:REQ? goes
+    from 0 to 1, the new value is saved and reads back, and it isn't applied yet (no
+    side effect)."""
     assert scpi.query("SYST:GTE:RES:REQ?") == "0"
     scpi.ok(f'SYST:GTE:PAR {APP},"channels",6')
     assert scpi.query("SYST:GTE:RES:REQ?") == "1"
@@ -156,8 +196,9 @@ def test_restart_required(scpi, uart):
 
 
 def test_status_values(scpi):
-    """STAT:CAT? and the exact values (integer bytes, float, 1/0, quoted text); an
-    unknown id gives -224."""
+    """Lists and reads Status Values over SCPI: the test Application's and CORE's lists
+    are as expected, values read exactly (integer bytes, float, 1/0 and quoted text), UI
+    has none, and an unknown id gets no reply and -224."""
     assert scpi.query(f"SYST:GTE:STAT:CAT? {APP}") == (
         '"dataUsed","temperature","ready","label","counter","stormA","stormB"'
     )
@@ -202,8 +243,16 @@ def quoted(reply: str) -> list[str]:
 
 @pytest.mark.parametrize("tree", ["STAT", "PAR"])
 def test_labels_per_service(scpi, tree):
-    """SYST:GTE:<service>:STAT:LAB? and :PAR:LAB? list that Service's labels, one per
-    id in CATalog?'s order, by short and long keyword ("" when it has none)."""
+    """Asks each Service for its labels as below by its long and short keyword
+    (SYST:GTE:<service>:...:LAB?): both forms give the same list, one label per id in
+    the catalogue's order, "" for a Service with none, and the test Application's labels
+    are as expected.
+
+    | Case | Labels of |
+    |---|---|
+    | STAT | Status Values |
+    | PAR | Config Parameters |
+    """
     services = quoted(scpi.query("SYST:GTE:CAT?"))
     assert services == list(KEYWORDS)
     for service, (long_form, short_form) in KEYWORDS.items():
@@ -222,8 +271,14 @@ def test_labels_per_service(scpi, tree):
 
 @pytest.mark.parametrize("tree", ["STAT", "PAR"])
 def test_labels_all(scpi, tree):
-    """SYST:GTE:STAT:LAB? and :PAR:LAB? list every Service's labels, in
-    SYST:GTE:CAT?'s order."""
+    """Asks for every Service's labels as below at once (SYST:GTE:...:LAB?): the list is
+    each Service's own list in turn, in SYST:GTE:CAT?'s order, skipping those with none.
+
+    | Case | Labels of |
+    |---|---|
+    | STAT | Status Values |
+    | PAR | Config Parameters |
+    """
     each = [
         scpi.query(f"SYST:GTE:{short_form}:{tree}:LAB?")
         for _, short_form in KEYWORDS.values()
@@ -233,7 +288,8 @@ def test_labels_all(scpi, tree):
 
 
 def test_label_errors(scpi):
-    """A Service the Instrument doesn't have gives -113; a parameter gives -108."""
+    """Asks for labels of Services the Instrument doesn't have, and with a parameter
+    added: the unknown Services give -113 and the parameters -108, with no reply."""
     for cmd, code in (
         ("SYST:GTE:BIG:STAT:LAB?", -113),  # TEST_BIG: other scenarios only
         ("SYST:GTE:NOPE:PAR:LAB?", -113),
@@ -246,8 +302,8 @@ def test_label_errors(scpi):
 
 
 def test_log_level_over_scpi(scpi, uart):
-    """The worked example: CORE's Log level to DEBUG makes its debug lines appear
-    on the UART at once."""
+    """Sets CORE's log level to DEBUG over SCPI: CORE's debug lines, absent before,
+    appear on the UART at once, and the level reads back as DEBUG."""
     debug = r"\[CORE\]\s*\tDEBUG\t"
     time.sleep(1.5)
     assert not uart.lines_matching(debug), "CORE debug lines before the change"

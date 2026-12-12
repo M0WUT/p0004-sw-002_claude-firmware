@@ -77,7 +77,9 @@ def registered(s) -> set[str]:
 
 
 def test_every_command_documented(scpi_board):
-    """Core firmware: the registered headers match Core's @scpi blocks, both ways."""
+    """Lists every SCPI command the Core firmware registers (DIAG:COMM:CAT?) and every
+    /** @scpi */ block in Core's source: each registered command is documented, and each
+    documented command is registered."""
     s = scpi_board(env=ENV, unlock=True)
     reg, doc = registered(s), for_services(documented(core_sources()), s)
     assert not reg - doc, f"registered but not documented: {sorted(reg - doc)}"
@@ -85,7 +87,9 @@ def test_every_command_documented(scpi_board):
 
 
 def test_application_commands_documented(scpi_diag):
-    """Test Application: registered = Core's blocks + the Application's blocks."""
+    """With the test Application running, lists every SCPI command registered
+    (DIAG:COMM:CAT?): they are exactly the commands documented in Core's and the
+    Application's /** @scpi */ blocks."""
     reg = registered(scpi_diag)
     doc = documented(core_sources()) | documented(app_sources())
     doc = for_services(doc, scpi_diag)
@@ -94,8 +98,9 @@ def test_application_commands_documented(scpi_diag):
 
 
 def test_example_shape():
-    """Every example is "command | explanation", or "query | response | explanation" for
-    a query, as the SCPI manual generator insists (no board needed)."""
+    """Reads every example in the /** @scpi */ blocks, with no board needed: each is
+    "command | explanation", or "query | response | explanation" for a query, as the
+    SCPI manual generator needs."""
     for b in blocks(core_sources() + app_sources()):
         for e in b.get("example", []):
             parts = [p.strip() for p in e.split("|")]
@@ -103,9 +108,11 @@ def test_example_shape():
 
 
 def test_errors_shape():
-    """Every errors: line is a comma-separated list of error codes and nothing else,
-    as the SCPI manual generator insists: the code alone defines the error. Say when
-    it happens in details: (no board needed)."""
+    """Reads every errors: line in the /** @scpi */ blocks, with no board needed: each
+    is a comma-separated list of error codes, none repeated and nothing else, as the
+    SCPI manual generator needs.
+
+    When an error happens is said in details: instead."""
     for b in blocks(core_sources() + app_sources()):
         for line in b.get("errors", []):
             codes = [c.strip() for c in line.split(",")]
@@ -114,8 +121,9 @@ def test_errors_shape():
 
 
 def test_worked_examples_accepted(scpi_board):
-    """Every example in Core's blocks runs without a command (-1xx) error. Values
-    aren't compared: they describe another Instrument."""
+    """Sends every example command in Core's /** @scpi */ blocks to the board, except
+    those that would stop or restart it: none gives a command error (-100 to -199).
+    Responses aren't compared, as the examples describe another Instrument."""
     s = scpi_board(env=ENV, unlock=True)
     examples = [e for b in blocks(core_sources()) for e in b.get("example", [])]
     assert len(examples) > 20

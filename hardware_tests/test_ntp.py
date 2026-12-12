@@ -121,7 +121,12 @@ def clock_error(net: Net) -> float:
 
 
 def test_ntp_sync(net, server):
-    """The clock goes from 1970 to the server's time, and the Status Values say so."""
+    """Turns NTP on with a test SNTP server on the bench network, comparing the time on
+    the board's UART lines with the PC's: before, the clock is in 1970 and the Status
+    Values say it has never synced; after, it is within 50 ms of the server's time,
+    ntpSynced is 1, the last sync time is now, and there is no Warning.
+
+    NTP is from issue #46; the test Application starts with NTP off."""
     assert net.status("ntpSynced") == "0"
     assert net.status("lastNtpSync") == "Never"
     assert clock_error(net) < -1e9, "1970 until synced"
@@ -134,7 +139,9 @@ def test_ntp_sync(net, server):
 
 
 def test_ntp_request(net, server):
-    """A version 4 client packet, once per sync."""
+    """Turns NTP on and records what the test SNTP server receives for 3 s: one 48-byte
+    NTP version 4 client packet per sync, with a transmit timestamp to check the reply
+    against."""
     sync(net, server)
     time.sleep(3)
     assert len(server.requests) == 1
@@ -144,14 +151,17 @@ def test_ntp_request(net, server):
 
 
 def test_ntp_server_delay(net, server):
-    """Time the server spends answering isn't network delay."""
+    """Has the test SNTP server take 0.4 s between receiving the request and answering:
+    the board allows for it, and its clock is within 100 ms of the server's."""
     server.delay = 0.4
     sync(net, server)
     assert abs(clock_error(net)) < 0.1
 
 
 def test_ntp_network_delay(net, server):
-    """400 ms one-way can't be told from 200 ms each way: within that."""
+    """Has the test SNTP server delay its reply 0.4 s after stamping it, as a slow
+    network would one way: the board can't tell that from 0.2 s each way, so its clock
+    is within 0.25 s behind the server's."""
     server.late = 0.4
     sync(net, server)
     assert -0.25 < clock_error(net) < 0
@@ -170,8 +180,20 @@ def test_ntp_network_delay(net, server):
     ],
 )
 def test_ntp_bad_replies(net, server, bad):
-    """A bad reply: the clock isn't touched, the NTP Warning is raised and the rest
-    carries on."""
+    """Has the test SNTP server send the bad reply below: the clock isn't changed, the
+    NTP Warning (203) is raised naming the server, ntpSynced stays 0, and once the
+    server answers properly a sync clears the Warning and sets the clock.
+
+    | Case | What is wrong with the reply |
+    |---|---|
+    | origin | its origin timestamp isn't the request's transmit time |
+    | mode | it is a client packet (mode 3), not a server's |
+    | kiss | it is a kiss-of-death packet (stratum 0, RATE) |
+    | unsynchronised | its leap indicator says the server isn't synchronised |
+    | zero | its transmit timestamp is zero |
+    | truncated | it is 40 bytes, not 48 |
+    | port | it comes from another port than the request went to |
+    """
 
     def put(packet: bytes, at: int, data: bytes) -> bytes:
         end = at + len(data)
@@ -205,8 +227,8 @@ def test_ntp_bad_replies(net, server, bad):
 
 
 def test_ntp_retry(net, server):
-    """A silent server: one Warning, a retry a minute (no flood), and a sync clears the
-    Warning once the server is back."""
+    """Has the test SNTP server stay silent, then answer: there is one Warning (203),
+    the board retries a minute later (not sooner), and that sync clears the Warning."""
     server.reply = lambda packet: None
     net.set("ntpServer", f'"{server.name}"')
     net.set("useNtp", "ON")
@@ -223,7 +245,9 @@ def test_ntp_retry(net, server):
 
 
 def test_ntp_interval(net, server):
-    """Synced every ntpUpdateInterval; a sync can also put the clock back."""
+    """Sets ntpUpdateInterval to 1 minute with the test SNTP server 100 s ahead, then 50
+    s behind: the board syncs about every 60 s, and the clock follows the server both
+    ways, forward and back."""
     net.set("ntpUpdateInterval", "1")
     server.offset = 100
     sync(net, server)
@@ -237,7 +261,9 @@ def test_ntp_interval(net, server):
 
 
 def test_ntp_parameters_are_live(net, server):
-    """Turning NTP on, and changing the server, take effect at once."""
+    """Sets the NTP server with NTP off, then turns NTP on, then changes to a second
+    server 30 s ahead: nothing is asked while off, turning it on syncs at once, and the
+    new server is used at once, putting the clock 30 s ahead."""
     net.set("ntpServer", f'"{server.name}"')
     time.sleep(1)
     assert server.requests == [], "off: no requests"
@@ -256,8 +282,9 @@ def test_ntp_parameters_are_live(net, server):
 
 
 def test_ntp_held(net, server):
-    """While corrections are held a sync waits; releasing applies it, allowing for the
-    time that passed."""
+    """Has the test Application hold clock corrections, turns NTP on, waits 3 s and
+    releases them: the sync waits, the clock stays in 1970 meanwhile, and on release it
+    is applied, allowing for the time that passed, to within 100 ms."""
     net.usb.ok("TEST:HOLD 1")
     sync(net, server)
     net.uart.wait_for("correction held back", 1)
@@ -269,7 +296,8 @@ def test_ntp_held(net, server):
 
 
 def test_ntp_era(net, server):
-    """2040 is after NTP's 32-bit seconds wrap (2036)."""
+    """Has the test SNTP server give 1 January 2040, after NTP's 32-bit seconds wrap in
+    2036: the board's clock and last sync time read 2040."""
     target = datetime.datetime(2040, 1, 1, tzinfo=datetime.timezone.utc).timestamp()
     server.offset = target - time.time()
     sync(net, server)
@@ -278,8 +306,10 @@ def test_ntp_era(net, server):
 
 
 def test_tasks_unaffected_by_clock(net, server):
-    """The clock jumping doesn't change how often tasks run, upset the watchdog, or
-    look like idle time to the session."""
+    """Counts TEST_AUX's 250 ms ticks on the UART over 4 s, before and after an NTP sync
+    that moves the clock about 16 years: the count is the same (to within one), and no
+    task misses its watchdog check-in, the board doesn't restart, and the session isn't
+    treated as idle."""
 
     def ticks_in(seconds: float) -> int:
         net.uart.clear()
@@ -298,7 +328,8 @@ def test_tasks_unaffected_by_clock(net, server):
 
 
 def test_ntp_dns(net, server):
-    """A server given by name."""
+    """If the bench offers DNS, gives the NTP server by name: the name is looked up and
+    the board syncs; a name that doesn't exist gives the NTP Warning (203)."""
     if bench_dns() == "0.0.0.0":
         pytest.skip("the bench offers no DNS server")
     server_port = server.name.split(":")[1]
@@ -312,7 +343,8 @@ def test_ntp_dns(net, server):
 
 
 def test_ntp_no_dns_server(scpi_board, uart):
-    """A name with no DNS server to ask is a failed sync, not a hang."""
+    """If the bench offers no DNS server, turns NTP on with the default server name: the
+    sync fails at once with the Warning "no DNS server" (203), rather than hanging."""
     net = start_net(scpi_board, uart, env=TEST_RAM_ENV)
     if net.status("dnsAddress") != "0.0.0.0":
         pytest.skip("the bench offers a DNS server")
@@ -322,7 +354,9 @@ def test_ntp_no_dns_server(scpi_board, uart):
 
 
 def test_ntp_not_tried_without_link(net, server):
-    """Link down clears the NTP Warning and stops trying; link up syncs."""
+    """Has the test SNTP server stay silent until the Warning (203) is raised, then
+    takes the Ethernet link down: the Warning clears and nothing more is tried. With the
+    link back up and the server answering, the board syncs."""
     server.reply = lambda packet: None
     net.set("ntpServer", f'"{server.name}"')
     net.set("useNtp", "ON")

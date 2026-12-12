@@ -4,17 +4,17 @@ change.
 
 Enable once per clone:   git config core.hooksPath .githooks
 
-It never blocks a commit. Read hardware_tests/REPORT.md before pushing.
+It never blocks a commit. Read hardware_tests/REPORT.html before pushing.
 - Only docs staged (nothing under the firmware or test paths): runs nothing, report
 untouched.
-- REPORT.md is a joined report (pytest hardware_tests --gte-merge, gte_chunks.py) of
+- REPORT.html is a joined report (pytest hardware_tests --gte-merge, gte_chunks.py) of
 exactly what is staged: adds it and report.xml to this commit, and runs nothing.
 - GTE_SKIP_TESTS=1: runs nothing, report says "not run: skipped by GTE_SKIP_TESTS".
 - No STLINK-V3 attached: runs nothing, report says "not run: no hardware attached".
 - pytest can't start (no hardware_tests/.venv, say, in a new worktree): report says
 "not run: pytest did not start".
-- Otherwise: pytest hardware_tests, writing REPORT.md and report.xml, then adds both to
-this commit.
+- Otherwise: pytest hardware_tests, writing REPORT.html and report.xml, then adds
+both to this commit.
 
 pytest takes a free rig by itself (rigs.py), waiting if it must (report: "not run: bench
 busy" if none becomes free).
@@ -137,10 +137,9 @@ def main() -> int:
 
 
 def print_result() -> int:
-    for line in (TESTS / gte_report.REPORT_NAME).read_text().splitlines():
-        if line.startswith("| Result |"):
-            print("pre-commit: " + line.strip("| ").replace(" | ", ": "))
-    print("pre-commit: read hardware_tests/REPORT.md before pushing")
+    rows = gte_report.summary_rows((TESTS / gte_report.REPORT_NAME).read_text())
+    print(f"pre-commit: Result: {rows.get('Result', 'unknown')}")
+    print(f"pre-commit: read hardware_tests/{gte_report.REPORT_NAME} before pushing")
     return 0
 
 

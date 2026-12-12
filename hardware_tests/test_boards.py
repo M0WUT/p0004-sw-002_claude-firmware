@@ -62,17 +62,26 @@ def wait_fatal(uart, kind: str):
     uart.wait_for(rf"\[BoardHelper\]\s*\tERROR\t{code}\t{re.escape(text)}$", 5)
 
 
-@pytest.mark.parametrize("env", [ENV, TEST_RAM_ENV])
+@pytest.mark.parametrize("env", [ENV, TEST_RAM_ENV], ids=["core", "test-app"])
 def test_no_boards(scpi_board, env):
-    """With no Boards, Core alone and an Application with empty lists start normally:
-    every Board value is "not fitted", with no Warning."""
+    """With no IO Board or Instrument Board fitted, boots the firmware below and reads
+    CORE's Board Status Values over SCPI: all seven read "not fitted", and there is no
+    Warning.
+
+    | Case | Firmware | Boards it needs |
+    |---|---|---|
+    | core | Core firmware, with no Application | none |
+    | test-app | the test Application | none (its lists are empty) |
+    """
     s = scpi_board(env=env)
     assert [s.status("CORE", v) for v in BOARD_VALUES] == ['"not fitted"'] * 7
     assert not s.warnings_active()
 
 
 def test_boards_read_before_services(run_scenario):
-    """The Boards are read once per boot, before any Service initialises."""
+    """Boots the test Application and watches the UART: the IO Board and the Instrument
+    Board are each read once ("not fitted"), before the first Service starts
+    initialising."""
     u = run_scenario("normal", env=TEST_RAM_ENV)
     u.wait_for(r"starting the scheduler$", 5)
     lines = [line for _, line in u.lines]
@@ -88,8 +97,16 @@ def test_boards_read_before_services(run_scenario):
 
 @pytest.mark.parametrize("kind", list(MISSING))
 def test_missing_required_board_fatal(kind, request, uart):
-    """An Application whose list isn't empty stops with a Fatal Error saying what it
-    needs, on the LCD and UART, before any Service has initialised."""
+    """With no Boards fitted, boots a test Application that needs the Boards below: it
+    stops with a Fatal Error saying what it found and what it needs, on the LCD and the
+    UART (repeated), before any Service has initialised.
+
+    | Case | Application needs | Fatal Error |
+    |---|---|---|
+    | io | an IO Board | 32: IO Board not accepted: found none |
+    | instrument | an Instrument Board | 33: Instrument Board not accepted: found none |
+    | both | both Boards | 32: IO Board not accepted: found none |
+    """
     boot(request, uart, kind)
     wait_fatal(uart, kind)
     st = wait_state(lambda s: s.screen == FATAL, 15, "the Fatal Error screen")
@@ -102,8 +119,9 @@ def test_missing_required_board_fatal(kind, request, uart):
 
 
 def test_missing_board_restart_and_factory_reset(request, uart):
-    """From that Fatal Error, holding Soft Key 4 restarts (and the next boot reports
-    it); Soft Keys 1+4 held at power-on still Factory Reset."""
+    """From the Fatal Error of an Application that needs an IO Board, holds Soft Key 4:
+    the board restarts, and the next boot reports the last Fatal Error (32) and stops
+    again. Then holds Soft Keys 1 and 4 at reset: a Factory Reset still happens."""
     boot(request, uart, "io")
     wait_fatal(uart, "io")
     uart.clear()
@@ -130,10 +148,22 @@ def test_missing_board_restart_and_factory_reset(request, uart):
             "both", True, True, marks=pytest.mark.needs_boards("io", "instrument")
         ),
     ],
+    ids=["io", "instrument", "both"],
 )
 def test_real_board_fitted(kind, io, instrument, request, uart):
-    """With the Boards it needs fitted, each Application runs and reports them, with
-    no Warning."""
+    """With the Boards below fitted, boots a test Application that needs them and reads
+    CORE's Board Status Values over SCPI: the Application runs, each fitted Board is
+    reported with its name, revision, serial number (and firmware version for the IO
+    Board), and there is no Warning.
+
+    | Case | Boards fitted and needed |
+    |---|---|
+    | io | IO Board (P0004-PCB-002) |
+    | instrument | Instrument Board (Test Board) |
+    | both | IO Board and Instrument Board |
+
+    The Board Helper is from issue #45; no IO or Instrument Board exists yet (issue
+    #61)."""
     boot(request, uart, kind)
     answer_blank_prompt(uart)
     uart.wait_for(r"starting the scheduler$", 10)

@@ -46,8 +46,9 @@ def par(web, name: str, service: str = APP) -> str:
 
 
 def test_services_complete(web):
-    """Every Service in ServiceId order, with every Config Parameter and Status Value:
-    ids, labels, limits and values all as SCPI reports them."""
+    """Reads every Service through the web API (GET /api/services) and compares it with
+    SCPI: the Services come in ServiceId order, and every Config Parameter and Status
+    Value has the same id, label, limits and value as SCPI reports."""
     got = web.http.read("/api/services")["services"]
     assert [s["name"] for s in got] == quoted(web.usb.query("SYST:GTE:CAT?"))
     ids = [s["service"] for s in got]
@@ -83,7 +84,9 @@ def test_services_complete(web):
 
 
 def test_parameter_description(web):
-    """One of each type, in full."""
+    """Reads the test Application's Config Parameters through the web API: one of each
+    type (integer, float, boolean, text, choice, IP address, Reset-mode and secret) is
+    described in full, with its label, limits, step, unit and default value."""
     config = {p["id"]: p for p in web.http.service(APP)["config"]}
     assert config["count"] == {
         "id": "count",
@@ -134,9 +137,12 @@ AWKWARD = [
 
 
 def test_text_unchanged(web):
-    """Every symbol of the editable character list comes back as written, in strict
-    JSON. Text with anything else (quotes, backslashes, control characters,
-    non-ASCII) is refused and the value is kept (#51)."""
+    """Sets a text Config Parameter through the web API to text holding every character
+    the Instrument's editor allows: it reads back exactly as written, in strict JSON.
+    Text with anything else (quotes, backslashes, control characters, non-ASCII) is
+    refused with 400, and the old value is kept.
+
+    The editor's characters are from issue #51."""
     for text in ["a b.c-d_e@f!g#h", "$%&*+/:=?null"]:
         assert web.http.set(APP_ID, "name", text).status == 200, text
         config = {p["id"]: p for p in web.http.service(APP)["config"]}
@@ -149,8 +155,11 @@ def test_text_unchanged(web):
 
 
 def test_not_utf8(web):
-    """Bytes that aren't UTF-8 (a Warning's text, set over SCPI) become U+FFFD; the
-    JSON stays valid. (A text Config Parameter can't hold them, issue #51.)"""
+    """Raises a Warning over SCPI whose text holds bytes that aren't UTF-8, then lists
+    the Warnings through the web API: each bad byte shows as U+FFFD and the reply is
+    still valid JSON.
+
+    A Warning is used as a text Config Parameter can't hold such bytes (issue #51)."""
     web.usb.port.write(b'TEST:WARN 1,"a\xffb\xc3"\n')
     time.sleep(0.2)
     # Its error queue entry holds the same bytes: read it raw
@@ -162,7 +171,9 @@ def test_not_utf8(web):
 
 
 def test_secret_never_returned(web):
-    """A secret's value is in no reply and on no UART line; only whether one is set."""
+    """Sets the test Application's secret and the web password through the web API, then
+    reads every API page and the UART log: no secret appears anywhere, only whether one
+    is set."""
     secret = "s3cret-Value-1"
     r = web.http.set(APP_ID, "password", secret)
     assert r.status == 200 and r.json()["set"] is True
@@ -187,7 +198,9 @@ def test_secret_never_returned(web):
 
 
 def test_status_one_service(web):
-    """One Service's Status Values equal SCPI's; the display text is for people."""
+    """Reads the test Application's Status Values through the web API (GET /api/status):
+    each value equals what SCPI reports, and the display text is for people, such as
+    "1.2 GiB", "23.5 °C" and "Yes"."""
     got = web.http.read(f"/api/status?service={APP_ID}")["status"]
     assert [v["id"] for v in got] == quoted(
         web.usb.query(f'SYST:GTE:STAT:CAT? "{APP}"')
@@ -203,7 +216,9 @@ def test_status_one_service(web):
 
 
 def test_status_errors(web):
-    """A missing or malformed service is 400; an unknown one is 404."""
+    """Asks the web API for one Service's Status Values with the Service number missing
+    or malformed: the reply is 400. With a number no Service has (200, 300): it is 404.
+    """
     for query in ("", "?", "?service=", "?service=x", "?service=1x", "?service=-1"):
         assert web.http.get("/api/status" + query).status == 400, query
     for query in ("?service=200", "?service=300"):
@@ -211,7 +226,8 @@ def test_status_errors(web):
 
 
 def test_status_live(web):
-    """A value changed over SCPI is in the next reply."""
+    """Sets the test Application's counter over SCPI to 1, 2, then 777, reading its
+    Status Values through the web API after each: each reply has the new value."""
     for n in (1, 2, 777):
         web.usb.ok(f"TEST:COUN {n}")
         got = web.http.read(f"/api/status?service={APP_ID}")["status"]
@@ -219,7 +235,8 @@ def test_status_live(web):
 
 
 def test_not_a_number(web):
-    """A Status Value that isn't finite is null, shown as text."""
+    """Makes the test Application's temperature not a number (NaN) over SCPI, then reads
+    it through the web API: its value is null, and its display text reads nan."""
     web.usb.ok("TEST:NAN 1")
     got = web.http.read(f"/api/status?service={APP_ID}")["status"]
     v = {v["id"]: v for v in got}["temperature"]
@@ -228,8 +245,10 @@ def test_not_a_number(web):
 
 
 def test_summary(web):
-    """The Instrument's name; the Warning count and restart-needed flag as they
-    change."""
+    """Reads the web API's summary (GET /api/summary) while Warnings are raised and
+    cleared over SCPI and a Reset-mode parameter is set: it gives the Instrument's name,
+    the number of active Warnings (0, 2, then 0) and, at the end, that a restart is
+    needed."""
     got = web.http.read("/api/summary")
     assert got == {
         "instrument": TEST_PRODUCT,
@@ -246,14 +265,17 @@ def test_summary(web):
 
 
 def test_services_while_changing(web):
-    """/api/services stays valid, strict JSON while values change at 1 kHz."""
+    """Reads every Service through the web API 30 times while the test Application
+    changes its values at 1 kHz: every reply is complete, strict JSON."""
     web.usb.ok("TEST:STR 10000")
     for _ in range(30):
         assert len(web.http.read("/api/services")["services"]) >= 10
 
 
 def test_system(web):
-    """Versions and serial number as *IDN? gives them; the MAC as NETWORK does."""
+    """Reads the system information through the web API (GET /api/system): the
+    Instrument, serial number and versions match *IDN? and the firmware build, and the
+    MAC address is the one seen on the test network."""
     idn = web.usb.query("*IDN?").split(",")
     got = web.http.read("/api/system")
     assert [got["instrument"], got["serial"], got["instrumentVersion"]] == idn[1:4]
@@ -277,9 +299,36 @@ def test_system(web):
         ("mode", "FAST", "FAST", "FAST"),
         ("address", "10.1.2.3", "10.1.2.3", "10.1.2.3"),
     ],
+    ids=[
+        "count-number",
+        "count-text",
+        "gain-number",
+        "gain-text",
+        "enabled-false",
+        "enabled-on",
+        "name",
+        "mode",
+        "address",
+    ],
 )
 def test_config_set(web, uart, name, value, scpi, reply):
-    """Each type applies at once, with its side effect, and reads back over SCPI."""
+    """Sets one of the test Application's Config Parameters through the web API (POST
+    /api/config): the reply is 200, "Applied", with the value as stored and no restart
+    needed; the parameter's side effect runs at once (logged on the UART); and SCPI
+    reads the new value.
+
+    | Case | Parameter | Value sent | SCPI reads | Value in the reply |
+    |---|---|---|---|---|
+    | count-number | count (integer) | 20 | 20 | 20 |
+    | count-text | count (integer) | "25" | 25 | 25 |
+    | gain-number | gain (float) | 3.5 | 3.5 | 3.5 |
+    | gain-text | gain (float) | "4.0" | 4.0 | 4 |
+    | enabled-false | enabled (boolean) | false | 0 | false |
+    | enabled-on | enabled (boolean) | "ON" | 1 | true |
+    | name | name (text) | "Web name" | Web name | "Web name" |
+    | mode | mode (choice) | "FAST" | FAST | "FAST" |
+    | address | address (IP address) | "10.1.2.3" | 10.1.2.3 | "10.1.2.3" |
+    """
     uart.clear()
     r = web.http.set(APP_ID, name, value)
     assert r.status == 200
@@ -294,8 +343,8 @@ def test_config_set(web, uart, name, value, scpi, reply):
 
 
 def test_config_persists(scpi_board, uart):
-    """One value of each type set from the web is in the EEPROM: still there after a
-    restart."""
+    """Sets one Config Parameter of each type through the web API, then restarts the
+    board keeping its EEPROM: SCPI reads every new value after the restart."""
     w = start_web(scpi_board, uart, env=TEST_ENV)
     values = {
         "count": (35, "35"),
@@ -324,13 +373,45 @@ def test_config_persists(scpi_board, uart):
         ("gain", "nan", "Not a number"),
         ("enabled", "maybe", "Not ON or OFF"),
         ("name", "x" * 17, "Longer than 16 characters"),
-        pytest.param("name", "x" * 200, "Longer than 16 characters", id="name-long"),
+        ("name", "x" * 200, "Longer than 16 characters"),
         ("mode", "BOGUS", "Not one of the allowed values"),
         ("address", "1.2.3", "Not an IPv4 address"),
     ],
+    ids=[
+        "count-high",
+        "count-step",
+        "count-text",
+        "count-fraction",
+        "count-null",
+        "gain-high",
+        "gain-nan",
+        "enabled-text",
+        "name-17",
+        "name-200",
+        "mode-bad",
+        "address-short",
+    ],
 )
 def test_config_refused(web, name, value, reason):
-    """Each refusal is 400 with the reason SCPI gives, and nothing changes."""
+    """Sets one of the test Application's Config Parameters to a bad value through the
+    web API (POST /api/config): the reply is 400 with the same reason SCPI gives, and
+    none of the Application's parameters change.
+
+    | Case | Parameter | Value sent | Reason in the reply | Why it is bad |
+    |---|---|---|---|---|
+    | count-high | count | 105 | Out of range 0 to 100 | count runs from 0 to 100 |
+    | count-step | count | 12 | Must be a multiple of 5 from 0 | count's step is 5 |
+    | count-text | count | "abc" | Not an integer | text, not a number |
+    | count-fraction | count | 10.5 | Not an integer | count is an integer |
+    | count-null | count | null | value: the new value | the request has no value |
+    | gain-high | gain | 9.0 | Gain above 8 dB needs Enabled OFF | enabled is ON |
+    | gain-nan | gain | "nan" | Not a number | NaN is no number |
+    | enabled-text | enabled | "maybe" | Not ON or OFF | enabled is a boolean |
+    | name-17 | name | 17 letters | Longer than 16 characters | name holds 16 at most |
+    | name-200 | name | 200 letters | Longer than 16 characters | a much longer text |
+    | mode-bad | mode | "BOGUS" | Not one of the allowed values | not OFF, SLOW, FAST |
+    | address-short | address | "1.2.3" | Not an IPv4 address | only three numbers |
+    """
     names = quoted(web.usb.query(f'SYST:GTE:PAR:CAT? "{APP}"'))
     names.remove("password")
     before = {n: par(web, n) for n in names}
@@ -340,7 +421,9 @@ def test_config_refused(web, name, value, reason):
 
 
 def test_config_bad_requests(web):
-    """Unknown Services and parameters are 404; missing members are 400."""
+    """Sends malformed requests to set a Config Parameter through the web API: an
+    unknown Service or parameter gives 404, a request missing the Service, the parameter
+    or the value gives 400, and nothing changes."""
     assert web.http.set(99, "count", 5).status == 404
     assert web.http.set(APP_ID, "nope", 5).status == 404
     for body in (
@@ -354,8 +437,9 @@ def test_config_bad_requests(web):
 
 
 def test_config_reset_mode(web, uart):
-    """A Reset-mode parameter is saved, not applied: the reply says a restart is
-    needed."""
+    """Sets a Reset-mode Config Parameter (channels) through the web API: it is saved
+    but not applied. The reply says "Applied after restart", no side effect runs, and
+    SCPI reports that a restart is needed."""
     r = web.http.set(APP_ID, "channels", 6).json()
     assert (r["restartRequired"], r["message"], r["value"]) == (
         True,
@@ -367,8 +451,9 @@ def test_config_reset_mode(web, uart):
 
 
 def test_config_from_both(web):
-    """The web and SCPI setting one text 200 times each: it is always one of the two,
-    never a mix."""
+    """Sets one text Config Parameter 200 times through the web API and 200 times over
+    SCPI, alternating, while a second web client keeps reading it: every value read is
+    one of the two written, never a mix, and SCPI reports no errors."""
     values = ("AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB")
     seen = set()
     stop = threading.Event()
@@ -392,7 +477,10 @@ def test_config_from_both(web):
 
 
 def test_defaults(web):
-    """One Service goes back to its defaults; others don't change."""
+    """Changes parameters of two Services, then asks the web API to reset one of them to
+    its defaults: that Service's parameters go back to their defaults and the other's
+    stay as set. A request naming no Service gives 400, and one naming an unknown
+    Service 404."""
     web.http.set(APP_ID, "count", 50)
     web.http.set(APP_ID, "logLevel", "WARNING")
     web.http.set(AUX_ID, "rate", 9)
@@ -404,7 +492,9 @@ def test_defaults(web):
 
 
 def test_warnings_list(web):
-    """Each active Warning with its code, message, text, source and time, as logged."""
+    """Raises two Warnings over SCPI and lists them through the web API: each has its
+    code, message, text, source Service, and a time within 50 ms after its line in the
+    UART log."""
     assert web.http.read("/api/warnings") == {"warnings": []}
     web.uart.clear()
     web.usb.warn(1, 3, text="a \\ 'quote'")
@@ -421,7 +511,9 @@ def test_warnings_list(web):
 
 
 def test_warnings_clear(web):
-    """Clear one, clear one that isn't active, clear all."""
+    """Raises three Warnings and clears them through the web API: one at a time, the
+    same one again (no change), malformed requests (400, no change), then all at once,
+    after which SCPI reports none active."""
     web.usb.warn(1, 2, 3)
 
     def active() -> list[int]:
@@ -440,7 +532,8 @@ def test_warnings_clear(web):
 
 
 def test_warnings_reraised(web):
-    """A Warning whose condition is still present comes back after being cleared."""
+    """Raises a Warning whose cause stays present, then clears it through the web API:
+    it comes back within 2 s."""
     web.usb.write("TEST:WARN:STIC 1")
     time.sleep(0.2)
     web.http.write("/api/warnings/clear", {"code": 1404})
@@ -469,8 +562,9 @@ def restarted(web, uart):
 
 
 def test_reboot(web, uart):
-    """The reply arrives whole before the restart; the reset reason is software; every
-    login has ended."""
+    """Asks the web API to restart the board: the whole reply arrives before the
+    restart, the board restarts with reset reason "software", and nobody is logged in
+    afterwards."""
     uart.clear()
     assert web.http.write("/api/reboot") == {"ok": True}
     restarted(web, uart)
@@ -480,8 +574,9 @@ def test_reboot(web, uart):
 
 
 def test_factory_reset(scpi_board, uart):
-    """Needs {"confirm":"ERASE"}; then every Service is at its defaults, and the
-    password has to be set again."""
+    """Asks the web API for a Factory Reset, first without {"confirm":"ERASE"} (refused
+    with 400, nothing changes), then with it: the board restarts with every Service at
+    its defaults and no web password set."""
     w = start_web(scpi_board, uart, env=TEST_ENV)
     w.http.set(APP_ID, "count", 45)
     for body in ({}, {"confirm": "yes"}, {"confirm": True}):
@@ -502,8 +597,9 @@ def test_factory_reset(scpi_board, uart):
 
 
 def test_app_endpoints(web):
-    """The test Application's own endpoints: a query, a body, a long reply, and its
-    errors."""
+    """Calls the test Application's own web API endpoints: one returns a value it holds,
+    one returns text sent in the URL or the body unchanged (or 400 without any), and one
+    returns 2,000 items; the board stays healthy throughout."""
     web.usb.ok("TEST:COUN 42")
     assert web.http.read("/api/app/counter") == {"counter": 42}
     got = web.http.read("/api/app/echo?text=a%20b%2Bc+%C2%B0&x=1")

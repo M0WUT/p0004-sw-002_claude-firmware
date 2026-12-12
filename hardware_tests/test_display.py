@@ -113,8 +113,12 @@ def backlight_duty() -> float:
 
 
 def test_tft_spi_setup(lcd, uart):
-    """SPI4 drives the panel as master at <= 62.5 MHz on the sw-001 pins, with a
-    DMA stream on its TX request."""
+    """Reads the clock, SPI, pin and DMA registers over SWD: SPI4 drives the panel as
+    master, from the APB2 clock, at 30 to 62.5 MHz (the ST7789's limit), on the PE2/PE6
+    pins (AF5) with PE4, PE1 and PE0 as outputs, and DMA1 stream 0 feeds its transmit
+    register.
+
+    The panel can't be read back (issue #50), so these tests check the MCU side."""
     lcd()
     assert read_words(RCC + 0xF0)[0] & (1 << 13), "SPI4 clock not enabled"
     cfg1, cfg2 = read_words(SPI4 + 0x08, 2)
@@ -135,8 +139,10 @@ def test_tft_spi_setup(lcd, uart):
 
 
 def test_backlight_pwm(lcd, uart):
-    """PE5 is TIM15 CH1 PWM at 25 kHz, on after startup, and switched on only once
-    the first full frame was flushed (no garbage at power-on)."""
+    """Reads the backlight's pin and timer registers and the UI state over SWD after
+    startup: PE5 is TIM15 channel 1 at 25 kHz to within 1 %, the backlight is on, and it
+    was turned on only after the first full frame had been sent (no garbage at
+    power-on)."""
     lcd()
     moder = read_words(GPIOE)[0]
     afrl = read_words(GPIOE + 0x20)[0]
@@ -159,8 +165,9 @@ def test_backlight_pwm(lcd, uart):
 
 
 def test_backlight_brightness_param(lcd):
-    """DISPLAY's Backlight Config Parameter (5-100 %, default 100) changes the PWM
-    duty within 0.5 s when set over SCPI, and survives a reset."""
+    """Sets DISPLAY's Backlight Config Parameter over SCPI, reading TIM15's duty over
+    SWD: it starts at 100 %, 40 % takes effect within 0.5 s, 3 % (below the 5 % minimum)
+    is refused with -222, and 40 % is restored after a reset."""
     s = lcd(env=TEST_ENV)
     assert s.parameter("DISPLAY", "backlight") == "100"
     assert abs(backlight_duty() - 1.0) < 0.02, "default is not 100 %"
@@ -178,8 +185,9 @@ def test_backlight_brightness_param(lcd):
 
 
 def test_frames_flushed_by_dma(lcd):
-    """A screen change is flushed through DMA (completed by its interrupt), with no
-    transfer errors, and a full-screen redraw takes < 20 ms."""
+    """Presses Soft Key 1 twice to change page, reading the UI state over SWD: the new
+    screen is sent by DMA, completed by its interrupt, with no transfer errors, and a
+    full-screen redraw takes under 20 ms."""
     lcd()
     before = read_state()
     presses([1, 1])  # Next twice: Application page B, then the Core page
@@ -195,13 +203,11 @@ def test_frames_flushed_by_dma(lcd):
 
 
 def test_startup_screen(run_scenario):
-    """From reset: "By Dan M0WUT", "Starting <Service> service..." for each Service
-    in registration order, then "Initialisation complete", then the first page with
-    no extra wait. Also the version label, both logos, and that a key pressed
-    during startup does nothing.
-
-    The slow_start scenario holds the startup screen for 6 s (inside the
-    Application's Initialise) so it can be snapshotted and pressed."""
+    """Boots a test scenario that holds the startup screen for 6 s, reading the screen
+    over SWD and pressing a key: the screen shows the version and both logos, "By Dan
+    M0WUT", "Starting <Service> service..." for each Service in order, then
+    "Initialisation complete"; the key press does nothing; and the first page follows
+    within 100 ms."""
     uart = run_scenario("slow_start", env=TEST_RAM_ENV)
     st = wait_state(
         lambda s: s.screen == STARTUP and "Test Application" in s.status_text,
@@ -235,8 +241,9 @@ def test_startup_screen(run_scenario):
 
 
 def test_colours(lcd):
-    """Snapshot of a Service page: background #080808, title and legend #e1970c,
-    list text white, and Config Parameter and Status Value rows the same colour."""
+    """Takes a snapshot of the Core page over SWD: the background is #080808, the title
+    and legend are orange (#e1970c), and Config Parameter and Status Value rows are
+    white, the same colour."""
     lcd()
     st = goto_page("Core")
     snap = snapshot("colours_core_page")
@@ -272,9 +279,10 @@ def boot_to_prompt(request, uart, action: str) -> str:
 
 
 def test_blank_prompt_on_lcd(request, uart):
-    """A blank config: the LCD shows the UART's question, with only Soft Key 4 in
-    the legend and a "hold 3 s" line. Holding shows rising progress; a 1 s hold
-    resets it and does nothing; a 3 s hold carries on with the boot."""
+    """Boots with a blank config, reading the screen over SWD while holding Soft Key 4:
+    the LCD shows the UART's question with only "Confirm" (hold 3 s) in the legend; a 1
+    s hold shows rising progress, then resets to 0 and does nothing; a 3 s hold carries
+    on with the boot."""
     question = boot_to_prompt(request, uart, "blank")
     st = wait_state(lambda s: s.screen == PROMPT, 2, "the prompt on the LCD")
     assert st.status_text == question
@@ -294,7 +302,8 @@ def test_blank_prompt_on_lcd(request, uart):
 
 
 def test_corrupt_prompt_on_lcd(request, uart):
-    """A corrupt block: the LCD names the Service whose config failed."""
+    """Boots with TEST_AUX's config block corrupted: the LCD shows the UART's question,
+    naming TEST_AUX, and holding Soft Key 4 for 3 s carries on with the boot."""
     question = boot_to_prompt(request, uart, "corrupt_aux")
     st = wait_state(lambda s: s.screen == PROMPT, 2, "the prompt on the LCD")
     # The state block keeps the first 95 characters of what the LCD shows.
@@ -305,8 +314,9 @@ def test_corrupt_prompt_on_lcd(request, uart):
 
 
 def test_factory_reset_on_lcd(request, uart):
-    """Soft Keys 1+4 held at power-on: the LCD shows the Factory Reset hold and its
-    progress; released early, it says the Factory Reset was cancelled."""
+    """Holds Soft Keys 1 and 4 at reset, then lets go early: the LCD shows "Factory
+    Reset: keep holding Soft Keys 1+4" with rising progress, and after letting go says
+    the Factory Reset was cancelled and boots normally."""
     put_on_board(request, build_cached(TEST_ENV))
     uart.clear()
     reset_with(SCENARIOS["normal"], keys=KEY1 | KEY4, config_action="fresh")
@@ -359,10 +369,19 @@ def raise_fatal(lcd, run_scenario, how: str) -> None:
 
 @pytest.mark.parametrize("context", list(FATALS))
 def test_fatal_error_screen(context, lcd, run_scenario):
-    """In every context the whole screen shows the code, message and supplementary
-    text, with no popup, and the backlight stays on. The legend shows only Soft Key
-    4, "Restart" (hold 3 s). Short presses, and a 1 s hold of Soft Key 4 (progress
-    rises, then goes back to 0), change nothing; 10 s later it is still showing."""
+    """Causes a Fatal Error as below, reading the screen over SWD while pressing keys:
+    the whole screen shows the code (in red), message and text, with no popup and the
+    backlight on; the legend shows only "Restart" (hold 3 s) on Soft Key 4; short
+    presses and a 1 s hold change nothing; and 10 s later the screen is the same.
+
+    | Case | How the Fatal Error is caused | Code and message |
+    |---|---|---|
+    | running | TEST:FAT over SCPI | 1450 Test fatal error |
+    | during-flush | TEST:FAT:FLUS, during a screen flush | 1450 Test fatal error |
+    | config-load | at boot, the config EEPROM full | 20 Config EEPROM full |
+    | stack-overflow | TEST:STAC, a task's stack overflowing | 102 Task stack overflow |
+    | ninth-warning | a ninth Warning raised | 101 More than 8 Warnings active |
+    """
     how, code, message, supp = FATALS[context]
     raise_fatal(lcd, run_scenario, how)
     st = wait_state(lambda s: s.screen == FATAL, 15, "the Fatal Error screen")
@@ -393,9 +412,15 @@ def test_fatal_error_screen(context, lcd, run_scenario):
 
 @pytest.mark.parametrize("context", ["running", "config-load"])
 def test_fatal_restart(context, lcd, run_scenario, uart):
-    """Holding Soft Key 4 for 3 s restarts the board (progress rises while held):
-    it boots again after a software reset and reports the Fatal Error. Works both
-    while running and in the boot code before the scheduler starts."""
+    """Causes a Fatal Error as below and holds Soft Key 4 for 3 s: the progress rises
+    while held, the board restarts (reset reason "software") and reports the Fatal Error
+    at the next boot.
+
+    | Case | How the Fatal Error is caused | Code and message |
+    |---|---|---|
+    | running | TEST:FAT over SCPI | 1450 Test fatal error |
+    | config-load | at boot, the config EEPROM full | 20 Config EEPROM full |
+    """
     how, code, message, _ = FATALS[context]
     raise_fatal(lcd, run_scenario, how)
     wait_state(lambda s: s.screen == FATAL, 15, "the Fatal Error screen")
@@ -408,9 +433,9 @@ def test_fatal_restart(context, lcd, run_scenario, uart):
 
 
 def test_fatal_hold_ignores_debugger(lcd, run_scenario, uart):
-    """A debugger that moves, resets and stops the cycle counter doesn't change how
-    long the Restart hold takes: a 1.5 s hold shows the progress for the real time
-    held, doesn't restart, and a 3.5 s hold afterwards does."""
+    """On the Fatal Error screen, holds Soft Key 4 for 1.5 s while a debugger moves,
+    resets and stops the cycle counter: the progress shows the real time held (30 to 50
+    %) and the board doesn't restart; a 3.5 s hold afterwards does."""
     raise_fatal(lcd, run_scenario, "TEST:FAT")
     wait_state(lambda s: s.screen == FATAL, 15, "the Fatal Error screen")
     uart.clear()
@@ -431,10 +456,12 @@ def test_fatal_hold_ignores_debugger(lcd, run_scenario, uart):
 
 
 def test_fatal_restart_blocked(lcd, uart):
-    """A Service can block the restart while a condition holds (the Thermal Service
-    will, above the warning temperature, #52). Blocked: the cell reads "Blocked",
-    the screen gives the reason, and a 4 s hold doesn't restart. Once the condition
-    clears, the cell reads "Restart" within about 1 s and a 3 s hold restarts."""
+    """Causes a Fatal Error while a test condition blocks restarting: Soft Key 4 reads
+    "Blocked", the screen gives the reason, and a 4 s hold doesn't restart. Once the
+    condition clears, the key reads "Restart" within about 1 s and a 3 s hold restarts
+    the board.
+
+    The Thermal Service will block restarting above the warning temperature (#52)."""
     s = lcd(env=TEST_ENV)
     write_word(RESTART_BLOCK_ADDR, RESTART_BLOCKED)
     s.check_queue_at_end = False

@@ -6,7 +6,7 @@ exercises (core1, web1, ...), basic for what everything rests on, or integration
 what is about several Services at once. Collecting a test with none, or two, fails.
 
     pytest hardware_tests --gte-chunk web1      runs that chunk and saves its result
-    pytest hardware_tests --gte-merge           joins the results into REPORT.md and
+    pytest hardware_tests --gte-merge           joins the results into REPORT.html and
                                                 report.xml
 
 A result is of the code it ran on: the parent commit and the staged changes, with
@@ -234,7 +234,7 @@ def pytest_sessionfinish(session, exitstatus):
     record["rig"] = rig.stlink if rig else "none"
     record["duration"] = time.time() - run.started - waited
     record["results"] = {
-        nodeid: {**r, "checks": gte_report._descriptions.get(nodeid, "")}
+        nodeid: {**r, **gte_report._info.get(nodeid, {})}
         for nodeid, r in gte_report._results.items()
     }
     ended = exitstatus in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED)
@@ -337,7 +337,7 @@ def joined_values(last: list[dict], key: str) -> str:
 
 
 def merge(config, items: list) -> str:
-    """Write the joined REPORT.md and report.xml; returns its result line."""
+    """Write the joined REPORT.html and report.xml; returns its result line."""
     state = code_state()
     collected = [i.nodeid for i in items]
     needed = {name for i in items for name in chunk_marks(i)}
@@ -361,27 +361,30 @@ def merge(config, items: list) -> str:
     meta["extra"] = extra
     summary = gte_report.summary(results)
     lines = gte_report._header(repo(), summary, total, meta)
-    lines += ["", "## Chunks", ""]
-    lines += [
-        "| Chunk | Rig (STLINK) | Board serial | IO Board | Instrument Board | Started "
-        "| Time | Result | Earlier attempts |",
-        "|---|---|---|---|---|---|---|---|---|",
-    ]
+    lines += ["<h2>Chunks</h2>", '<table id="chunks">']
+    lines.append(
+        gte_report.tr(
+            ["Chunk", "Rig (STLINK)", "Board serial", "IO Board", "Instrument Board"]
+            + ["Started", "Time", "Result", "Earlier attempts"],
+            "th",
+        )
+    )
     for name, (*earlier, r) in chosen.items():
         before = "; ".join(f"{a['status']}: {counts(a)}" for a in earlier) or "none"
         m = r["meta"]
-        lines.append(
-            f"| {name} | {r['rig']} | {m.get('board_serial', '-')} "
-            f"| {m.get('io_board', '-')} | {m.get('instrument_board', '-')} "
-            f"| {datetime.datetime.fromtimestamp(r['started']):%Y-%m-%d %H:%M} "
-            f"| {r['duration'] / 60:.1f} min | {counts(r)} | {before} |"
-        )
-    lines += gte_report.results_table(
-        results, {t: r["checks"] for t, r in results.items()}
-    )
+        cells = [name, r["rig"], m.get("board_serial", "-"), m.get("io_board", "-")]
+        cells += [
+            m.get("instrument_board", "-"),
+            f"{datetime.datetime.fromtimestamp(r['started']):%Y-%m-%d %H:%M}",
+            f"{r['duration'] / 60:.1f} min",
+            counts(r),
+            before,
+        ]
+        lines.append(gte_report.tr([gte_report.escape(str(c)) for c in cells]))
+    lines += ["</table>"] + gte_report.results_table(results, results)
     xml = joined_xml([r["xml"] for r in ran], len(collected))
     xml.write(HERE / gte_report.XML_NAME, encoding="utf-8", xml_declaration=True)
-    (HERE / gte_report.REPORT_NAME).write_text("\n".join(lines) + "\n")
+    (HERE / gte_report.REPORT_NAME).write_text(gte_report.page(lines))
     return f"joined {len(ran)} chunks: {summary}"
 
 

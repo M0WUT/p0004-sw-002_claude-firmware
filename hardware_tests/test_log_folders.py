@@ -54,7 +54,18 @@ def make_folder(where: Path, number: int, size: int):
 
 @each_volume
 def test_folder_per_boot(logging, spec):
-    """Each boot's folder is numbered one above the last, on each Volume by itself."""
+    """Boots three times with the other Volume's GTE folder deleted, reading each
+    Volume's boot folder: on the Volume below each boot's folder is numbered one above
+    the last, and on the other Volume numbering starts again at 0001, each Volume
+    counting by itself.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+
+    Most of these tests put a small filesystem on the SD card, so the file size limit is
+    small, and format it afterwards (it must be test media). From issue #48."""
     other = USB if spec is SD else SD
     logs, v, v2 = logging(spec, other)
     first, first_other = logs.number(spec), logs.number(other)
@@ -75,8 +86,10 @@ def has_folder(v: Vol, number: int) -> bool:
 
 
 def test_folder_numbering(logging):
-    """Empty: 0001. The next is above the highest, not in a gap; 9999 is followed by
-    10000; other names are ignored, and neither overwritten nor deleted."""
+    """Boots with an empty GTE folder, then with folders and files of other names added
+    by a PC: the first folder is 0001; the next is one above the highest number (not in
+    a gap); 9999 is followed by 10000 and 10001; and other names (a file named 0008,
+    notes, 0050a, 123) are neither used, overwritten nor deleted."""
     logs, v = logging(SD)
     small_volume(v)
     wait_until("a folder", lambda: logs.folder(SD) == "GTE/0001", 10)
@@ -101,7 +114,8 @@ def test_folder_numbering(logging):
 
 
 def test_same_volume_returns(logging):
-    """PC Access on and off in one boot: the same folder, the same file."""
+    """Turns PC Access on and off during one boot, then logs a Warning: the Debug log
+    goes on in the same folder and the same file, after what was already there."""
     logs, v = logging(SD)
     folder = logs.wait_folder(SD)
     (before,) = fetch(v, f"{folder}/log.csv")
@@ -113,7 +127,9 @@ def test_same_volume_returns(logging):
 
 
 def test_other_volume_returns(logging):
-    """Formatted, or the folder deleted by the PC: a new folder, with headers."""
+    """Deletes the boot's log folder as a PC, logs a Warning, then Formats the Volume
+    and logs another: each time a new folder is made, with a new log file starting with
+    its header."""
     logs, v = logging(SD)
     v.require_test_media()
     logs.wait_folder(SD)
@@ -134,7 +150,9 @@ def test_other_volume_returns(logging):
 
 
 def test_file_limit_follows_capacity(logging):
-    """The limit is 1/32 of a small Volume: no file passes it."""
+    """On a small SD card filesystem, logs 8,000 rows at 400 a second: the file size
+    limit is 1/32 of the Volume (200 to 256 KiB here), the data goes into more than one
+    file, and no file passes the limit."""
     logs, v = logging(SD)
     small_volume(v)
     limit = limit_of(v)
@@ -152,8 +170,15 @@ def test_file_limit_follows_capacity(logging):
 
 @each_volume
 def test_split_data(logging, uart, spec):
-    """data_001.csv goes on as data_001_2.csv and _3, each with its header; no row is
-    lost, repeated or split."""
+    """On a small filesystem on the Volume below, logs 10,000 rows at 400 a second:
+    data_001.csv goes on as data_001_2.csv, _3 and so on, each with the same header, and
+    no row is lost, repeated or split between files.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     logs, v = logging(spec)
     small_volume(v)
     logs.data_to(spec)
@@ -178,8 +203,15 @@ def test_split_data(logging, uart, spec):
 
 @each_volume
 def test_split_log(logging, spec):
-    """log.csv just below the Volume's limit (filled up by the PC): the next lines go on
-    in log_2.csv, with a header, and log.csv stays below it."""
+    """Fills the boot's log.csv as a PC to just below the file size limit of a small
+    filesystem on the Volume below, then logs 20 Warnings: the lines go on in log_2.csv,
+    with a header, none is lost, and log.csv stays below the limit.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     logs, v = logging(spec)
     small_volume(v)
     check_split_log(logs, v, spec)
@@ -187,8 +219,10 @@ def test_split_log(logging, spec):
 
 @pytest.mark.manual
 def test_split_log_full_size(logging):
-    """As test_split_log at the 100 MB limit of a full-size stick (about 7 minutes; it
-    needs no person)."""
+    """As test_split_log, at the 100 MB limit of a full-size USB stick: log.csv goes on
+    in log_2.csv with nothing lost.
+
+    It takes about 7 minutes and is marked manual, though it needs no person."""
     logs, v = logging(USB)
     check_split_log(logs, v, USB)
 
@@ -222,8 +256,16 @@ def check_split_log(logs, v: Vol, spec):
 
 @each_volume
 def test_cleanup_oldest_first(logging, spec):
-    """Too little room at the start: the lowest-numbered folders go, only as many as
-    needed; the rest, and everything outside them, stays as it was."""
+    """Boots on a small filesystem on the Volume below with too little room for a new
+    file: the lowest-numbered log folders are deleted, only as many as needed, and the
+    rest, a folder of another name and a file outside them all stay as they were, with
+    no Warning.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     logs, v = logging(spec)
     small_volume(v)
     logs.wait_folder(spec)
@@ -251,7 +293,8 @@ def test_cleanup_oldest_first(logging, spec):
 
 
 def test_cleanup_not_needed(logging):
-    """Room for a whole file: nothing is deleted."""
+    """Boots on a small SD card filesystem with room for one whole file: nothing is
+    deleted."""
     logs, v = logging(SD)
     small_volume(v)
     logs.wait_folder(SD)
@@ -266,8 +309,9 @@ def test_cleanup_not_needed(logging):
 
 
 def test_cleanup_on_data_and_split(logging):
-    """Room is also made for a new data file and for a continuation, and the current
-    boot's folder is never deleted."""
+    """On a small SD card filesystem nearly full of old log folders, logs 8,000 rows:
+    old folders are deleted to make room for the new data file and for its
+    continuations, the current boot's folder never is, and every row is written."""
     logs, v = logging(SD)
     small_volume(v)
     logs.wait_folder(SD)
@@ -299,8 +343,9 @@ def test_cleanup_on_data_and_split(logging):
 
 
 def test_cleanup_cant_reach(logging, uart):
-    """Other files fill the Volume: deleting every old folder wouldn't be enough, so
-    none is deleted, and there's one Warning."""
+    """Boots on a small SD card filesystem filled by other files, so deleting every old
+    log folder wouldn't make enough room: no folder is deleted, and there is one
+    Warning."""
     logs, v = logging(SD)
     small_volume(v)
     logs.wait_folder(SD)
@@ -321,8 +366,15 @@ def test_cleanup_cant_reach(logging, uart):
 
 @each_volume
 def test_volume_full(logging, uart, spec):
-    """Really full during a run: the Volume is dropped with a Warning, and everything
-    before that is there, whole."""
+    """Fills a small filesystem on the Volume below as a PC, then logs 12,000 rows at
+    500 a second: when the Volume is full, logging to it stops with a Warning, and every
+    row written before that is there, whole and in order.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     logs, v = logging(spec)
     small_volume(v)
     folder = logs.wait_folder(spec)

@@ -89,8 +89,11 @@ def sysfs(v: Vol, name: str) -> str:
 
 
 def test_descriptors(both):
-    """Two removable drives with their own names, drive 0 the SD card and drive 1 the
-    USB stick, whether the Volume is GTE's, the PC's or absent."""
+    """Reads the board's two USB drives on Linux while the Volumes are the board's, the
+    PC's, then absent: both are always removable drives named "GTE", drive 0 the SD card
+    and drive 1 the USB stick.
+
+    The PC's drives are from issue #47."""
 
     def check():
         for v in both:
@@ -115,7 +118,14 @@ def test_descriptors(both):
 
 @each_volume
 def test_no_medium_by_default(storage, spec):
-    """GTE owns the Volume after a restart: the drive is there with no medium."""
+    """After a restart, reads the Volume below on Linux and over SCPI: it is the
+    board's, PC Access is off, and the drive shows no medium.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     assert v.state == "GTE" and v.sectors() == 0
     assert v.s.parameter(SERVICE, spec.id("PcAccess")) == "0"
@@ -124,8 +134,14 @@ def test_no_medium_by_default(storage, spec):
 
 @each_volume
 def test_pc_access_on(storage, spec):
-    """PC Access on: the drive has its medium within 5 s and is writable, the other
-    drive stays empty, and the firmware refuses to touch the files."""
+    """Turns PC Access on for the Volume below: Linux sees its medium within 5 s and can
+    write to it, the other drive stays empty, and the board refuses to touch its files.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     t0 = time.time()
     v.pc_access(True)
@@ -144,8 +160,15 @@ def test_pc_access_on(storage, spec):
 
 @each_volume
 def test_pc_access_off(storage, spec, uart):
-    """PC Access off: no medium again, GTE mounts it no sooner than 2 s after the
-    PC's last write, and the PC's files are there."""
+    """Writes a file on the Volume below as a PC, then turns PC Access off: the drive
+    has no medium again, the board mounts the Volume no sooner than 2 s after the PC's
+    last write, and reads the file right.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     where = v.give()
     (where / "T-off.bin").write_bytes(pattern(50_000, 3))
@@ -160,8 +183,15 @@ def test_pc_access_off(storage, spec, uart):
 
 @each_volume
 def test_pc_access_off_waits_for_writes(storage, spec):
-    """Switched off while the PC is still writing: GTE waits for it, everything the
-    PC had written is there, and Linux finds nothing wrong with the filesystem."""
+    """Turns PC Access off for the Volume below while the PC is still writing 3 MiB: the
+    board waits for the PC to finish, the whole file is there, and Linux finds nothing
+    wrong with the filesystem (fsck).
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     v.pc_access(True)
     v.fsck(repair=True)
@@ -192,7 +222,14 @@ def test_pc_access_off_waits_for_writes(storage, spec):
 
 @each_volume
 def test_release_has_a_limit(storage, spec):
-    """A PC that never stops writing loses the drive 30 s after PC Access goes off."""
+    """Turns PC Access off for the Volume below while the PC keeps writing every 0.2 s:
+    the board takes the Volume back 28 to 35 s later.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     where = v.give()
     stop = threading.Event()
@@ -224,7 +261,14 @@ def test_release_has_a_limit(storage, spec):
 
 @each_volume
 def test_pc_access_back_on_while_releasing(storage, spec):
-    """PC Access off then straight on again: the PC keeps its medium."""
+    """Turns PC Access off for the Volume below, then straight back on while it is being
+    released: the PC keeps its medium and can still write to it.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     where = v.give()
     v.pc_access(False)
@@ -239,8 +283,15 @@ def test_pc_access_back_on_while_releasing(storage, spec):
 
 @each_volume
 def test_medium_changed_seen(storage, spec):
-    """PC Access off, the firmware changes a file, PC Access on: Linux reads the new
-    content rather than its cache. 5 times."""
+    """Five times, changes a file on the Volume below through the board with PC Access
+    off, then turns it on and reads the file on Linux: Linux reads the new content each
+    time, not what it had cached.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     for i in range(5):
         v.remove("T-seen.bin")
@@ -251,8 +302,9 @@ def test_medium_changed_seen(storage, spec):
 
 
 def test_pc_access_resets_at_start(scpi_board, uart):
-    """Real EEPROM: PC Access saved on is off again after SYST:REB and after an SWD
-    reset."""
+    """With the real EEPROM, turns PC Access on for both Volumes, then restarts
+    (SYST:REB), turns it on again and resets the board through SWD: after each, PC
+    Access is off and the drives show no medium."""
     s = scpi_board(env=TEST_ENV, unlock=True)
     vols = [Vol(s, spec) for spec in VOLUMES]
     for v in vols:
@@ -282,7 +334,14 @@ def test_pc_access_resets_at_start(scpi_board, uart):
 
 @each_volume
 def test_pc_access_survives_removal(storage, spec):
-    """On, then the medium is taken out and put back: still on, and the PC gets it."""
+    """With PC Access on for the Volume below, removes and refits the medium: PC Access
+    stays on and the PC gets the medium back and can write to it.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     v.pc_access(True)
     v.wait_medium(True)
@@ -300,8 +359,15 @@ def test_pc_access_survives_removal(storage, spec):
 
 @each_volume
 def test_pc_eject(storage, spec):
-    """Ejected on the PC: no medium, PC Access stays on and GTE doesn't take it.
-    Switching PC Access off then gives it to GTE at once; on again, the PC has it."""
+    """Ejects the Volume below on the PC: the drive has no medium, PC Access stays on
+    and the board doesn't take it back. Turning PC Access off then gives it to the board
+    at once, with the PC's file there; on again, the PC has it.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     where = v.give()
     (where / "T-eject.txt").write_text("x" * 100)
@@ -323,8 +389,15 @@ def test_pc_eject(storage, spec):
 
 @each_volume
 def test_bytes_used_while_pc_owns(storage, spec):
-    """Bytes used follows a file the PC wrote within 70 s, and looking writes nothing
-    (the drive's first 4 MiB, which hold the FATs' start, don't change)."""
+    """Writes an 8 MiB file to the Volume below as a PC: bytes used over SCPI follows
+    within 70 s, and the board's looking writes nothing (the drive's first 4 MiB, which
+    hold the start of the FATs, are unchanged).
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     where = v.give()
     before = v.used
@@ -342,8 +415,14 @@ def test_bytes_used_while_pc_owns(storage, spec):
 
 @each_volume
 def test_pc_writes(storage, spec):
-    """16 MiB of random data written on the PC, remounted and read back; the firmware
-    then reads the same."""
+    """Writes 16 MiB of random data to the Volume below on Linux, remounts and reads it
+    back, then reads it through the board: both reads are the same as what was written.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     where = v.give()
     data = os.urandom(16 * MIB)
@@ -366,7 +445,13 @@ def write_speed(path: Path, data: bytes) -> float:
 
 @each_volume
 def test_throughput_write(storage, spec):
-    """At least 400 KiB/s written to the Volume from the PC, with fsync."""
+    """Writes 8 MiB to the Volume below from the PC, with fsync: at least 400 KiB/s.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     where = v.give()
     speed = write_speed(where / "T-speed.bin", os.urandom(8 * MIB))
@@ -377,7 +462,14 @@ def test_throughput_write(storage, spec):
 
 @each_volume
 def test_throughput_read(storage, spec):
-    """At least 500 KiB/s read from the SD card, 450 KiB/s from the stick."""
+    """Reads an 8 MiB file the board wrote from the Volume below on the PC: it is right,
+    at the speed below or more.
+
+    | Case | Volume | Speed |
+    |---|---|---|
+    | sd | the SD card | 500 KiB/s |
+    | usb | the USB stick | 450 KiB/s |
+    """
     v = storage(spec)
     assert v.create("T-speed.bin", 8 * MIB, 3).error == "OK"
     where = v.give()
@@ -430,7 +522,8 @@ class Busy:
 
 
 def test_both_drives_at_once(both, uart):
-    """Both drives read and written for 60 s: no errors, no missed check-in."""
+    """Reads and writes both drives from the PC for 60 s: no errors or Warnings, and no
+    task misses its watchdog check-in."""
     busy = Busy(both)
     time.sleep(60)
     busy.finish()
@@ -442,8 +535,8 @@ def test_both_drives_at_once(both, uart):
 
 @needs_network
 def test_pc_connected_status(scpi_board, uart):
-    """pcConnected is 1 while the PC has the device configured and 0 once it
-    deconfigures it, read over TCP."""
+    """Reads STORAGE's pcConnected over TCP while the PC deconfigures and configures the
+    board's USB device: it is 1 while configured and 0 once deconfigured."""
     n = start_net(scpi_board, uart)
     assert n.usb.status(SERVICE, "pcConnected") == "1"
     n.free_session()
@@ -459,8 +552,15 @@ def test_pc_connected_status(scpi_board, uart):
 
 @each_volume
 def test_restart_during_transfer(storage, spec, uart):
-    """SYST:REB while the PC is writing: the PC gets an error, the board comes back,
-    and Linux can check the Volume and write to it again."""
+    """Restarts the board (SYST:REB) while the PC is writing to the Volume below: the
+    PC's write fails, the board comes back with the Volume usable, and Linux can check
+    it and write to it again.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     where = v.give()
     failed: list[OSError] = []
@@ -531,8 +631,15 @@ def scsi_read10(dev: str, block: int, count: int) -> int:
 
 @each_volume
 def test_read_past_the_end(storage, spec):
-    """A read past the end of the medium fails, without a Warning or losing the medium;
-    the last block reads."""
+    """With PC Access on, sends SCSI reads straight to the Volume below: reading the
+    block after the last, or two blocks from the last, fails; reading the last and the
+    first block works; and there is no Warning and the medium stays.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     v.pc_access(True)
     dev = v.raw()
@@ -552,8 +659,14 @@ def test_read_past_the_end(storage, spec):
 @pytest.mark.manual
 @each_volume
 def test_real_removal(storage, spec, uart):
-    """Pull the real SD card or USB stick, then refit it: Absent, then GTE, and no
-    Warning."""
+    """A person pulls out the real Volume below, then refits it: it goes Absent, then is
+    the board's again, with no Warning.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card (drive 0) |
+    | usb | the USB stick (drive 1) |
+    """
     v = storage(spec)
     print(f"\n>>> Remove the {spec.label}")
     v.wait_state("Absent", 60)

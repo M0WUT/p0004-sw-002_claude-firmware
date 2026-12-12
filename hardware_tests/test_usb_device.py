@@ -81,22 +81,28 @@ def boot_core(request, uart):
 
 
 def test_enumerates_core(request, uart):
-    """Core firmware: CAFE:4004, M0WUT, "GTE Core", serial = the UID read over SWD,
-    bcdDevice = Core version, one CDC ACM and one MSC interface; within the timeout of
-    a reset.
-    """
+    """Flashes the Core firmware (no Application), resets the board and reads its USB
+    device from Linux: it appears within the timeout as CAFE:4004, manufacturer M0WUT,
+    product "GTE Core", with the board's UID (read over SWD) as its serial number,
+    bcdDevice the Core version from the latest tag, and one CDC ACM and one mass storage
+    interface.
+
+    The USB identity is from issues #38 and #44."""
     s = boot_core(request, uart)
     s.close()
     check_identity(CORE_PRODUCT)
 
 
 def test_enumerates_application(scpi):
-    """The test Application: Product = its Instrument name; the rest as for Core."""
+    """With the test Application running, reads the board's USB device from Linux: the
+    product name is the Application's Instrument name, and everything else is as for
+    Core alone."""
     check_identity(TEST_PRODUCT)
 
 
 def test_reenumerates_after_reset(request, uart):
-    """Three SWD resets in a row: each time the CDC port comes back and answers."""
+    """Resets the board through SWD three times in a row: each time its USB serial port
+    comes back and answers *IDN?."""
     put_on_board(request, build_cached(TEST_RAM_ENV))
     for i in range(3):
         uart.clear()

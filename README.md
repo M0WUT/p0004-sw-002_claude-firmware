@@ -23,7 +23,7 @@ hardware_tests/.venv/bin/pip install -r hardware_tests/requirements.txt
 git config core.hooksPath .githooks
 ```
 
-**Every commit runs the suite** through [.githooks/pre-commit](.githooks/pre-commit) and commits the results as [hardware_tests/REPORT.md](hardware_tests/REPORT.md) (plus `report.xml`). The report says what each test checks, taken from the first paragraph of its docstring (every test must have one). A failing test never blocks a commit: **read the report before pushing**. The hook uses a joined report of exactly the staged changes if there is one (see Chunks), runs nothing for docs-only commits, records "not run" when no STLINK-V3 is attached, and can be skipped with `GTE_SKIP_TESTS=1 git commit ...`. The latest report is also published with the SCPI manual.
+**Every commit runs the suite** through [.githooks/pre-commit](.githooks/pre-commit) and commits the results as [hardware_tests/REPORT.html](hardware_tests/REPORT.html) (plus `report.xml`), a page to open in a browser. The report says what each test checks, taken from the first paragraph of its docstring (every test must have one); a parametrized test's docstring also holds a table of its cases, which the report shows with each case's result (see [hardware_tests/gte_report.py](hardware_tests/gte_report.py)). A failing test never blocks a commit: **read the report before pushing**. The hook uses a joined report of exactly the staged changes if there is one (see Chunks), runs nothing for docs-only commits, records "not run" when no STLINK-V3 is attached, and can be skipped with `GTE_SKIP_TESTS=1 git commit ...`. The latest report is also published with the SCPI manual.
 
 Run the suite by hand with `hardware_tests/.venv/bin/pytest hardware_tests -v`. It is **silent**: every reset switches the UI Service's five Buzzer parameters OFF before anything sounds. `--gte-sound` leaves them as configured, and tests that check sounds are marked `sound` so they always do. Bring-up spikes live in [bringup/](bringup/) and are never part of the suite.
 
@@ -45,7 +45,7 @@ The whole suite takes longer than a background command may run (2 h), so every t
 4. Run each chunk with the token: `GTE_RIG_CLAIM=<token> hardware_tests/.venv/bin/pytest hardware_tests --gte-chunk web1`. Its result is saved in `hardware_tests/logs/chunks`.
 5. Release the rig after the last chunk: `hardware_tests/.venv/bin/python hardware_tests/rigs.py release <token>`.
 6. Join them: `hardware_tests/.venv/bin/pytest hardware_tests --gte-merge`. It refuses unless every chunk's latest complete result is of the same code, firmware version and options, and together they hold every test exactly once. Boards may differ. `--gte-results=DIR` adds results from another checkout.
-7. Commit: the hook uses the joined `REPORT.md` and `report.xml` if they are of exactly what is staged.
+7. Commit: the hook uses the joined `REPORT.html` and `report.xml` if they are of exactly what is staged.
 
 An agent runs each chunk itself, as a background command (Claude Code's `run_in_background`, which may run 2 h), at most two at once (one running, one waiting under the same token), starting the next as each finishes. Not in subagents: a subagent can't wait that long, and ending its turn kills its background commands. The agent claims the rig, releases it after the last chunk, joins and commits. It opens a PR, unless the user says before the tests start that it may go to `main`.
 

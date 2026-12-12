@@ -33,9 +33,10 @@ def need_io_board(s) -> None:
 
 
 def test_no_io_board(scpi_diag):
-    """With no IO Board, POWER's source Status Values read "not fitted", it has no
-    voltage or current Sensors (LCD Board v1 has no INA3221), and a Source LED override
-    is refused."""
+    """With no IO Board fitted, reads POWER's Status Values over SCPI and tries a Source
+    LED override: every power source Status Value reads "not fitted", there are no
+    voltage or current Sensors (LCD Board v1 has no INA3221), and the override is
+    refused (-221)."""
     s = scpi_diag
     if s.status("CORE", "ioBoard") != '"not fitted"':
         pytest.skip("an IO Board is fitted")
@@ -49,8 +50,9 @@ def test_no_io_board(scpi_diag):
 
 @pytest.mark.needs_boards("io")
 def test_sources(scpi):
-    """The Valid and Selected sources, the USB-PD state and contract, and the PoE
-    state and class match the IO Expander's registers."""
+    """With an IO Board fitted, reads POWER's Status Values over SCPI and the IO
+    Expander's registers over I2C: the valid and selected power sources, the USB-PD
+    state and contract, and the PoE state and class all match the registers."""
     s = scpi
     need_io_board(s)
     valid, selected, pd, mv0, mv1, ma0, ma1, poe, poe_class = expander(
@@ -72,8 +74,9 @@ def test_sources(scpi):
 
 @pytest.mark.needs_boards("io")
 def test_ina3221_sensors(scpi):
-    """Each INA3221 channel in the Boards' definitions gives voltage, current and power
-    Sensors, with power = voltage x current to within 1 %."""
+    """With an IO Board fitted, reads each INA3221 channel's Sensors over SCPI: every
+    channel the Boards' definitions list has a voltage, current and power Sensor, and
+    power equals voltage times current to within 1 %."""
     s = scpi
     need_io_board(s)
     ids = re.findall(r'"([^"]*)"', s.query('SYST:GTE:STAT:CAT? "POWER"'))
@@ -89,8 +92,9 @@ def test_ina3221_sensors(scpi):
 
 @pytest.mark.needs_boards("io")
 def test_source_led_override(scpi_diag):
-    """DIAG:POWer:LED overrides a Source LED, which then reads back what was set;
-    DIAG:POWer:LED:CLEar hands it back to the IO Expander."""
+    """With an IO Board fitted, overrides Source LED 3 over SCPI (DIAG:POWer:LED 3,20)
+    and then clears the override: the IO Expander shows the override and the LED's new
+    setting, and after clearing, the LED is the IO Expander's again."""
     s = scpi_diag
     need_io_board(s)
     s.ok("DIAG:POW:LED 3,20")  # 0x14: blue, slow blink

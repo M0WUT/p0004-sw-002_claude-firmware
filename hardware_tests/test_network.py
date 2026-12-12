@@ -63,7 +63,10 @@ def reboot(net: Net) -> Net:
 
 
 def test_w5500_detected(net, uart):
-    """The version register reads 4, and the MAC is the EEPROM's."""
+    """Boots the test Application and reads the UART: the W5500's version register reads
+    4, and the MAC address it uses is the one CORE read from the EEPROM.
+
+    The NETWORK Service is from issue #46."""
     uart.wait_for(r"\[NETWORK\].*W5500 version 4, SPI2 at \d+ kHz", 1)
     boot = uart.wait_for(r"\[CORE\].*MAC (\S+)", 1).group(1)
     assert net.mac == boot
@@ -77,8 +80,10 @@ def lease_seconds(uart) -> float:
 
 
 def test_dhcp_lease(net, uart):
-    """A whole DISCOVER/OFFER/REQUEST/ACK, with our hostname, and what the GTE reports
-    is what the server leased."""
+    """Boots on the bench network and reads the PC's DHCP server log and NETWORK's
+    Status Values: a whole DISCOVER, OFFER, REQUEST and ACK with the hostname gte-<last
+    6 MAC digits>, within the lease timeout, and the address, mask, gateway (none) and
+    DNS server the board reports are what was leased."""
     m = re.search(ADDRESS_RE, uart.text)
     assert m
     events = dhcp_events(net.started, net.mac)
@@ -101,13 +106,14 @@ def test_dhcp_lease(net, uart):
 
 
 def test_ping(net):
-    """50 pings to the leased address are all answered."""
+    """Pings the board's leased address 50 times from the PC: every ping is answered."""
     assert pings(net.ip, 50) == 50
 
 
 def test_dhcp_renew(net, uart):
-    """DIAG:NETW:RENew asks the same server for the same address (no DISCOVER), and an
-    open TCP session survives."""
+    """Asks for a DHCP renewal over TCP (DIAG:NETW:RENew): the board asks the same
+    server for the same address (REQUEST with no DISCOVER), logs the renewal, keeps its
+    address, and the TCP session goes on working."""
     mac = net.mac
     net.free_session()
     tcp = net.tcp()
@@ -127,7 +133,8 @@ def test_dhcp_renew(net, uart):
 
 
 def test_dhcp_renews_itself(net):
-    """Renewal at T1 (half the lease), unprompted. Needs the bench's 2-minute lease."""
+    """With the bench's 2-minute lease, waits up to 75 s without prompting: the board
+    renews at T1 (half the lease), with no DISCOVER."""
     if ",2m" not in host().dhcp:
         pytest.skip("the bench DHCP lease is not 2 minutes")
     before = time.time()
@@ -141,7 +148,7 @@ def test_dhcp_renews_itself(net):
 
 
 def test_dhcp_same_address_after_reset(scpi_board, uart):
-    """A restart asks for a lease again and gets the same address."""
+    """Boots twice: the second boot asks for a lease again and gets the same address."""
     first = start_net(scpi_board, uart)
     ip = first.ip
     first.usb.close()
@@ -151,7 +158,10 @@ def test_dhcp_same_address_after_reset(scpi_board, uart):
 
 
 def test_static_address(net_eeprom, uart):
-    """A static address after a restart: no DHCP at all, and the lease is not used."""
+    """With the real EEPROM, sets a static address and turns DHCP off: nothing changes
+    until a restart (the leased address still answers pings); after it the board uses
+    the static address, answering pings there and not at the old one, and makes no DHCP
+    request. Turning DHCP back on returns to the leased address."""
     net, leased = net_eeprom, net_eeprom.ip
     static_ip = host().static_ip
     net.set("staticIp", f'"{static_ip}"')
@@ -170,7 +180,9 @@ def test_static_address(net_eeprom, uart):
 
 
 def test_hostname(net_eeprom):
-    """Bad hostnames are refused; a good one reaches the DHCP server after a restart."""
+    """Sets bad hostnames over SCPI (empty, with a space, a leading or trailing hyphen,
+    a dot): each is refused with -221. A good one, "bench-1", reaches the DHCP server
+    after a restart."""
     net = net_eeprom
     for bad in ('""', '"two words"', '"-lead"', '"trail-"', '"dot.ted"'):
         net.usb.write(f'SYST:GTE:PAR "NETWORK","hostname",{bad}')
@@ -182,7 +194,10 @@ def test_hostname(net_eeprom):
 
 
 def test_address_parameters_validated(net):
-    """Masks, addresses and NTP servers that make no sense are refused."""
+    """Sets subnet masks, static addresses and NTP servers that make no sense over SCPI
+    (a broken mask, 0.0.0.0, broadcast, multicast, loopback, the subnet's own network
+    and broadcast addresses, bad server names and ports): each is refused with -221 and
+    nothing changes."""
 
     def refused(name: str, value: str):
         was = net.par(name)
@@ -207,8 +222,11 @@ def test_address_parameters_validated(net):
 
 
 def test_defaults(core_scpi):
-    """The shipping defaults (Core build), with the hostname from the MAC. NTP is then
-    turned off again: the bench has no internet, so it would hold a Warning."""
+    """With the Core firmware, resets NETWORK's Config Parameters to their defaults:
+    they are the shipping defaults (DHCP on, hostname from the MAC, 192.168.1.2/24, NTP
+    on with europe.pool.ntp.org every 60 minutes).
+
+    NTP is turned off again afterwards, as the bench has no internet."""
 
     def value(name: str) -> str:
         return core_scpi.query(f'SYST:GTE:PAR? "NETWORK","{name}"').strip('"')
@@ -241,7 +259,8 @@ def test_defaults(core_scpi):
 
 
 def test_parameter_defaults(net):
-    """PAR:DEF gives back the hostname made from the MAC."""
+    """Changes the hostname, then resets NETWORK's Config Parameters to their defaults:
+    the hostname goes back to the one made from the MAC."""
     host = net.par("hostname")
     net.set("hostname", '"other"')
     net.usb.ok('SYST:GTE:PAR:DEF "NETWORK"')
@@ -249,7 +268,9 @@ def test_parameter_defaults(net):
 
 
 def test_link_down_up(net, uart):
-    """The PHY off (a real link drop): no address and no Warning; on again: back."""
+    """Turns the Ethernet PHY off over SCPI, then on: while off, the link and address
+    read 0, pings go unanswered and there is no Warning; once on, the same address comes
+    back, pings and TCP work, and the board hasn't restarted."""
     net.usb.ok("DIAG:NETW:LINK 0")
     uart.wait_for(r"\[NETWORK\].*Link down", 5)
     assert net.status("link") == "0"
@@ -270,8 +291,10 @@ def test_link_down_up(net, uart):
 
 
 def test_no_lease(scpi_board, uart):
-    """No DHCP server: USB SCPI works at once and stays quick, a Warning is raised, and
-    the rest is as if disconnected. The Warning clears on a lease."""
+    """Boots with the PC off the bench network, so DHCP goes unanswered: USB SCPI works
+    at once and always answers within 100 ms, one "No DHCP lease" Warning (202) is
+    raised and not repeated, and the address is 0.0.0.0. With the PC back, a lease
+    clears the Warning, and pings and TCP work, with no missed watchdog check-in."""
     with host_network_down():
         usb: Scpi = scpi_board(unlock=True)
         usb.check_queue_at_end = False
@@ -304,7 +327,8 @@ def test_no_lease(scpi_board, uart):
 
 
 def test_no_lease_warning_clears_when_unplugged(scpi_board, uart):
-    """The no-lease Warning clears when the link drops."""
+    """Boots with no DHCP server, so the "No DHCP lease" Warning (202) is raised, then
+    takes the Ethernet link down: the Warning clears."""
     with host_network_down():
         usb = scpi_board(unlock=True)
         uart.wait_for("No DHCP lease", LEASE_TIMEOUT + 10)
@@ -315,7 +339,8 @@ def test_no_lease_warning_clears_when_unplugged(scpi_board, uart):
 
 
 def test_diag_locked(scpi):
-    """The network DIAG commands need DIAG:UNLock."""
+    """Sends the network DIAGnostic commands without unlocking them: each is refused
+    with -203."""
     for cmd in ("DIAG:NETW:LINK 0", "DIAG:NETW:REN"):
         scpi.write(cmd)
         scpi.expect_error(-203)

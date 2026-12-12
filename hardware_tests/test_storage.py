@@ -43,8 +43,18 @@ def check_tasks(uart):
 
 @each_volume
 def test_detected(storage, uart, spec):
-    """The Volume is GTE's, and its size and use agree with what Linux reports through
-    PC Access; the boot log says what it is."""
+    """Boots with the Volume below and reads its size and use over SCPI and the boot
+    log, then compares them with Linux's view through PC Access: the Volume is the
+    board's, its block count, total size and used space match Linux's, and for the USB
+    stick it shows as connected.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+
+    The Volumes are from issue #47. Only test_unusable_volume and test_full erase the
+    media."""
     v = storage(spec)
     v.pc_access(True)
     v.fsck(repair=True)  # whatever an earlier test's removals and restarts left
@@ -66,8 +76,15 @@ def test_detected(storage, uart, spec):
 
 @each_volume
 def test_bytes_used_follows_writes(storage, spec):
-    """A 1 MiB file raises bytes used by 1 MiB (to the cluster) and removing it puts
-    it back. SCPI gives the exact number; the LCD shows it for people."""
+    """Writes a 1 MiB file to the Volume below through the test Application, then
+    removes it: bytes used over SCPI rises by 1 MiB (to the cluster) and falls back, and
+    the LCD's Storage page shows the size to within 5 %.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = storage(spec)
     before = v.used
     assert v.create("T-used.bin", MIB).error == "OK"
@@ -87,8 +104,16 @@ def test_bytes_used_follows_writes(storage, spec):
 
 @each_volume
 def test_file_api(storage, spec, uart):
-    """Create, append, read back and list 4 MiB through the test Application: the
-    content is right, a second create is refused, and no Service is held up."""
+    """Creates, appends to, reads back and lists a 4 MiB file on the Volume below
+    through the test Application, and makes, uses and removes a folder: the content and
+    sizes are right, a second create of the same name is refused, and no task misses its
+    watchdog check-in.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = storage(spec)
     data = pattern(4 * MIB, 7) + pattern(100_001, 9)
     j = v.create("T-api.bin", 4 * MIB, 7)
@@ -107,8 +132,15 @@ def test_file_api(storage, spec, uart):
 
 @each_volume
 def test_files_seen_by_pc(storage, spec):
-    """A file the firmware wrote has the right content on Linux, and one Linux wrote
-    has the right content in the firmware."""
+    """Writes a file on the Volume below through the test Application and reads it on
+    Linux, then writes one on Linux and reads it through the Application: both have the
+    right content.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = storage(spec)
     assert v.create("T-gte.bin", MIB + 3, 11).error == "OK"
     where = v.give()
@@ -121,8 +153,11 @@ def test_files_seen_by_pc(storage, spec):
 
 
 def test_both_volumes_at_once(storage, uart):
-    """Both Volumes written at the same time: both right, no missed check-in, every
-    task's stack and the heap still with room to spare (issue #77)."""
+    """Writes a 4 MiB file to both Volumes at the same time: both are right, no task
+    misses its watchdog check-in, every task's stack still has room to spare, and the
+    heap never came within 32 KiB of running out.
+
+    The stack and heap measurements are from issue #77."""
     sd = storage(SD)
     usb = storage(USB, sd.s)
     vols = [sd, usb]
@@ -140,9 +175,9 @@ def test_both_volumes_at_once(storage, uart):
 
 
 def test_heap_lowest_follows_storage_jobs(storage):
-    """CORE's lowest free heap (issue #77) starts again at DIAG:MEM:RES, takes in
-    most of what two storage jobs borrow at once (a stack and a buffer each, about
-    28 KiB), and never rises."""
+    """Resets CORE's lowest free heap (DIAG:MEM:RES), then writes a file to both Volumes
+    at once: the lowest starts again near the free heap, falls by at least 20 KiB (each
+    job's stack and buffer), never rises, and stays below the free heap afterwards."""
     sd = storage(SD)
     usb = storage(USB, sd.s)
     s = sd.s
@@ -162,8 +197,16 @@ def test_heap_lowest_follows_storage_jobs(storage):
 
 @each_volume
 def test_file_api_refused(storage, spec):
-    """Bad and over-long names, missing files, too many open files, PC Access and an
-    absent Volume each give their own error; nothing is left half-open."""
+    """Makes bad requests to the Volume below through the test Application: bad and
+    over-long names, missing files, a 12th open file, a second writer, PC Access on and
+    the Volume absent each give their own error, and nothing is left open (what was
+    written before PC Access is kept).
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = storage(spec)
     s = v.s
     assert v.create("T-?.bin", 1).error == "Bad name"
@@ -200,8 +243,10 @@ def test_file_api_refused(storage, spec):
 
 
 def test_longest_name(storage):
-    """A 200-character name works. (A name over FAT's 255 can't be sent: SCPI lines
-    end at 255 characters.)"""
+    """Creates, lists and removes a file with a 200-character name on the SD card: each
+    works.
+
+    A name over FAT's 255 can't be sent, as SCPI lines end at 255 characters."""
     v = storage(SD)
     name = "T-" + "x" * 194 + ".bin"
     assert v.create(name, 10, 3).error == "OK"
@@ -211,7 +256,14 @@ def test_longest_name(storage):
 
 @each_volume
 def test_long_and_unicode_names(storage, spec):
-    """A long name and a non-ASCII one that Linux made list and read correctly."""
+    """Writes a long name with spaces and a non-ASCII name on the Volume below on Linux:
+    both list with the right sizes and read back right through the test Application.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = storage(spec)
     where = v.give()
     names = ["T-a fairly long name, with spaces and more than 8.3.txt", "T-µÅ温度.txt"]
@@ -226,9 +278,16 @@ def test_long_and_unicode_names(storage, spec):
 
 @each_volume
 def test_removed_and_inserted(storage, spec, uart):
-    """Removed: Absent, 0 bytes, an open file's next write fails cleanly. Put back:
-    usable without a restart. No Warning either way. The stick really disconnects
-    (VBUS off); 10 times."""
+    """Removes and refits the Volume below 10 times with a file open: removed, it is
+    Absent with 0 bytes, and the open file's next write fails cleanly; refitted, it is
+    usable without a restart and the file has what was written. There is no Warning, and
+    the USB stick really disconnects (VBUS off).
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = storage(spec)
     for i in range(10):
         assert v.call("HOLD", f"T-held{i}.txt") == "OK"
@@ -249,8 +308,15 @@ def test_removed_and_inserted(storage, spec, uart):
 
 @each_volume
 def test_removal_during_write(storage, spec, uart):
-    """Removed in the middle of a write: the writer gets one error, SCPI goes on
-    answering, no Fatal Error or watchdog reset, and the Volume comes back."""
+    """Removes the Volume below part-way through writing a 64 MiB file: the writer gets
+    one error, SCPI goes on answering, there is no Fatal Error, reset or Warning, and
+    once refitted the Volume works.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = storage(spec)
     v.start("CRE", "T-cut.bin", 64 * MIB, 5)
     wait_until("some written", lambda: v.job().bytes > MIB, 20)
@@ -269,9 +335,9 @@ def test_removal_during_write(storage, spec, uart):
 
 
 def test_vbus_fault(scpi_diag, uart):
-    """The power switch's fault output (forced low over SWD) raises Warning 1001, again
-    if it's cleared with the fault still there. Cutting VBUS ends it; with VBUS back on
-    it returns, and releasing the pin clears it."""
+    """Forces the USB power switch's fault pin low over SWD: Warning 1001 is raised, and
+    again if cleared from the LCD while the fault is there; cutting VBUS clears it,
+    turning VBUS back on brings it back, and releasing the pin clears it."""
     s = scpi_diag
     bit = 1 << VBUS_FAULT_PIN
     mode = 3 << (2 * VBUS_FAULT_PIN)
@@ -299,8 +365,8 @@ def test_vbus_fault(scpi_diag, uart):
 
 
 def test_boot_without_media(scpi_board, uart):
-    """Started with neither medium: both Absent, no Warning, and SCPI works as usual;
-    fitted afterwards, both are GTE's."""
+    """Boots with neither Volume fitted: both are Absent with no Warning and SCPI works
+    as usual; fitted afterwards, both become the board's."""
     s = scpi_board(scenario="no_media", unlock=True)
     time.sleep(3)
     assert [Vol(s, spec).state for spec in VOLUMES] == ["Absent", "Absent"]
@@ -315,8 +381,15 @@ def test_boot_without_media(scpi_board, uart):
 
 @each_volume
 def test_unusable_volume(storage, spec):
-    """A Volume with no filesystem is unusable, with one Warning; PC Access still
-    works, and Format makes it usable and clears the Warning. Erases the medium."""
+    """Erases the filesystem of the Volume below: it becomes "Unusable: no filesystem"
+    with one Warning (raised again if cleared), files are refused, PC Access still
+    works, and a Format makes it usable and clears the Warning.
+
+    | Case | Volume | Warning |
+    |---|---|---|
+    | sd | the SD card | 801 |
+    | usb | the USB stick | 802 |
+    """
     v = storage(spec)
     v.require_test_media()
     s = v.s
@@ -353,8 +426,16 @@ def test_unusable_volume(storage, spec):
 
 @each_volume
 def test_full(storage, spec):
-    """A full Volume: "Volume full", the file keeps what fitted, and it can be removed.
-    Erases the medium (a small filesystem is put on it, then it's formatted)."""
+    """Puts a 16 MiB filesystem on the Volume below and writes a 32 MiB file: the write
+    stops with "Volume full", keeping what fitted; a further write is refused the same
+    way; and once the file is removed a new one can be written. The Volume is formatted
+    afterwards.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = storage(spec)
     v.require_test_media()
     v.needs_format = True
@@ -388,7 +469,14 @@ def test_full(storage, spec):
 
 @each_volume
 def test_restart_keeps_files(storage, spec, uart, scpi_board):
-    """SYST:REB with a file open: what was written is there after the restart."""
+    """With the real EEPROM, writes to a file on the Volume below and restarts
+    (SYST:REB) with it still open: what was written is there after the restart.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     v = storage(spec, env=TEST_ENV)
     assert v.call("HOLD", "T-reb.txt") == "OK"
     assert v.call("HOLD:WRIT") == "OK"

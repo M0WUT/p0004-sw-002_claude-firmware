@@ -42,8 +42,17 @@ def when(text: str) -> datetime.datetime:
 
 @each_volume
 def test_data_file(logging, spec):
-    """data_001.csv: the header with the run's parameters, a column row with units, and
-    exactly the rows pushed, each with its time."""
+    """Logs three rows from the test Application to the Volume below and reads
+    data_001.csv as a PC: the header has the run's details (start time, averaging, a
+    title with quotes, serial number), then a column row with units, then exactly the
+    rows pushed, each with its time, in order.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+
+    Application Logging is from issue #48."""
     logs, v = logging(spec)
     logs.data_to(spec)
     logs.start()
@@ -63,7 +72,8 @@ def test_data_file(logging, spec):
 
 
 def test_second_run(logging):
-    """The next run is data_002.csv; after a restart, data_001.csv in a new folder."""
+    """Logs two runs in one boot, then one after a restart: the runs are data_001.csv
+    and data_002.csv, and after the restart data_001.csv in a new folder."""
     logs, v = logging(SD)
     logs.data_to(SD)
     for i in range(2):
@@ -83,7 +93,8 @@ def test_second_run(logging):
 
 
 def test_both_destinations(logging):
-    """With both Volumes enabled, both files hold the same rows."""
+    """Logs 300 rows at 100 a second to both Volumes: both files hold the same 300 rows,
+    in order."""
     logs, sd, usb = logging(SD, USB)
     logs.data_to(SD, USB)
     logs.start(8)
@@ -97,7 +108,8 @@ def test_both_destinations(logging):
 
 
 def test_row_wrong_shape(logging):
-    """A row with the wrong number or type of values is refused and not written."""
+    """Pushes rows with the wrong number or types of values, and a number too long to
+    write: each is refused and not written, and a good row after them is."""
     logs, v = logging(SD)
     logs.data_to(SD)
     logs.start()
@@ -111,8 +123,9 @@ def test_row_wrong_shape(logging):
 
 
 def test_while_off_and_twice(logging):
-    """Off: a row is refused and stopping does nothing. On: a second start is refused
-    and the first run goes on."""
+    """Pushes a row and stops before starting, then starts twice: while off, the row is
+    refused and stopping does nothing; a second start is refused and the first run
+    carries on."""
     logs, v = logging(SD)
     logs.data_to(SD)
     logs.refused('TEST:DATA:ROW 1,1.0,ON,"x"', "Row refused")
@@ -128,15 +141,17 @@ def test_while_off_and_twice(logging):
 
 
 def test_defaults(logging):
-    """Neither Volume is enabled for Application Logging by default."""
+    """Reads STORAGE's Application Logging switches: neither Volume is enabled by
+    default."""
     logs, _ = logging(SD)
     for spec in VOLUMES:
         assert logs.s.parameter("STORAGE", data_id(spec)) == "0"
 
 
 def test_start_refused_none_enabled(logging):
-    """No Volume enabled: a Warning, and the Application refuses the command that
-    would have started it, with -221. The next good start clears the Warning."""
+    """Starts Application Logging with no Volume enabled: a Warning is raised and the
+    Application's start command is refused with -221 "No Volume is enabled"; the next
+    good start clears the Warning."""
     logs, _ = logging(SD)
     logs.s.write("TEST:DATA:STAR 4")
     errors = dict(logs.s.errors())
@@ -153,8 +168,17 @@ def test_start_refused_none_enabled(logging):
 @each_volume
 @pytest.mark.parametrize("why", ["missing", "pc_access"])
 def test_start_refused(logging, spec, why):
-    """A Volume enabled for it is missing or has PC Access on: refused, naming it, with
-    no file made on either Volume and no Warning."""
+    """With both Volumes enabled, makes the Volume below unavailable as shown and starts
+    Application Logging: the start is refused, naming the Volume, with no data file made
+    on either Volume and no Warning.
+
+    | Case | Why the Volume is unavailable | Volume |
+    |---|---|---|
+    | missing-sd | removed | the SD card |
+    | missing-usb | removed | the USB stick |
+    | pc_access-sd | PC Access on | the SD card |
+    | pc_access-usb | PC Access on | the USB stick |
+    """
     other = USB if spec is SD else SD
     logs, v, v2 = logging(spec, other)
     logs.data_to(SD, USB)
@@ -181,8 +205,15 @@ def test_start_refused(logging, spec, why):
 
 @each_volume
 def test_pc_access_and_format_refused(logging, spec):
-    """While running to a Volume: PC Access and Format are refused (-221) and nothing
-    changes. Allowed on the other Volume, and once stopped."""
+    """While Application Logging runs to the Volume below, asks for PC Access and a
+    Format of it: both are refused with -221 and nothing changes; PC Access on the other
+    Volume works, and once stopped the Volume can be used as normal.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     other = USB if spec is SD else SD
     logs, v, v2 = logging(spec, other)
     v.require_test_media()
@@ -210,8 +241,10 @@ def test_pc_access_and_format_refused(logging, spec):
 
 
 def test_oper_bit(logging):
-    """STAT:OPER bit 8: condition follows start and stop, the event latches once and
-    clears when read, the summary works, and bits 9-12 are left alone."""
+    """Starts and stops Application Logging, reading the OPERation register over SCPI:
+    bit 8 is set in the condition register while running, the event latches once and
+    clears when read, the summary sets *STB? bit 7, and the test Application's bit 9 is
+    left alone."""
     logs, _ = logging(SD)
     s = logs.s
     logs.data_to(SD)
@@ -235,8 +268,9 @@ def test_oper_bit(logging):
 
 
 def test_rst_stops(logging, uart):
-    """*RST: every row is written and the file closed, then the Application's reset hook
-    runs. No Config Parameter changes."""
+    """Logs 500 rows with a 60 s flush interval, then sends *RST: logging stops with
+    every row written and the file closed, the Application's reset hook runs, no Config
+    Parameter changes, and after a reset the file holds all 500 rows."""
     logs, v = logging(SD)
     logs.data_to(SD)
     logs.set("logFlushInterval", "60")
@@ -258,7 +292,9 @@ def test_rst_stops(logging, uart):
 
 
 def test_switch_changed_while_running(logging):
-    """Changing the switches during a run affects the next one only."""
+    """Changes the Application Logging switch from the SD card to the USB stick during a
+    run: the running run stays on the SD card, and only the next run goes to the USB
+    stick."""
     logs, sd, usb = logging(SD, USB)
     logs.data_to(SD)
     logs.start()
@@ -277,9 +313,15 @@ def test_switch_changed_while_running(logging):
 
 @each_volume
 def test_flush_data(logging, spec):
-    """Reset without warning in the middle of a run: every row older than 1.5 flush
-    intervals is there, whole, and GTE and Linux both mount the Volume. (A cluster
-    allocated after the last flush may be left over, as FAT allows.)"""
+    """Logs rows at 50 a second to the Volume below with a 2 s flush interval, and
+    resets the board without warning after 8 s: every row older than 1.5 flush intervals
+    is in the file, whole and in order, and the board and Linux both mount the Volume.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     logs, v = logging(spec)
     logs.data_to(spec)
     logs.set("logFlushInterval", "2")
@@ -302,8 +344,9 @@ def test_flush_data(logging, spec):
 
 
 def test_throughput(logging, uart):
-    """100 rows/s of 8 columns to both Volumes for 60 s, with the Debug log on: no row
-    lost, all in order, SCPI answers within 200 ms, no missed check-in."""
+    """Logs 100 rows a second of 8 columns to both Volumes for 60 s with the Debug log
+    on: no row is lost, all are in order, SCPI always answers within 200 ms, and no task
+    misses its watchdog check-in."""
     logs, sd, usb = logging(SD, USB)
     logs.data_to(SD, USB)
     logs.start(8)
@@ -327,10 +370,16 @@ def test_throughput(logging, uart):
 
 @each_volume
 def test_rows_kept_during_big_write(logging, uart, spec):
-    """100 rows/s of 8 columns, with the Debug log on, while a storage job writes
-    16 MiB to the same Volume: the job doesn't keep the Volume from the log writer
-    (issue #78), so no row is lost, no Warning is raised, and the log writer never
-    waits 1 s for it."""
+    """Logs 100 rows a second of 8 columns to the Volume below, with the Debug log on,
+    while a storage job writes 16 MiB to it: no row is lost, no Warning is raised, and
+    the log writer never waits 1 s for the Volume.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+
+    The job no longer holds the Volume from the log writer since issue #78."""
     logs, v = logging(spec)
     v.remove("T-big.bin")  # left by an earlier run that failed
     logs.debug_to(spec)
@@ -355,8 +404,8 @@ def test_rows_kept_during_big_write(logging, uart, spec):
 
 
 def test_rows_lost_warning(logging, uart):
-    """Rows pushed far too fast: one Warning, the lost ones counted, and the file still
-    parses, with the rest in order."""
+    """Pushes 30,000 rows far faster than they can be written: one Warning is raised,
+    the lost rows are counted, and the file still parses, with the rest in order."""
     logs, v = logging(SD)
     logs.data_to(SD)
     logs.start(8)
@@ -378,8 +427,17 @@ def test_rows_lost_warning(logging, uart):
 
 @each_volume
 def test_destination_lost(logging, uart, spec):
-    """A Volume removed (simulated, see #64) during a run: a Warning, the Application is
-    told, the other has every row; then that one too: off. Put back: still off."""
+    """Logs to both Volumes, removes the Volume below (simulated), then the other: on
+    the first removal a Warning is raised, the Application is told, and logging carries
+    on to the other Volume with every row; on the second, logging stops. Put back, it
+    stays off.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+
+    The removal is simulated, see #64."""
     other = USB if spec is SD else SD
     logs, v, v2 = logging(spec, other)
     s = logs.s
@@ -409,7 +467,14 @@ def test_destination_lost(logging, uart, spec):
 
 @each_volume
 def test_destination_lost_no_gap(logging, spec):
-    """The Volume that stays gets every row of the run the other was removed from."""
+    """Logs 300 rows to both Volumes and removes the Volume below part-way: the other
+    Volume's file has every row of the run.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     other = USB if spec is SD else SD
     logs, v, v2 = logging(spec, other)
     logs.data_to(SD, USB)
@@ -430,7 +495,15 @@ def test_destination_lost_no_gap(logging, spec):
 @pytest.mark.manual
 @each_volume
 def test_destination_lost_physical(logging, spec):
-    """As test_destination_lost, with a person pulling the medium out."""
+    """As test_destination_lost, with a person pulling the Volume below out and putting
+    it back: the Application is told, logging carries on to the other, and it stays off
+    once stopped.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
     other = USB if spec is SD else SD
     logs, v, _ = logging(spec, other)
     logs.data_to(SD, USB)
@@ -447,7 +520,8 @@ def test_destination_lost_physical(logging, spec):
 
 
 def test_debug_log_doesnt_block_pc_access(logging):
-    """PC Access is allowed while only the Debug log is being written."""
+    """With only the Debug log being written, turns PC Access on and off for the SD
+    card: it works."""
     logs, v = logging(SD)
     logs.wait_folder(SD)
     v.give()
