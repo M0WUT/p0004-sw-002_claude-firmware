@@ -53,7 +53,7 @@ A plain `hardware_tests/.venv/bin/pytest hardware_tests -v` still runs every tes
 
 **A new test** goes in the last chunk for its mark (`storage2`) if that stays within 45 min, and otherwise starts the next (`storage3`). Take the times of untouched tests from the last commit's `report.xml`, and of the rest from your own runs. A chunk that grows past 58 min has to be split: the join refuses it.
 
-From the SCPI build on, tests drive the firmware over SCPI on the LCD Board's USB device port, so the bench also needs a USB cable from the IO Board connector (D+/D-/GND) to this PC. In a VM, add a USB filter for `CAFE:4004`.
+From the SCPI build on, tests drive the firmware over SCPI on the LCD Board's USB device port, so the bench also needs a USB cable from the IO Board connector (D+/D-/GND) to this PC.
 
 No IO Board or Instrument Board exists yet, so tests that need one are expected to fail (xfail). Once the bench has them, `--require-io-board` and `--require-instrument-board` make those tests count.
 

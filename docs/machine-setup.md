@@ -140,12 +140,6 @@ using the host's network. You need the `docker` group, the Docker service enable
 (`systemctl is-enabled docker`), and internet access the first time, to pull the
 images.
 
-## A VirtualBox VM
-
-- Use the **USB 3.0 (xHCI)** controller. On EHCI the STLINK's serial port loses data.
-- Add USB filters for the STLINK-V3 (`0483:374f`), the GTE's device port (`cafe:4004`),
-  the logic analyser (`0925:3881`) and each rig's USB Ethernet adapter.
-
 ## Each clone (no sudo)
 
 ```sh
