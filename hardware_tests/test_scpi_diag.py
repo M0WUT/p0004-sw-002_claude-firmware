@@ -185,6 +185,7 @@ def test_diag_log_measurements(scpi_diag):
     assert all(m < 4096 for m, _ in rings(s).values())
 
 
+@pytest.mark.watchdog_miss
 def test_diag_hang_watchdog(scpi_board, uart):
     """Core firmware (the reset record needs the EEPROM, not DEBUG_EEPROM): DIAG:HANG
     stops the SCPI task checking in; the watchdog resets the board, and the first
@@ -193,7 +194,7 @@ def test_diag_hang_watchdog(scpi_board, uart):
     uart.clear()
     t0 = time.time()
     s.write("DIAG:HANG")
-    uart.wait_for(r"\[Watchdog\].*SCPI missed its check-in; resetting", 5)
+    uart.wait_for(r"\[Watchdog\].*\tSCPI missed its check-in: .*; resetting$", 5)
     s = reopen(uart, s, CORE_PRODUCT)
     try:
         assert time.time() - t0 < 15

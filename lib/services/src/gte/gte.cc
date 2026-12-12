@@ -5,6 +5,7 @@
 
 #include <cinttypes>
 #include <cstdio>
+#include <cstring>
 
 #include "generated/version.h"
 #include "gte/board_helper.h"
@@ -180,17 +181,37 @@ static void CheckTable() {
 static void ReportLastReset() {
   ResetRecord rec;
   if (!g_storage.ReadRecord(&rec)) return;
-  char msg[128];
+  char msg[192];  // the record's text after a long message
   if (rec.kind == RecordKind::kFatal) {
     snprintf(msg, sizeof(msg), "Last Fatal Error: %u %s (%s)", rec.code,
              rec.text, rec.source);
     g_log.Log("CORE", LogLevel::kInfo, 0, msg);
-  } else if (rec.kind == RecordKind::kWatchdog) {
+  } else if (rec.kind == RecordKind::kWatchdog &&
+             strcmp(ResetReason(), "watchdog") == 0) {
     snprintf(msg, sizeof(msg), "Last reset: watchdog, Service %s", rec.source);
     g_log.Log("CORE", LogLevel::kInfo, 0, msg);
+    if (rec.text[0]) {
+      snprintf(msg, sizeof(msg), "Late at the reset (ms since check-in): %s",
+               rec.text);
+      g_log.Log("CORE", LogLevel::kInfo, 0, msg);
+    }
     char supp[40];
     snprintf(supp, sizeof(supp), "Service %s", rec.source);
     g_log.RaiseWarning("CORE", errors::kRecoveredWatchdog, supp);
+  } else if (rec.kind == RecordKind::kWatchdogRecovered) {
+    snprintf(msg, sizeof(msg),
+             "Before the last (%s) reset, tasks were late for the watchdog, "
+             "then recovered (ms since check-in): %s",
+             ResetReason(), rec.text);
+    g_log.Log("CORE", LogLevel::kWarning, 0, msg);
+  } else if (rec.kind == RecordKind::kWatchdog) {
+    // A miss was still open when something else restarted the board (issue
+    // #60): the watchdog didn't reset it, so it isn't reported as if it had.
+    snprintf(msg, sizeof(msg),
+             "Before the last (%s) reset, tasks were late for the watchdog "
+             "(ms since check-in): %s",
+             ResetReason(), rec.text[0] ? rec.text : rec.source);
+    g_log.Log("CORE", LogLevel::kWarning, 0, msg);
   }
   g_storage.ClearRecord();
 }

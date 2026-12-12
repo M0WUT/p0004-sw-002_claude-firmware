@@ -19,6 +19,7 @@ from conftest import (
     openocd,
     reopen,
 )
+from test_scpi_diag import check_stacks
 
 pytestmark = [pytest.mark.hardware, pytest.mark.basic1]
 
@@ -398,18 +399,34 @@ def test_watchdog_quiet_when_healthy(run_scenario):
     assert int(ticks[-1][1].group(1)) > 190
 
 
+MISS_RE = (
+    r"\[Watchdog\]\s*\tERROR\t\t{} missed its check-in: (\d+) ms since its last "
+    r"\(deadline (\d+) ms\); resetting$"
+)
+CPU_RE = r"\[Watchdog\]\s*\tERROR\t\tCPU over the last (\d+) ms: (.*)$"
+
+
+def cpu_shares(text: str) -> list[tuple[str, int]]:
+    return [(n, int(p)) for n, p in re.findall(r"(\S+) (\d+)%", text)]
+
+
+@pytest.mark.watchdog_miss
 def test_watchdog_resets_hung_task(scpi_board, uart):
     """Real EEPROM (the record needs it): a task that stops checking in resets the
-    board. The next boot reports a watchdog reset and logs the Service, and raises a
-    Warning naming it, which is first in the error queue."""
+    board. The supervisor logs how long since its last check-in and which tasks had
+    the CPU (issue #60). The next boot reports a watchdog reset and logs the Service
+    and how late it was, and raises a Warning naming it, which is first in the error
+    queue."""
     s = scpi_board(env=TEST_ENV)
     uart.clear()
     stop(s, "TEST:HANG")
     uart.wait_for(r"\[TEST_AUX\].*\tHanging on purpose$", 5)
     t0 = time.time()
-    uart.wait_for(
-        r"\[Watchdog\]\s*\tERROR\t\tTEST_AUX missed its check-in; resetting$", 4
-    )
+    m = uart.wait_for(MISS_RE.format("TEST_AUX"), 4)
+    assert 2000 < int(m.group(1)) < 2600 and m.group(2) == "2000"
+    cpu = uart.wait_for(CPU_RE, 1)
+    assert 1500 <= int(cpu.group(1)) <= 2100
+    assert cpu_shares(cpu.group(2)), cpu.group(0)
     uart.wait_for(BOOT_RE, 8)
     assert time.time() - t0 < 8
     s = reopen(uart, s)
@@ -418,10 +435,82 @@ def test_watchdog_resets_hung_task(scpi_board, uart):
         uart.wait_for(
             r"\[CORE\]\s*\tINFO\t\tLast reset: watchdog, Service TEST_AUX$", 1
         )
+        uart.wait_for(
+            r"\[CORE\]\s*\tINFO\t\tLate at the reset \(ms since check-in\): "
+            r"TEST_AUX 2\d{3}$",
+            1,
+        )
         assert s.errors() == [
             (105, "Recovered from a watchdog reset: Service TEST_AUX")
         ]
         assert s.warnings_active()
+    finally:
+        s.close()
+
+
+@pytest.mark.watchdog_miss
+def test_watchdog_miss_recovers(scpi_board, uart):
+    """Issue #60: a priority-2 task that keeps the CPU for 3 s makes the priority-1
+    tasks late. The supervisor names each one with how late, and the hog as having
+    the CPU; when they all check in again it logs the recovery and doesn't reset, and
+    no stack has come near its end. The
+    next boot, after an unrelated restart, reports a recovered miss naming them, not a
+    watchdog reset, and raises no Warning."""
+    s = scpi_board(env=TEST_ENV, unlock=True)
+    uart.clear()
+    s.ok("TEST:HOG 3000")
+    m = uart.wait_for(MISS_RE.format("OSS_LICENCES"), 4)
+    assert 2000 < int(m.group(1)) < 2600
+    cpu = uart.wait_for(CPU_RE, 1)
+    shares = cpu_shares(cpu.group(2))
+    assert shares[0][0] == "hog" and shares[0][1] >= 50, shares
+    rec = uart.wait_for(
+        r"\[Watchdog\]\s*\tWARNING\t\tEvery task checked in again (\d+) ms after "
+        r"the first miss; not resetting$",
+        3,
+    )
+    assert int(rec.group(1)) < 1500
+    assert not re.search(r"^GTE boot", uart.text, re.M)
+    late = [mm.group(1) for _, mm in uart.lines_matching(r"\t(\w+) missed its check")]
+    assert "TEST_AUX" not in late and "APPLICATION_TEST" not in late, late
+    check_stacks(s)  # the supervisor's, after logging a miss and the CPU shares
+    s.write("SYST:REB")
+    s = reopen(uart, s)
+    try:
+        uart.wait_for(r"^GTE reset reason=software$", 1)
+        uart.wait_for(
+            r"\[CORE\]\s*\tWARNING\t\tBefore the last \(software\) reset, tasks "
+            r"were late for the watchdog, then recovered \(ms since check-in\): "
+            r".*OSS_LICENCES 2\d{3}(,|$)",
+            2,
+        )
+        assert "Last reset: watchdog" not in uart.text
+        assert s.errors() == []
+    finally:
+        s.close()
+
+
+@pytest.mark.watchdog_miss
+def test_watchdog_miss_open_at_restart(scpi_board, uart):
+    """Issue #60's signature: tasks are late when SYST:REB restarts the board, before
+    the watchdog would. The next boot says the reset was software and which tasks
+    were late, and doesn't raise "Recovered from a watchdog reset"."""
+    s = scpi_board(env=TEST_ENV)
+    uart.clear()
+    s.ok("TEST:HOG 6000")
+    uart.wait_for(MISS_RE.format("OSS_LICENCES"), 4)
+    s.write("SYST:REB")
+    s = reopen(uart, s)
+    try:
+        uart.wait_for(r"^GTE reset reason=software$", 1)
+        uart.wait_for(
+            r"\[CORE\]\s*\tWARNING\t\tBefore the last \(software\) reset, tasks "
+            r"were late for the watchdog \(ms since check-in\): "
+            r".*OSS_LICENCES 2\d{3}(,|$)",
+            2,
+        )
+        assert "Last reset: watchdog" not in uart.text
+        assert s.errors() == []
     finally:
         s.close()
 

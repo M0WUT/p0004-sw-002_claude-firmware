@@ -130,6 +130,17 @@ static void StormTask(void *arg) {
   vTaskDelete(nullptr);
 }
 
+// TEST:HOG (issue #60): keep the CPU at priority 2 without yielding, so the
+// priority-1 tasks (OSS_LICENCES among them) miss their watchdog check-ins,
+// while priority-2 tasks still share the CPU with it.
+static void HogTask(void *arg) {
+  const uint32_t ms = reinterpret_cast<uint32_t>(arg);
+  const uint32_t start = millis();
+  while (millis() - start < ms) {
+  }
+  vTaskDelete(nullptr);
+}
+
 static void FatalInFlush() {
   gte::Fatal("APPLICATION_TEST", kTestFatal, "during a flush");
 }
@@ -704,6 +715,12 @@ void StressStart(gte::ScpiCall *c) {
     xTaskCreate(StormTask, "storm", 512,
                 reinterpret_cast<void *>((ms << 1) | i), 2, nullptr);
   }
+}
+
+void Hog(gte::ScpiCall *c) {
+  int32_t ms;
+  if (!c->ExpectParams(1) || !c->IntegerParam(0, 1, 10000, &ms)) return;
+  xTaskCreate(HogTask, "hog", 256, reinterpret_cast<void *>(ms), 2, nullptr);
 }
 
 void StressQuery(gte::ScpiCall *c) {
@@ -1502,6 +1519,16 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
    * group: Test Application
    */
   r->Register("TEST:STRess?", StressQuery);
+
+  /** @scpi
+   * command: TEST:HOG
+   * form: set
+   * syntax: TEST:HOG <ms>
+   * brief: Keep the CPU from a priority-2 task that never yields, so the priority-1 tasks miss their watchdog check-ins.
+   * param: ms | integer 1-10000 | How long
+   * group: Test Application
+   */
+  r->Register("TEST:HOG", Hog);
 
   /** @scpi
    * command: TEST:FATal

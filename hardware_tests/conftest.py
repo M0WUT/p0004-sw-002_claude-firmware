@@ -96,6 +96,10 @@ def pytest_configure(config):
         "markers", "needs_boards(*kinds): needs real Boards (io, instrument) fitted"
     )
     config.addinivalue_line(
+        "markers",
+        "watchdog_miss: makes a task miss its watchdog check-in on purpose (issue #60)",
+    )
+    config.addinivalue_line(
         "markers", "sound: checks the Buzzer, so its parameters are left as configured"
     )
     _sound[0] = config.getoption("--gte-sound")
@@ -475,13 +479,16 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 class UartCapture:
     """Background reader for the debug UART. Keeps every complete line with its host
-    arrival time."""
+    arrival time. What clear() and trim_before_last() drop is kept in `cleared`, so
+    the saved log and the watchdog check see the output from before a restart too
+    (issue #60)."""
 
     def __init__(self, port: str, baud: int = 115200):
         take_rig()
         self._s = serial.Serial(port, baud, timeout=0.05)
         self._raw = bytearray()
         self._partial = b""
+        self.cleared = ""
         self.lines: list[tuple[float, str]] = []
         self._lock = threading.Lock()
         self._stop = False
@@ -515,6 +522,7 @@ class UartCapture:
 
     def clear(self):
         with self._lock:
+            self.cleared += self._raw.decode("utf-8", "replace").replace("\r\n", "\n")
             self._raw.clear()
             self.lines.clear()
             self._partial = b""
@@ -544,6 +552,7 @@ class UartCapture:
             )
             if idx is None:
                 return
+            self.cleared += "".join(line + "\n" for _, line in self.lines[:idx])
             keep = self.lines[idx:]
             self.lines[:] = keep
             self._raw = bytearray(
@@ -575,7 +584,29 @@ def uart(request):
     yield cap
     cap.close()
     name = request.node.name.replace("/", "_")
-    (log_dir() / f"{name}.uart.log").write_text(cap.text)
+    everything = cap.cleared + cap.text
+    (log_dir() / f"{name}.uart.log").write_text(everything)
+    if not request.node.get_closest_marker("watchdog_miss"):
+        check_no_watchdog_miss(everything)
+
+
+# Lines that show a task missed its watchdog check-in (issue #60). Every test with the
+# uart fixture fails on one unless it is marked watchdog_miss, so a miss can't pass
+# unseen in a test that doesn't look for it.
+WATCHDOG_MISS = re.compile(
+    r"^.*(\[Watchdog\]\s*\t(ERROR|WARNING)\t|Last reset: watchdog|late for the "
+    r"watchdog).*$",
+    re.M,
+)
+
+
+def check_no_watchdog_miss(text: str):
+    lines = [m.group(0) for m in WATCHDOG_MISS.finditer(text)]
+    if lines:
+        pytest.fail(
+            "the UART shows a watchdog miss (issue #60):\n" + "\n".join(lines[:20]),
+            pytrace=False,
+        )
 
 
 BOOT_RE = r"^GTE boot env=(\S+) version=(\S+)"

@@ -1,5 +1,5 @@
 /* GTE Core: STM32duino FreeRTOS's FreeRTOSConfig_Default.h (library 10.3.2), with stack-overflow
- * checking and the malloc-failed hook turned on. The library uses this file instead of its default. */
+ * checking, the malloc-failed hook and run-time stats (DWT cycle counter, issue #60) turned on. The library uses this file instead of its default. */
 /*
  * FreeRTOS Kernel V10.2.1
  * Copyright (C) 2019 Amazon.com, Inc. or its affiliates.  All Rights Reserved.
@@ -127,7 +127,19 @@ extern char _Min_Stack_Size; /* Defined in the linker script */
 #define configUSE_MALLOC_FAILED_HOOK      1  /* GTE: out of memory is a Fatal Error */
 #define configUSE_APPLICATION_TASK_TAG    0
 #define configUSE_COUNTING_SEMAPHORES     1
-#define configGENERATE_RUN_TIME_STATS     0
+/* GTE (issue #60): run-time stats, so the watchdog supervisor can say which
+ * tasks had the CPU when one missed its check-in. Counted by the DWT cycle
+ * counter, so no timer is used (TIM2 and TIM5 are kept for Applications). Its
+ * 32 bits wrap every ~9 s at 480 MHz; only differences over 2 s are used. */
+#define configGENERATE_RUN_TIME_STATS     1
+#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS()                               \
+  do {                                                                         \
+    (*(volatile unsigned long *)0xE000EDFCUL) |= (1UL << 24); /* TRCENA */     \
+    (*(volatile unsigned long *)0xE0001FB0UL) = 0xC5ACCE55UL; /* DWT LAR */    \
+    (*(volatile unsigned long *)0xE0001000UL) |= 1UL;         /* CYCCNTENA */  \
+  } while (0)
+#define portGET_RUN_TIME_COUNTER_VALUE() \
+  (*(volatile unsigned long *)0xE0001004UL) /* DWT CYCCNT */
 /*
  * If configUSE_NEWLIB_REENTRANT is set to 1 then a newlib reent structure
  * will be allocated for each created task.

@@ -25,7 +25,13 @@ class I2CBus;
 
 enum class TableState : uint8_t { kOk, kBlank, kCorrupt };
 enum class LoadResult : uint8_t { kMissing, kOk, kCrcFailed };
-enum class RecordKind : uint8_t { kNone = 0, kFatal = 1, kWatchdog = 2 };
+// kWatchdogRecovered: tasks were late, then all checked in again (issue #60).
+enum class RecordKind : uint8_t {
+  kNone = 0,
+  kFatal = 1,
+  kWatchdog = 2,
+  kWatchdogRecovered = 3
+};
 
 struct ResetRecord {
   RecordKind kind;
