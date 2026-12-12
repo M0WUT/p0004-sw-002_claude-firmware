@@ -13,20 +13,13 @@
 
 namespace gte {
 
-// SCPI-99 errors used by Core (SCPI-99 Vol 1, 21.8).
+// SCPI-99 errors the firmware raises (SCPI-99 Vol 1, 21.8), defined in
+// scpi_error_list.h.
 namespace scpi_errors {
-constexpr int16_t kCommandError = -100;
-constexpr int16_t kDataTypeError = -104;
-constexpr int16_t kParameterNotAllowed = -108;
-constexpr int16_t kMissingParameter = -109;
-constexpr int16_t kUndefinedHeader = -113;
-constexpr int16_t kHeaderSuffixOutOfRange = -114;
-constexpr int16_t kCommandProtected = -203;
-constexpr int16_t kSettingsConflict = -221;
-constexpr int16_t kDataOutOfRange = -222;
-constexpr int16_t kIllegalParameterValue = -224;
-constexpr int16_t kQueueOverflow = -350;
-constexpr int16_t kInputBufferOverrun = -363;
+#define GTE_SCPI_ERROR(NAME, CODE, MESSAGE, WHEN) \
+  constexpr int16_t NAME = (CODE);
+#include "gte/scpi_error_list.h"
+#undef GTE_SCPI_ERROR
 }  // namespace scpi_errors
 
 const char *ScpiErrorText(int16_t code);  // the standard text for a code

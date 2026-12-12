@@ -16,30 +16,11 @@ const char *ScpiErrorText(int16_t code) {
   switch (code) {
     case 0:
       return "No error";
-    case scpi_errors::kCommandError:
-      return "Command error";
-    case scpi_errors::kDataTypeError:
-      return "Data type error";
-    case scpi_errors::kParameterNotAllowed:
-      return "Parameter not allowed";
-    case scpi_errors::kMissingParameter:
-      return "Missing parameter";
-    case scpi_errors::kUndefinedHeader:
-      return "Undefined header";
-    case scpi_errors::kHeaderSuffixOutOfRange:
-      return "Header suffix out of range";
-    case scpi_errors::kCommandProtected:
-      return "Command protected";
-    case scpi_errors::kSettingsConflict:
-      return "Settings conflict";
-    case scpi_errors::kDataOutOfRange:
-      return "Data out of range";
-    case scpi_errors::kIllegalParameterValue:
-      return "Illegal parameter value";
-    case scpi_errors::kQueueOverflow:
-      return "Queue overflow";
-    case scpi_errors::kInputBufferOverrun:
-      return "Input buffer overrun";
+#define GTE_SCPI_ERROR(NAME, CODE, MESSAGE, WHEN) \
+  case scpi_errors::NAME:                         \
+    return MESSAGE;
+#include "gte/scpi_error_list.h"
+#undef GTE_SCPI_ERROR
     default:
       return "Error";
   }
