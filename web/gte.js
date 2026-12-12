@@ -99,8 +99,11 @@ var GTE = (() => {
 .gte-banner{background:#e1970c;color:#000;padding:8px 16px;
  font-family:Arial,sans-serif}
 .gte-banner.gte-lost{background:#a00;color:#fff}
+.gte-banner.gte-operations{background:#2a2a2a;color:#fff;display:flex;
+ flex-wrap:wrap;gap:6px 16px;align-items:center}
+.gte-operations .gte-operation{overflow-wrap:anywhere}
 .gte-banner button{margin-left:12px;padding:4px 12px}
-.gte-bar [hidden],.gte-banner[hidden]{display:none}`;
+.gte-bar [hidden],.gte-banner[hidden],.gte-banner [hidden]{display:none}`;
 
   const listeners = [];
 
@@ -119,6 +122,30 @@ var GTE = (() => {
     }
   }
 
+  // Tear down every Pending Operation that can be cancelled (issue #72).
+  async function abortOperations() {
+    if (!confirm("Abort the operations in progress?")) return;
+    try {
+      await api("/api/abort", {});
+    } catch (e) {
+      if (e.status === 401) goToLogin();
+      else if (e.status) alert(e.message);
+    }
+  }
+
+  // The strip of Pending Operations: one item each, with Abort while any can be
+  // cancelled.
+  function showOperations(strip, list, abort, operations) {
+    const text = operations.map((o) =>
+        o.progress === null ? o.name : `${o.name} ${o.progress} %`);
+    if (strip.dataset.shown !== JSON.stringify(text)) {
+      strip.dataset.shown = JSON.stringify(text);
+      list.replaceChildren(...text.map((t) => el("span", {class: "gte-operation"}, t)));
+    }
+    strip.hidden = operations.length === 0;
+    abort.hidden = !operations.some((o) => o.abortable);
+  }
+
   let barShown = false;
   function bar() {
     if (barShown) return;
@@ -132,9 +159,16 @@ var GTE = (() => {
         el("button", {onclick: reboot}, "Reboot"));
     const lost = el("div", {class: "gte-banner gte-lost", id: "gte-lost", hidden: true},
         "No contact with the Instrument. Trying again...");
+    const operationList = el("span", {id: "gte-operation-list"});
+    const abort = el("button", {id: "gte-abort", hidden: true, onclick: abortOperations},
+        "Abort");
+    const operations = el("div",
+        {class: "gte-banner gte-operations", id: "gte-operations", hidden: true},
+        operationList, abort);
     document.head.append(el("style", {}, STYLE));
     document.body.prepend(
-        el("header", {class: "gte-bar"}, name, warnings, settings), lost, restart);
+        el("header", {class: "gte-bar"}, name, warnings, settings), lost, operations,
+        restart);
     poll(async () => {
       let s;
       try {
@@ -149,6 +183,7 @@ var GTE = (() => {
           s.warnings === 1 ? "1 Warning" : `${s.warnings} Warnings`;
       warnings.classList.toggle("gte-active", s.warnings > 0);
       restart.hidden = !s.restartRequired;
+      showOperations(operations, operationList, abort, s.operations || []);
       for (const listener of listeners) listener(s);
     });
   }

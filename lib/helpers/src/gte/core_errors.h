@@ -35,6 +35,8 @@ GTE_ERROR_CODE(kDiagTestWarning, 106, kWarning,
                "Engineering test Warning (DIAG:WARNing)");
 GTE_ERROR_CODE(kDiagTestFatal, 107, kFatal,
                "Engineering test Fatal Error (DIAG:FATal)");
+GTE_ERROR_CODE(kOperationNoTeardown, 108, kFatal,
+               "Pending Operation begun with no teardown");
 static_assert(CodeBelongsTo(kTooManyWarnings.code, ServiceId::kCore),
               "CORE codes are 101-199");
 

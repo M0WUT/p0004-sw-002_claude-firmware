@@ -248,7 +248,7 @@ def test_oper_bit(logging):
     logs, _ = logging(SD)
     s = logs.s
     logs.data_to(SD)
-    s.ok("TEST:OPER 1")
+    s.ok("TEST:OPER:STAT 1")
     s.query("STAT:OPER?")
     s.write("STAT:OPER:ENAB 256")
     assert not logs.running()
@@ -264,7 +264,7 @@ def test_oper_bit(logging):
     assert not logs.running()
     assert int(s.query("STAT:OPER:COND?")) == others
     assert int(s.query("STAT:OPER?")) == 0
-    s.ok("TEST:OPER 0")
+    s.ok("TEST:OPER:STAT 0")
 
 
 def test_rst_stops(logging, uart):

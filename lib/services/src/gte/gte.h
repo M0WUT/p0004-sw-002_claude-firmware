@@ -51,6 +51,11 @@ void UniqueIdString(char *buf, size_t size);
 // 8 is Application Logging; bits 9-12 belong to the Application Service.
 void SetOperationCondition(uint16_t mask, bool on);
 
+// Tear down every Pending Operation that can be cancelled (issue #72), logging
+// "<name> aborted from <from>" for each as `source`: the LCD's Abort key and
+// the web page's Abort button. Returns how many.
+size_t AbortOperations(const char *source, const char *from);
+
 // Hold back clock corrections (while Application Logging is on, issue #30).
 // One that arrives meanwhile is applied when they are released.
 void HoldClockCorrections(bool on);

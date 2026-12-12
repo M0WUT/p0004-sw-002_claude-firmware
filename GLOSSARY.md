@@ -162,6 +162,14 @@ _Avoid_: charset, allowed characters
 A failure, raised by any Service, after which the device stops all normal operation and shows the failure until it is restarted.
 _Avoid_: crash, panic, hard fault
 
+**Pending Operation**:
+Long work that a set command, a Soft Key, the web page or the Application started and that is still running, such as a Format or an Application's measurement; its owner begins it when the work starts and ends it when the work is done, and *OPC?, *OPC and *WAI wait until none is left.
+_Avoid_: job, task, background command, overlapped command (that is the SCPI command that starts one)
+
+**Teardown**:
+The routine that makes a cancellable Pending Operation's hardware safe at once, called by Core (ABORt, *RST, the Abort key or button, or a Fatal Error) and never by its owner; it uses polled hardware only, and the operation ends as cancelled.
+_Avoid_: cancel handler, cleanup, abort callback
+
 **Sensor**:
 One measured quantity (temperature, voltage, current, power or fan speed) from one physical source, owned by the Service that handles that quantity.
 _Avoid_: probe, channel, measurement point

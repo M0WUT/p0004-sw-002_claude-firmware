@@ -20,6 +20,7 @@
 #include "gte/heap.h"
 #include "gte/logging_helper.h"
 #include "gte/network_service.h"
+#include "gte/pending_operations.h"
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
 #include "gte/storage_service.h"
@@ -53,8 +54,17 @@ void Idn(ScpiCall *c) {
 
 void Rst(ScpiCall *c) {
   if (!c->ExpectParams(0)) return;
+  operations().Abort();
+  // Stopping Application Logging may take up to 10 s: LogFiles checks in for
+  // this task as it waits (ScpiCall::KeepAlive's rule).
+  c->KeepAlive();
   storage_service().StopApplicationLogging();
+  c->KeepAlive();
   if (application()) application()->RemoteReset();
+}
+
+void Abort(ScpiCall *c) {
+  if (c->ExpectParams(0)) operations().Abort();
 }
 
 void Cls(ScpiCall *c) {
@@ -76,14 +86,21 @@ void EsrQuery(ScpiCall *c) {
   if (c->ExpectParams(0)) PrintUnsigned(c, Status(c).TakeEsr());
 }
 
+// Each waits for the Pending Operations (issue #72); with none, it acts now.
 void OpcSet(ScpiCall *c) {
-  // Every command runs to completion before the next, so operations are
-  // always complete.
-  if (c->ExpectParams(0)) Status(c).SetEsr(ScpiStatus::kOpc);
+  if (!c->ExpectParams(0)) return;
+  if (operations().Empty())
+    Status(c).SetEsr(ScpiStatus::kOpc);
+  else
+    Scpi(c)->ArmOpc();
 }
 
 void OpcQuery(ScpiCall *c) {
-  if (c->ExpectParams(0)) c->out()->print("1");
+  if (!c->ExpectParams(0)) return;
+  if (operations().Empty())
+    c->out()->print("1");
+  else
+    Scpi(c)->WaitForOperations("1");
 }
 
 void SreSet(ScpiCall *c) {
@@ -105,7 +122,10 @@ void TstQuery(ScpiCall *c) {
   if (c->ExpectParams(0)) c->out()->print("0");  // no self-test designed yet
 }
 
-void Wai(ScpiCall *c) { c->ExpectParams(0); }
+void Wai(ScpiCall *c) {
+  if (c->ExpectParams(0) && !operations().Empty())
+    Scpi(c)->WaitForOperations(nullptr);
+}
 
 // ------------------------------------------------------- SYSTem handlers
 
@@ -595,7 +615,7 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * command: *RST
    * form: event
    * brief: Return the instrument to a safe remote state.
-   * details: Stops Application Logging and calls the Application Service's reset hook. Does not change any Config Parameter, write to EEPROM, or clear the error queue.
+   * details: Tears down every Pending Operation that can be cancelled (as ABORt), stops Application Logging (which can take up to 10 s), then calls the Application Service's reset hook. A Format carries on. Does not change any Config Parameter, write to EEPROM, or clear the error queue, and a cancelled operation adds no error.
    * group: IEEE 488.2 common commands
    */
   r->Register("*RST", Rst, scpi);
@@ -645,7 +665,9 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * command: *OPC
    * form: event
    * brief: Set the Operation Complete bit when all pending operations have finished.
+   * details: A Pending Operation is long work a set command (or a Soft Key, the web page or the Application) started and that is still running, such as a Format or an Application's measurement. *OPC returns at once; bit 0 of the Standard Event Status register is set as soon as none is pending (at once if none is). Poll *ESR? or *STB? meanwhile: every other command still answers. Ending the session (Local, a disconnect) drops it.
    * group: IEEE 488.2 common commands
+   * example: SYST:GTE:STOR:FORM SD,"ERASE";*OPC | Starts a Format of the SD card; *ESR? reads 1 once it has finished.
    */
   r->Register("*OPC", OpcSet, scpi);
 
@@ -653,9 +675,11 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * command: *OPC
    * form: query
    * brief: Return 1 when all pending operations have finished.
+   * details: Waits until no Pending Operation is left (see *OPC), then answers. Meanwhile the session reads no more input: commands sent after it run, in order, once it has answered. It is the one query that doesn't answer promptly, so give it a timeout as long as the work. Local and a disconnect end the wait (and the session); the work carries on, and a new session's *OPC? waits for it.
    * response: 1
    * group: IEEE 488.2 common commands
    * example: *OPC? | 1 | All pending operations have finished.
+   * example: SYST:GTE:STOR:FORM USB,"ERASE";*OPC? | 1 | Formats the USB stick, answering once the Format has finished.
    */
   r->Register("*OPC?", OpcQuery, scpi);
 
@@ -706,9 +730,20 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * command: *WAI
    * form: event
    * brief: Wait until all pending operations have finished before running further commands.
+   * details: As *OPC? without the reply: the session reads no more input until no Pending Operation is left, so a query sent after it is answered only once the work is done. Local and a disconnect end the wait.
    * group: IEEE 488.2 common commands
    */
   r->Register("*WAI", Wai, scpi);
+
+  /** @scpi
+   * command: ABORt
+   * form: event
+   * brief: Tear down every Pending Operation that can be cancelled.
+   * details: Each one's hardware is made safe at once, and it ends as cancelled (the command that started it reports how). Operations that can't be cancelled, such as a Format, carry on: follow with *OPC? to wait for them. A cancel is not an error: nothing is added to the error queue.
+   * group: System
+   * example: ABOR;*OPC? | 1 | Stops the Application's measurement and answers once nothing is pending.
+   */
+  r->Register("ABORt", Abort, scpi);
 
   // ---------------------------------------------------------------- SYSTem
 

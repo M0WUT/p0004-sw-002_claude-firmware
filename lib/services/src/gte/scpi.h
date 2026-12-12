@@ -5,6 +5,19 @@
 //
 // Document every command in an @scpi doc comment next to its registration:
 // that comment is the only source of the SCPI manual (p0004-sw-003).
+//
+// Every handler returns promptly, within about 100 ms (issue #72): the SCPI
+// task runs it, and nothing else on the session is read meanwhile.
+//  - A set that starts long work (a sweep, a soak) is overlapped: it begins a
+//    Pending Operation (ApplicationService::BeginOperation) and hands the work
+//    to its own task, then returns. Hosts wait with *OPC?, *OPC or *WAI, and
+//    ABORt or *RST tears the work down.
+//  - A query whose data isn't ready yet (a result before the operation that
+//    measures it has finished) answers at once: error -230, with no reply.
+//  - A handler that can't avoid running long (*RST stopping Application
+//    Logging; the test Application's TEST:WAIT) calls KeepAlive() at least
+//    once a second, or the watchdog resets the Instrument. Nothing else
+//    enforces this.
 #pragma once
 #include <Print.h>
 
@@ -61,6 +74,9 @@ class ScpiCall {
 
   // Add an error to the error queue. `info` is appended after a semicolon.
   void Error(int16_t code, const char *info = nullptr);
+
+  // Check in with the watchdog, for the rare handler that runs long (above).
+  void KeepAlive();
 
   // For the parser.
   using ErrorSink = void (*)(void *sink, int16_t code, const char *info);

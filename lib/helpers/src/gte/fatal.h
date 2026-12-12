@@ -1,5 +1,6 @@
 // Fatal Errors (issues #9, #10, #19): the device stops normal operation. The
-// raising code suspends the scheduler and masks interrupts, then loops: the
+// raising code suspends the scheduler and masks interrupts, calls every
+// Pending Operation's teardown (issue #72), then loops: the
 // error is printed on the debug UART at once and every 2 s after (polled, no
 // interrupts), the red LED blinks at 0.5 Hz (with the Buzzer, if its
 // errorBeep is ON), and the IWDG keeps being fed so

@@ -55,12 +55,18 @@
 // with only Soft Key 4, "Local" (hold 3 s), which closes the SCPI session.
 // When it starts, anything in progress (a selection list, an editor, a
 // confirmation or message) is cancelled without saving, back to browsing the
-// same page. A running Format keeps its overlay, so Local waits for it. A key
-// already down when it starts or stops is ignored until released.
+// same page. The progress overlay stays. A key already down when it starts or
+// stops is ignored until released.
 //
 // A Service's actions (Format, issue #47) are rows after its values. Choosing
-// one asks first (hold Yes 3 s). While a Format runs, whoever started it, a
-// progress overlay covers the page and no key does anything.
+// one asks first (hold Yes 3 s).
+//
+// The progress overlay (issue #72): while any Pending Operation runs, whoever
+// started it, a modal overlay covers the page with one line for each: its
+// name and its percentage (one alone has a bar). Soft Key 3 is Abort (hold
+// 3 s) while any can be cancelled, in remote operation too: it tears down all
+// of those, logging "<name> aborted from front panel". Soft Key 4 is Local in
+// remote operation, except while a Format runs. No other key does anything.
 //
 // The Buzzer (issue #51) belongs to the UI Service, with a Config Parameter for
 // each use, all ON by default:
@@ -151,6 +157,7 @@ class UiService : public BaseService {
     kRestartNow,
     kRestartLater,
     kLocal,
+    kAbort,
   };
   struct Binding {
     const char *label = "";
@@ -250,6 +257,8 @@ class UiService : public BaseService {
   ServiceAction confirming_;
   BaseService *confirming_service_ = nullptr;
   int dialog_percent_ = -1;
+  bool progress_abortable_ = false;  // the overlay's operations
+  bool progress_formatting_ = false;
   char status_text_[96] = {};
   uint32_t rows_changed_ms_ = 0;
   uint32_t last_refresh_ms_ = 0;

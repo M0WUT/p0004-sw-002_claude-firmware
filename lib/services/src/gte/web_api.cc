@@ -15,6 +15,7 @@
 #include "gte/gte.h"
 #include "gte/logging_helper.h"
 #include "gte/network_service.h"
+#include "gte/pending_operations.h"
 #include "gte/service_helper.h"
 #include "gte/time_helper.h"
 #include "gte/web_service.h"
@@ -273,8 +274,33 @@ void GetSummary(WebCall *call) {
   w->Member("warnings", static_cast<int64_t>(log().WarningCount()));
   w->Member("restartRequired", services().restart_required());
   w->Member("loggedIn", web().LoggedIn(*call));
+  // The Pending Operations (issue #72), oldest first; progress null if the
+  // operation can't say.
+  PendingOperations::Info ops[PendingOperations::kSlots];
+  const size_t n = operations().List(ops, PendingOperations::kSlots);
+  w->Key("operations");
+  w->Open('[');
+  for (size_t i = 0; i < n; i++) {
+    w->Open('{');
+    w->Member("name", ops[i].name);
+    w->Key("progress");
+    if (ops[i].progress < 0)
+      w->Null();
+    else
+      w->Integer(ops[i].progress);
+    w->Member("abortable", ops[i].abortable);
+    w->Close('}');
+  }
+  w->Close(']');
   w->Close('}');
   call->FinishJson();
+}
+
+// Tear down every Pending Operation that can be cancelled (issue #72): run in
+// this task, with the scheduler suspended. Allowed in remote operation.
+void PostAbort(WebCall *call) {
+  AbortOperations("WEB", "web");
+  call->Ok();
 }
 
 WebPiece WarningsPiece(WebCall *call, JsonWriter *w) {
@@ -679,6 +705,7 @@ void RegisterWebApi(WebRegistry *r) {
   r->Post("/api/warnings/clear", ClearWarnings, kWebProtected);
   r->Post("/api/reboot", PostReboot, kWebProtected);
   r->Post("/api/factory-reset", PostFactoryReset, kWebProtected);
+  r->Post("/api/abort", PostAbort, kWebProtected);
 }
 
 }  // namespace gte

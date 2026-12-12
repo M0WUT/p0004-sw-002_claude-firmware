@@ -5,6 +5,7 @@
 #include "gte/application_page.h"
 #include "gte/base_service.h"
 #include "gte/board_helper.h"
+#include "gte/pending_operations.h"
 #include "gte/status.h"
 #include "gte/web.h"
 
@@ -55,6 +56,21 @@ class ApplicationService : public BaseService {
   virtual WebFileList WebFiles() { return {}; }
   // Its own web endpoints, under /api/app/. kWebProtected ones need a login.
   virtual void RegisterWebEndpoints(WebRegistry *registry) { (void)registry; }
+
+  // Pending Operations (issue #72; see pending_operations.h). Begin one when
+  // long work starts, from whatever started it, before the command or key that
+  // started it returns, so a *OPC? that follows sees it. End it when the work
+  // is done. Every operation needs a teardown (null is a Fatal Error); the
+  // owner's task checks handle.cancelled() before each touch of the hardware.
+  // `progress` is optional: the percentage done, or -1. It is called from the
+  // UI and WEB tasks with the scheduler suspended, so it must be cheap and
+  // must not block (no mutex). With all 8 slots in use it adds SCPI error -200
+  // and returns an invalid handle: refuse the work.
+  using OperationHandle = PendingOperations::Handle;
+  OperationHandle BeginOperation(const char *name, OperationTeardown teardown,
+                                 OperationProgress progress = nullptr,
+                                 void *context = nullptr);
+  void EndOperation(OperationHandle handle) { operations().End(handle); }
 
   // *RST: return to a safe remote state (issue #15). Runs under this
   // Service's lock, from the SCPI task.

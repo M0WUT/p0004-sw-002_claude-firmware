@@ -81,14 +81,14 @@ def test_oper_register(scpi):
     register shows it while set, the event register keeps it until read, and with
     STAT:OPER:ENAB 512 it sets bit 7 (128) of *STB?."""
     assert scpi.query("STAT:OPER:COND?;STAT:OPER?") == "0;0"
-    scpi.ok("TEST:OPER 1")
+    scpi.ok("TEST:OPER:STAT 1")
     assert scpi.query("STAT:OPER:COND?") == "512"
     assert scpi.query("STAT:OPER:EVEN?") == "512"
     assert scpi.query("STAT:OPER?") == "0"
     assert scpi.query("*STB?") == "0"
-    scpi.ok("TEST:OPER 0;STAT:OPER:ENAB 512;TEST:OPER 1")
+    scpi.ok("TEST:OPER:STAT 0;STAT:OPER:ENAB 512;TEST:OPER:STAT 1")
     assert scpi.query("*STB?") == "128"
-    scpi.ok("TEST:OPER 0")
+    scpi.ok("TEST:OPER:STAT 0")
 
 
 def test_enable_queries(scpi):

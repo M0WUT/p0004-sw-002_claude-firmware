@@ -16,6 +16,11 @@
 //
 // For the LCD tests (issue #50) it has two Application pages and a "Counter"
 // Status Value.
+//
+// The test operation (issue #72): TEST:OPERation:STARt begins a Pending
+// Operation that runs in this Application's task for the time given, with its
+// percentage as progress. Its teardown writes "Test operation torn down" on the
+// debug UART, polled.
 #include <Arduino.h>
 #include <STM32FreeRTOS.h>
 
@@ -139,6 +144,48 @@ static void HogTask(void *arg) {
   while (millis() - start < ms) {
   }
   vTaskDelete(nullptr);
+}
+
+// The test operation (issue #72).
+enum class OpState : uint8_t { kIdle, kRunning, kOk, kAborted };
+static volatile OpState g_op_state = OpState::kIdle;
+static gte::PendingOperations::Handle g_op;
+static volatile uint32_t g_op_start_ms = 0, g_op_length_ms = 1;
+static volatile int g_op_aborted_percent = 0;  // where the teardown stopped it
+
+static int OpPercent() {
+  switch (g_op_state) {
+    case OpState::kIdle:
+      return 0;
+    case OpState::kOk:
+      return 100;
+    case OpState::kAborted:
+      return g_op_aborted_percent;
+    default: {
+      const uint64_t p = static_cast<uint64_t>(millis() - g_op_start_ms) * 100 /
+                         g_op_length_ms;
+      return p > 99 ? 99 : static_cast<int>(p);
+    }
+  }
+}
+
+static int OpProgress(void *) { return OpPercent(); }
+
+// A real teardown's rules: polled, no RTOS calls. Interrupts are masked while
+// it writes, so the UART's own interrupt doesn't send between its characters.
+static void OpTeardown(void *) {
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  for (const char *c = "\r\nTest operation torn down\r\n"; *c; c++) {
+    while (!(USART2->ISR & USART_ISR_TXE_TXFNF)) {
+    }
+    USART2->TDR = static_cast<uint8_t>(*c);
+  }
+  while (!(USART2->ISR & USART_ISR_TC)) {
+  }
+  __set_PRIMASK(primask);
+  g_op_aborted_percent = OpPercent();
+  g_op_state = OpState::kAborted;
 }
 
 static void FatalInFlush() {
@@ -562,6 +609,7 @@ class TestApp : public ApplicationService {
     n_++;
     if (g_sticky && !Active(kTestWarning4.code)) Warn(kTestWarning4, "sticky");
     LogInfof("tick %" PRIu32, n_);
+    RunOperation();
     switch (g_app_pending) {
       case Pending::kFatal:
         FatalError(kTestFatal, "boom");
@@ -589,6 +637,19 @@ class TestApp : public ApplicationService {
     gte::thermal().ApplyFanMapping(
         g_scenario == kMappedSensorMissing ? missing : normal, 1,
         g_scenario == kFansRequired);
+  }
+
+  // The test operation's work: done once its time is up, unless torn down.
+  void RunOperation() {
+    if (g_op_state != OpState::kRunning) return;
+    if (millis() - g_op_start_ms < g_op_length_ms) return;
+    vTaskSuspendAll();  // no teardown between the check and the end
+    if (g_op_state == OpState::kRunning) {
+      EndOperation(g_op);
+      g_op_state = OpState::kOk;
+    }
+    xTaskResumeAll();
+    LogInfo("Test operation done");
   }
 
   AppConfig c_;
@@ -635,20 +696,52 @@ void ChannelQuery(gte::ScpiCall *c) {
   if (slot && c->ExpectParams(0)) c->out()->print(*slot);
 }
 
-void OperationSet(gte::ScpiCall *c) {
+void OperationBit(gte::ScpiCall *c) {
   int32_t on;
   if (c->ExpectParams(1) && c->IntegerParam(0, 0, 1, &on))
     gte::SetOperationCondition(1 << 9, on != 0);
 }
 
+void OperationStart(gte::ScpiCall *c) {
+  int32_t seconds;
+  if (!c->ExpectParams(1) || !c->IntegerParam(0, 1, 3600, &seconds)) return;
+  if (g_op_state == OpState::kRunning) {
+    c->Error(gte::scpi_errors::kSettingsConflict, "Already running");
+    return;
+  }
+  g_op_length_ms = static_cast<uint32_t>(seconds) * 1000;
+  g_op_start_ms = millis();
+  // Running before it begins: a teardown from then on leaves it ABORTED.
+  const OpState was = g_op_state;
+  g_op_state = OpState::kRunning;
+  // (The task can't end it meanwhile: its time has only just started.)
+  g_op = gte::application()->BeginOperation("Test operation", OpTeardown,
+                                            OpProgress);
+  if (!g_op.valid()) g_op_state = was;  // -200 added
+}
+
+void OperationQuery(gte::ScpiCall *c) {
+  if (!c->ExpectParams(0)) return;
+  static const char *const names[] = {"IDLE", "RUNNING", "OK", "ABORTED"};
+  const int percent = OpPercent();  // before the state: it may end meanwhile
+  c->out()->print(names[static_cast<int>(g_op_state)]);
+  c->out()->print(",");
+  c->out()->print(percent);
+}
+
+void OperationNullTeardown(gte::ScpiCall *c) {
+  if (c->ExpectParams(0))
+    gte::application()->BeginOperation("No teardown", nullptr);
+}
+
 // A command that takes `ms` to run (issue #68: Local lets it finish), checking
-// in with the watchdog for the SCPI task it runs in.
+// in with the watchdog for the SCPI task it runs in (ScpiCall::KeepAlive).
 void WaitSet(gte::ScpiCall *c) {
   int32_t ms;
   if (!c->ExpectParams(1) || !c->IntegerParam(0, 0, 60000, &ms)) return;
   const uint32_t start = millis();
   while (millis() - start < static_cast<uint32_t>(ms)) {
-    gte::watchdog().Checkin(gte::scpi().watchdog_id);
+    c->KeepAlive();
     vTaskDelay(10);
   }
 }
@@ -1420,14 +1513,42 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
   r->Register("TEST:CHANnel#:VALue?", ChannelQuery);
 
   /** @scpi
-   * command: TEST:OPERation
+   * command: TEST:OPERation:STATus
    * form: set
-   * syntax: TEST:OPERation <0|1>
+   * syntax: TEST:OPERation:STATus <0|1>
    * brief: Set or clear the test Application's OPERation bit (bit 9).
    * param: state | integer 0-1 | 1 sets the bit
    * group: Test Application
    */
-  r->Register("TEST:OPERation", OperationSet);
+  r->Register("TEST:OPERation:STATus", OperationBit);
+
+  /** @scpi
+   * command: TEST:OPERation:STARt
+   * form: set
+   * syntax: TEST:OPERation:STARt <s>
+   * brief: Start the test operation, a Pending Operation that runs this long.
+   * details: Overlapped: returns at once. Its progress is the percentage of its time gone. Its teardown writes "Test operation torn down" on the debug UART. Refused (-221) while it runs.
+   * param: s | integer 1-3600 | How long it runs, in seconds
+   * group: Test Application
+   */
+  r->Register("TEST:OPERation:STARt", OperationStart);
+
+  /** @scpi
+   * command: TEST:OPERation
+   * form: query
+   * brief: The test operation's state and percentage done.
+   * response: IDLE, RUNNING, OK or ABORTED, then the percentage
+   * group: Test Application
+   */
+  r->Register("TEST:OPERation?", OperationQuery);
+
+  /** @scpi
+   * command: TEST:OPERation:NULL
+   * form: event
+   * brief: Begin a Pending Operation with no teardown, which is a Fatal Error.
+   * group: Test Application
+   */
+  r->Register("TEST:OPERation:NULL", OperationNullTeardown);
 
   /** @scpi
    * command: TEST:HOLD

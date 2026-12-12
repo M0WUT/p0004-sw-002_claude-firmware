@@ -247,14 +247,15 @@ def test_not_a_number(web):
 def test_summary(web):
     """Reads the web API's summary (GET /api/summary) while Warnings are raised and
     cleared over SCPI and a Reset-mode parameter is set: it gives the Instrument's name,
-    the number of active Warnings (0, 2, then 0) and, at the end, that a restart is
-    needed."""
+    the number of active Warnings (0, 2, then 0), no Pending Operations, and at the end
+    that a restart is needed."""
     got = web.http.read("/api/summary")
     assert got == {
         "instrument": TEST_PRODUCT,
         "warnings": 0,
         "restartRequired": False,
         "loggedIn": True,
+        "operations": [],
     }
     web.usb.warn(1, 2)
     assert web.http.read("/api/summary")["warnings"] == 2

@@ -50,7 +50,8 @@ BODIES = {
     "/api/app/private": {"text": "x"},
     "/api/format": {"volume": "sd", "confirm": "ERASE"},
 }
-RISKY = ("/api/reboot", "/api/factory-reset", "/api/format")  # tested elsewhere
+# tested elsewhere (/api/abort in test_web_operations.py)
+RISKY = ("/api/reboot", "/api/factory-reset", "/api/format", "/api/abort")
 
 
 def try_protected(client: Http, usb: Scpi):

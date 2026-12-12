@@ -9,6 +9,7 @@
 #include "gte/config_storage.h"
 #include "gte/gte.h"
 #include "gte/logging_helper.h"
+#include "gte/pending_operations.h"
 #include "gte/soft_keys.h"
 #include "gte/time_helper.h"
 #include "gte/watchdog.h"
@@ -103,6 +104,14 @@ void Fatal(const char *source, const ErrorCode &code,
     vTaskSuspendAll();
   __disable_irq();
   if (g_tone) g_tone(false);  // whatever was playing stops now
+  // Every Pending Operation's hardware is made safe first (issue #72), once: a
+  // Fatal Error inside a teardown doesn't run them again.
+  static bool torn_down = false;
+  if (!torn_down) {
+    torn_down = true;
+    Watchdog::Feed();
+    operations().TeardownForFatal();
+  }
 
   StartClock();
 

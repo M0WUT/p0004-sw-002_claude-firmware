@@ -418,7 +418,7 @@ void Volume::DropMedium() {
   blocks_ = 0;
   if (format_wanted_) {  // it never started
     format_wanted_ = false;
-    format_result_ = FormatResult::kFailed;
+    EndFormat(FormatResult::kFailed);
     log().RaiseWarning(service_->name(), errors_.format, "not started");
   }
 }
@@ -525,13 +525,37 @@ void Volume::Shutdown() {
 
 // ---------------------------------------------------------------- Format
 
-bool Volume::StartFormat() {
-  IrqOff off;  // SCPI and the LCD may both ask
+bool Volume::StartFormat(bool *no_slot) {
+  if (no_slot) *no_slot = false;
   if (!CanFormat() || format_result_ == FormatResult::kRunning) return false;
-  format_percent_ = 0;
-  format_result_ = FormatResult::kRunning;
-  format_wanted_ = true;
-  return true;
+  // Begun before it is running, so a *OPC? that follows the command sees it.
+  char name[PendingOperations::kNameSize];
+  snprintf(name, sizeof(name), "Formatting %s", label_);
+  const PendingOperations::Handle h =
+      operations().BeginUncancellable(name, FormatProgress, this);
+  if (no_slot) *no_slot = !h.valid();
+  if (!h.valid()) return false;
+  {
+    IrqOff off;  // SCPI, the web page and the LCD may all ask
+    if (CanFormat() && format_result_ != FormatResult::kRunning) {
+      format_percent_ = 0;
+      format_operation_ = h;
+      format_result_ = FormatResult::kRunning;
+      format_wanted_ = true;
+      return true;
+    }
+  }
+  operations().End(h);
+  return false;
+}
+
+int Volume::FormatProgress(void *self) {
+  return static_cast<Volume *>(self)->format_percent_;
+}
+
+void Volume::EndFormat(FormatResult result) {
+  format_result_ = result;
+  operations().End(format_operation_);
 }
 
 // How many blocks f_mkfs will write, near enough for a progress bar: nearly
@@ -575,17 +599,17 @@ void Volume::DoFormat() {
     snprintf(why, sizeof(why), "%s (%d)",
              device_->Present() ? "failed" : "removed", r);
     log().RaiseWarning(service_->name(), errors_.format, why);
-    format_result_ = FormatResult::kFailed;
     if (!io_failed_) Mount();
+    EndFormat(FormatResult::kFailed);
     return;
   }
   log().ClearWarning(errors_.format.code);
   log().ClearWarning(errors_.io.code);
   Mount();
   format_percent_ = 100;
-  format_result_ =
-      state_ == VolumeState::kGte ? FormatResult::kOk : FormatResult::kFailed;
   service_->VolumeLog("%s: formatted", label_);
+  EndFormat(state_ == VolumeState::kGte ? FormatResult::kOk
+                                        : FormatResult::kFailed);
 }
 
 // ------------------------------------------------------------ the blocks

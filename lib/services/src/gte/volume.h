@@ -20,6 +20,7 @@
 
 #include "gte/block_device.h"
 #include "gte/error_code.h"
+#include "gte/pending_operations.h"
 
 namespace gte {
 
@@ -129,7 +130,9 @@ class Volume {
     return open_ && !pc_access_ &&
            (state_ == VolumeState::kGte || state_ == VolumeState::kUnusable);
   }
-  bool StartFormat();  // false if it can't now; erases everything
+  // False if it can't now (`no_slot`: 8 Pending Operations already); erases
+  // everything. The Format is a Pending Operation that can't be cancelled.
+  bool StartFormat(bool *no_slot = nullptr);
   FormatResult format_result() const { return format_result_; }
   int format_percent() const { return format_percent_; }
 
@@ -223,6 +226,9 @@ class Volume {
   volatile bool format_wanted_ = false;
   volatile FormatResult format_result_ = FormatResult::kNone;
   volatile int format_percent_ = 0;
+  PendingOperations::Handle format_operation_;
+  void EndFormat(FormatResult result);
+  static int FormatProgress(void *self);
   uint32_t format_written_ = 0;
 
   // The medium

@@ -14,6 +14,7 @@
 #include "gte/editable_chars.h"
 #include "gte/gte.h"
 #include "gte/network_service.h"
+#include "gte/pending_operations.h"
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
 #include "gte/soft_keys.h"
@@ -569,7 +570,12 @@ void UiService::UpdateBindings() {
   const Page &p = page();
   const bool long_page = row_count_ > kVisibleRows;
   if (dialog_ == UiDialog::kProgress) {
-    // no key does anything, Local included
+    if (progress_abortable_)
+      b[2] = {"Abort", "hold 3 s", Action::kNone, Action::kAbort,
+              kConfirmHoldMs};
+    if (remote_ && !progress_formatting_)
+      b[3] = {"Local", "hold 3 s", Action::kNone, Action::kLocal,
+              kConfirmHoldMs};
   } else if (remote_) {
     b[3] = {"Local", "hold 3 s", Action::kNone, Action::kLocal, kConfirmHoldMs};
   } else if (dialog_ == UiDialog::kConfirm) {
@@ -744,6 +750,11 @@ void UiService::Run(Action a, int key) {
     case Action::kLocal:
       scpi().RequestLocal(remote_starts_);
       LogAction("local");
+      return;
+    case Action::kAbort:
+      AbortOperations(name(), "front panel");
+      LogAction("abort");
+      PollProgress();
       return;
     case Action::kActionYes:
       ShowDialog(UiDialog::kNone, "", "");
@@ -1146,29 +1157,69 @@ void UiService::PollRemote() {
   dirty_ = true;
 }
 
-// The progress overlay: up for as long as a Format runs.
+// The progress overlay: up for as long as any Pending Operation runs.
 void UiService::PollProgress() {
-  Volume *formatting = nullptr;
-  for (size_t i = 0; i < kVolumeCount && !formatting; i++) {
-    Volume &v = storage_service().volume(i);
-    if (v.format_result() == FormatResult::kRunning) formatting = &v;
-  }
-  if (!formatting) {
+  PendingOperations::Info ops[PendingOperations::kSlots];
+  const size_t n = operations().List(ops, PendingOperations::kSlots);
+  if (!n) {
     if (dialog_ == UiDialog::kProgress) ShowDialog(UiDialog::kNone, "", "");
     return;
   }
-  char title[40];
-  snprintf(title, sizeof(title), "Formatting %s", formatting->label());
+  bool abortable = false, formatting = false;
+  for (size_t i = 0; i < n; i++) {
+    abortable |= ops[i].abortable;
+    formatting |= !ops[i].abortable;  // only a Format can't be cancelled
+  }
+  // One alone: its name above, its percentage and a bar. Several: a line each.
+  char title[PendingOperations::kNameSize + 4];
+  char text[128] = "";
+  int percent = -1;
+  if (n == 1) {
+    snprintf(title, sizeof(title), "%s", ops[0].name);
+    percent = ops[0].progress;
+    if (percent >= 0) snprintf(text, sizeof(text), "%d %%", percent);
+  } else {
+    snprintf(title, sizeof(title), "%u operations", static_cast<unsigned>(n));
+    constexpr size_t kLines = 4;
+    size_t used = 0;
+    for (size_t i = 0; i < n && used < sizeof(text); i++) {
+      const char *sep = i ? "\n" : "";
+      if (i == kLines - 1 && n > kLines) {
+        snprintf(text + used, sizeof(text) - used, "%sand %u more", sep,
+                 static_cast<unsigned>(n - i));
+        break;
+      }
+      if (ops[i].progress >= 0)
+        used += snprintf(text + used, sizeof(text) - used, "%s%s  %d %%", sep,
+                         ops[i].name, ops[i].progress);
+      else
+        used += snprintf(text + used, sizeof(text) - used, "%s%s", sep,
+                         ops[i].name);
+    }
+  }
+  bool fresh = false;
   if (dialog_ != UiDialog::kProgress ||
-      strcmp(lv_label_get_text(dialog_title_), title))
+      strcmp(lv_label_get_text(dialog_title_), title)) {
     ShowDialog(UiDialog::kProgress, title, "");
-  const int percent = formatting->format_percent();
-  if (percent == dialog_percent_) return;
+    fresh = true;
+  }
+  if (abortable != progress_abortable_ || formatting != progress_formatting_) {
+    progress_abortable_ = abortable;
+    progress_formatting_ = formatting;
+    UpdateBindings();
+  }
+  if (!fresh && percent == dialog_percent_ &&
+      !strcmp(lv_label_get_text(dialog_text_), text))
+    return;
   dialog_percent_ = percent;
-  char text[16];
-  snprintf(text, sizeof(text), "%d %%", percent);
   SetText(dialog_text_, text);
-  lv_obj_set_width(dialog_bar_, kDialogBarW * percent / 100);
+  Show(lv_obj_get_parent(dialog_bar_), percent >= 0);
+  lv_obj_set_width(dialog_bar_,
+                   kDialogBarW * (percent < 0 ? 0 : percent) / 100);
+  UiState &s = ui_state();
+  UiStateBegin();
+  UiCopy(s.dialog_message, sizeof(s.dialog_message), text);
+  UiStateEnd();
   dirty_ = true;
 }
 

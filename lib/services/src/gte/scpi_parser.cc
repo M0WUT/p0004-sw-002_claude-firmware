@@ -8,6 +8,9 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "gte/gte.h"
+#include "gte/watchdog.h"
+
 namespace gte {
 
 // ----------------------------------------------------------------- ScpiCall
@@ -41,6 +44,8 @@ int ScpiCall::Suffix(size_t i, int absent) const {
 void ScpiCall::Error(int16_t code, const char *info) {
   if (sink_) sink_(sink_context_, code, info);
 }
+
+void ScpiCall::KeepAlive() { watchdog().CheckinCurrent(); }
 
 bool ScpiCall::ExpectParams(size_t expected) {
   if (param_count_ < expected) {
@@ -260,21 +265,42 @@ int ScpiParser::IndexOf(scpi_hash_t code) const {
   return -1;
 }
 
-void ScpiParser::Execute(char *line, Print *out, Sink *sink) {
-  char prefix[kMaxHeader + 2] = "";
-  bool any_output = false;
-  char *unit = line;
+bool ScpiParser::Execute(char *line, Print *out, Sink *sink) {
+  prefix_[0] = 0;
+  any_output_ = false;
+  held_ = false;
+  return RunFrom(line, out, sink);
+}
+
+bool ScpiParser::Resume(const char *reply, Print *out, Sink *sink) {
+  if (!held_) return true;
+  held_ = false;
+  if (reply) {
+    UnitOutput unit_out(out, &any_output_);
+    unit_out.print(reply);
+  }
+  return RunFrom(next_unit_, out, sink);
+}
+
+bool ScpiParser::RunFrom(char *unit, Print *out, Sink *sink) {
   while (unit) {
     char *next = FindUnquoted(unit, ';');
     if (next) *next++ = 0;
-    RunUnit(unit, prefix, sizeof(prefix), out, &any_output, sink);
+    RunUnit(unit, out, sink);
     unit = next;
+    if (sink->Holding()) {
+      next_unit_ = unit;
+      held_ = true;
+      return false;
+    }
   }
-  if (any_output) out->write('\n');
+  if (any_output_) out->write('\n');
+  return true;
 }
 
-void ScpiParser::RunUnit(char *unit, char *prefix, size_t prefix_size,
-                         Print *out, bool *any_output, Sink *sink) {
+void ScpiParser::RunUnit(char *unit, Print *out, Sink *sink) {
+  char *const prefix = prefix_;
+  const size_t prefix_size = sizeof(prefix_);
   while (isspace(static_cast<unsigned char>(*unit))) unit++;
   if (!*unit) return;
   char *header = unit;
@@ -346,7 +372,7 @@ void ScpiParser::RunUnit(char *unit, char *prefix, size_t prefix_size,
     sink->Error(scpi_errors::kCommandProtected, nullptr);
     return;
   }
-  UnitOutput unit_out(out, any_output);
+  UnitOutput unit_out(out, &any_output_);
   call.SetOut(&unit_out);
   call.SetContext(contexts_[index]);
   handlers_[index](&call);

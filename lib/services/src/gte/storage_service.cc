@@ -245,12 +245,14 @@ bool StorageService::StartApplicationLogging(const DataColumn *columns,
 bool StorageService::StartFormat(size_t i, char *reason, size_t reason_size) {
   Lock();
   Volume &v = volumes_[i];
-  bool ok = false;
+  bool ok = false, no_slot = false;
   if (logs_.IsDestination(i))
     snprintf(reason, reason_size, "Application Logging to the %s is on",
              v.label());
-  else if (v.StartFormat())
+  else if (v.StartFormat(&no_slot))
     ok = true;
+  else if (no_slot)
+    snprintf(reason, reason_size, "Too many pending operations");
   else if (v.format_result() == FormatResult::kRunning)
     snprintf(reason, reason_size, "Already being formatted");
   else
@@ -392,7 +394,7 @@ void StorageService::RegisterScpiCommands(ScpiRegistry *r) {
    * form: set
    * syntax: SYSTem:GTE:STORage:FORMat SD|USB,"ERASE"
    * brief: Format a Volume, erasing every file on it.
-   * details: Starts the Format and returns; follow it with the query. FAT32 up to 32 GB, exFAT above. Refused (-221) while the Volume is absent, has PC Access on, is already being formatted or is being written by Application Logging.
+   * details: Starts the Format and returns; follow it with the query, or wait with *OPC?: the Format is a Pending Operation, and ABORt and *RST leave it running. FAT32 up to 32 GB, exFAT above. Refused (-221) while the Volume is absent, has PC Access on, is already being formatted or is being written by Application Logging.
    * param: volume | SD or USB | The SD card or the USB stick
    * param: confirmation | string | Must be "ERASE"
    * errors: -104, -221, -224

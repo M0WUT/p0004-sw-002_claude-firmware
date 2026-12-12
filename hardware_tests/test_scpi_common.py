@@ -47,14 +47,14 @@ def test_cls(scpi_diag):
     and the enables are kept."""
     s = scpi_diag
     s.ok("*ESE 32;STAT:QUES:ENAB 512;STAT:OPER:ENAB 512")
-    s.ok("TEST:OPER 1")
+    s.ok("TEST:OPER:STAT 1")
     s.write('DIAG:WARN "for CLS"')
     s.write("BOGUS")
     s.write("*CLS")
     assert s.query("SYST:ERR:COUN?") == "0"
     assert s.query("*ESR?;STAT:QUES?;STAT:OPER?") == "0;0;0"
     assert s.query("*ESE?;STAT:QUES:ENAB?;STAT:OPER:ENAB?") == "32;512;512"
-    s.ok("DIAG:WARN:CLE;TEST:OPER 0")
+    s.ok("DIAG:WARN:CLE;TEST:OPER:STAT 0")
 
 
 def test_esr_ese(scpi):

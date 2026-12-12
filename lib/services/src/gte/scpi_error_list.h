@@ -30,6 +30,10 @@ GTE_SCPI_ERROR(kHeaderSuffixOutOfRange, -114, "Header suffix out of range",
                "outside the range the command accepts.")
 
 // Execution errors (-2xx): understood, but could not be carried out.
+GTE_SCPI_ERROR(kExecutionError, -200, "Execution error",
+               "The command could not be carried out, and none of the more "
+               "specific codes fits: for example a long operation could not "
+               "start because 8 are already pending.")
 GTE_SCPI_ERROR(kCommandProtected, -203, "Command protected",
                "A protected (DIAGnostic) command was sent before "
                "DIAGnostic:UNLock.")
@@ -44,6 +48,11 @@ GTE_SCPI_ERROR(kIllegalParameterValue, -224, "Illegal parameter value",
                "A parameter is not one of the values the command accepts: an "
                "unknown Service, Config Parameter or Sensor name, a word that "
                "is not one of the listed choices, or a wrong key.")
+GTE_SCPI_ERROR(kDataStale, -230, "Data corrupt or stale",
+               "Not raised by Core. A query asked for data that isn't ready "
+               "yet, such as a result before the operation that measures it "
+               "has finished: it answers at once with no reply. Wait with "
+               "*OPC? first.")
 
 // Device-specific errors (-3xx).
 GTE_SCPI_ERROR(kQueueOverflow, -350, "Queue overflow",

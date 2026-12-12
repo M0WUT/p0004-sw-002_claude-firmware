@@ -84,7 +84,8 @@ class BaseService {
   bool CurrentText(const char *id, char *buf, size_t size);
 
   // Register this Service's SCPI commands (once, at startup, after every
-  // Service is initialised). Document each in an @scpi doc comment.
+  // Service is initialised). Document each in an @scpi doc comment. Every
+  // handler returns promptly; long work is an overlapped set (scpi.h).
   virtual void RegisterScpiCommands(ScpiRegistry *registry) { (void)registry; }
 
   // For ServiceHelper.

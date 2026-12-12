@@ -15,6 +15,16 @@
 // it. Nothing else changes either way (no *RST). Local closes the session
 // after the command running finishes, dropping the rest of the input; a CDC
 // port open at that moment is ignored until DTR goes low then high.
+//
+// Pending Operations (issue #72, amending #68): every handler returns
+// promptly, so "the command running" is only ever a short one. *OPC? and *WAI
+// hold the session until the set of Pending Operations is empty: the rest of
+// the line, and any input not yet read (left in the transport's buffer), runs
+// after, so replies stay in order. The SCPI task keeps ticking meanwhile, so
+// Local, a disconnect and the watchdog all work. *OPC sets ESR bit 0 once the
+// set is empty. Local and a disconnect end the session, dropping a wait and an
+// armed *OPC, but leave the pending work running; SYSTem:LOCal changes
+// nothing.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -136,6 +146,12 @@ class ScpiService : public BaseService,
   }
   // Add a SCPI-99 error with its standard text, plus optional info.
   void PushError(int16_t code, const char *info = nullptr);
+  // *WAI (`reply` null) and *OPC? ("1"): hold the session until no operation
+  // is pending, then give `reply` as the held command's response. The SCPI
+  // task only.
+  void WaitForOperations(const char *reply);
+  // *OPC: set ESR bit 0 once no operation is pending. The SCPI task only.
+  void ArmOpc();
 
  protected:
   void Initialise() override;
@@ -147,6 +163,7 @@ class ScpiService : public BaseService,
   // ScpiParser::Sink
   void Error(int16_t code, const char *info) override;
   bool Allowed(uint8_t flags) override;
+  bool Holding() override { return waiting_; }
 
   static void OnWarning(void *self, const Warning &warning, bool is_new);
   // Who holds the session. A TCP session is on one of NETWORK's SCPI sockets.
@@ -168,9 +185,12 @@ class ScpiService : public BaseService,
   void Refuse(const char *who);
   void HangUp(size_t i, uint32_t now);
   void OwnerText(char *buf, size_t size) const;
-  void Feed(const uint8_t *data, size_t size);
+  // Feed the input read but not yet run, stopping while a line is held.
+  void FeedInput();
+  bool InputLeft() const { return input_pos_ < input_len_; }
   void Feed(uint8_t c);
-  void RunLine();
+  void RunLine(bool resume);
+  void PollOperations();
 
   ScpiParser parser_;
   ScpiStatus status_;
@@ -194,6 +214,13 @@ class ScpiService : public BaseService,
   char line_[kMaxLine + 2] = {};  // plus a CR before the LF
   size_t line_len_ = 0;
   bool overrun_ = false;
+  // Input read from the session's transport and not yet fed (a held line
+  // stopped it).
+  uint8_t input_[64] = {};
+  size_t input_pos_ = 0, input_len_ = 0;
+  bool waiting_ = false;  // *WAI or *OPC? holds the line
+  const char *wait_reply_ = nullptr;
+  bool opc_armed_ = false;
 };
 
 // Core's own commands (scpi_core_commands.cc).

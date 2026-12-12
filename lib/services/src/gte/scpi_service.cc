@@ -10,6 +10,7 @@
 #include "gte/gte.h"
 #include "gte/logging_helper.h"
 #include "gte/network_service.h"
+#include "gte/pending_operations.h"
 #include "gte/service_helper.h"
 #include "gte/ui_service.h"
 #include "gte/usb_device_service.h"
@@ -314,16 +315,44 @@ class TcpOutput : public Print {
 
 }  // namespace
 
-void ScpiService::RunLine() {
+// Run the line just received, or the rest of a held one.
+void ScpiService::RunLine(bool resume) {
+  const char *reply = wait_reply_;
+  waiting_ = false;
+  wait_reply_ = nullptr;
   if (owner_ == Owner::kTcp) {
     TcpOutput out(NetworkService::kScpiSockets[tcp_index_], watchdog_id);
-    parser_.Execute(line_, &out, this);
+    if (resume)
+      parser_.Resume(reply, &out, this);
+    else
+      parser_.Execute(line_, &out, this);
     out.Send();
   } else {
     CdcOutput out;
-    parser_.Execute(line_, &out, this);
+    if (resume)
+      parser_.Resume(reply, &out, this);
+    else
+      parser_.Execute(line_, &out, this);
     usb_device().CdcFlush();
   }
+}
+
+void ScpiService::WaitForOperations(const char *reply) {
+  waiting_ = true;
+  wait_reply_ = reply;
+}
+
+void ScpiService::ArmOpc() { opc_armed_ = true; }
+
+// A held line runs on, and an armed *OPC fires, once nothing is pending.
+void ScpiService::PollOperations() {
+  if (!waiting_ && !opc_armed_) return;
+  if (!operations().Empty()) return;
+  if (opc_armed_) {
+    opc_armed_ = false;
+    status_.SetEsr(ScpiStatus::kOpc);
+  }
+  if (waiting_ && owner_ != Owner::kNone) RunLine(true);
 }
 
 void ScpiService::Feed(uint8_t c) {
@@ -335,7 +364,7 @@ void ScpiService::Feed(uint8_t c) {
       line_[line_len_] = 0;
       if (owner_ == Owner::kNone) Claim(Owner::kUsb, "");
       // Local is waiting: the rest of the input is dropped with the session.
-      if (line_len_ && !LocalWaiting()) RunLine();
+      if (line_len_ && !LocalWaiting()) RunLine(false);
     }
     line_len_ = 0;
     overrun_ = false;
@@ -349,8 +378,15 @@ void ScpiService::Feed(uint8_t c) {
   line_[line_len_++] = static_cast<char>(c);
 }
 
-void ScpiService::Feed(const uint8_t *data, size_t size) {
-  for (size_t i = 0; i < size; i++) Feed(data[i]);
+void ScpiService::FeedInput() {
+  while (InputLeft() && !waiting_ && !LocalWaiting()) {
+    const uint8_t c = input_[input_pos_++];
+    if (owner_ != Owner::kTcp && usb_skip_) {  // the rest of a dropped line
+      if (c == '\n') usb_skip_ = false;
+      continue;
+    }
+    Feed(c);
+  }
 }
 
 // ------------------------------------------------------------- the session
@@ -377,6 +413,13 @@ void ScpiService::Release(const char *why) {
   LogInfof("Session released: %s%s", owner_ == Owner::kTcp ? "TCP" : "USB",
            why);
   DropLine();
+  // A wait, an armed *OPC and unread input go with the session; pending work
+  // carries on (issue #72).
+  parser_.Abandon();
+  waiting_ = false;
+  wait_reply_ = nullptr;
+  opc_armed_ = false;
+  input_pos_ = input_len_ = 0;
   owner_ = Owner::kNone;
   local_ = false;
   UpdateRemote();
@@ -449,19 +492,21 @@ void ScpiService::PollUsb() {
     usb.CdcDiscardInput();
     return;
   }
-  uint8_t buf[64];
-  size_t n;
-  while (!LocalWaiting() && (n = usb.CdcRead(buf, sizeof(buf))) > 0) {
-    if (owner_ == Owner::kTcp) {
+  if (owner_ == Owner::kTcp) {
+    uint8_t buf[64];
+    size_t n;
+    while ((n = usb.CdcRead(buf, sizeof(buf))) > 0)
       usb_skip_ = buf[n - 1] != '\n';
-      continue;
-    }
-    for (size_t i = 0; i < n; i++) {
-      if (!usb_skip_)
-        Feed(buf[i]);
-      else if (buf[i] == '\n')
-        usb_skip_ = false;
-    }
+    return;
+  }
+  // While a line is held, or Local waits, the rest stays in the CDC buffer.
+  for (;;) {
+    FeedInput();
+    if (InputLeft() || waiting_ || LocalWaiting()) return;
+    const size_t n = usb.CdcRead(input_, sizeof(input_));
+    if (!n) return;
+    input_pos_ = 0;
+    input_len_ = n;
   }
 }
 
@@ -507,10 +552,16 @@ void ScpiService::PollTcp(size_t i, uint32_t now) {
     // read is all there will be.
     state = network().GetTcpState(socket);
     if (state != State::kOpen && state != State::kPeerClosed) return;
-    uint8_t buf[64];
-    const size_t n = network().TcpRead(socket, buf, sizeof(buf));
+    FeedInput();
+    // While a line is held, the rest stays in the socket's buffer; a client
+    // that closes meanwhile ends the session.
+    if ((waiting_ || InputLeft()) && state != State::kPeerClosed) return;
+    const size_t n =
+        waiting_ ? 0 : network().TcpRead(socket, input_, sizeof(input_));
     if (n) {
-      Feed(buf, n);
+      input_pos_ = 0;
+      input_len_ = n;
+      FeedInput();
       watchdog().Checkin(watchdog_id);
       continue;
     }
@@ -529,6 +580,7 @@ void ScpiService::Tick() {
   const uint32_t now = millis();
   // Before any input: none is run while Local waits.
   if (local_requested_) ReleaseForLocal();
+  PollOperations();
   PollUsb();
   // The session's own socket first: a client that closes and reconnects at once
   // must find the session free.

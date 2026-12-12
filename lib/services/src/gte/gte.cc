@@ -93,6 +93,28 @@ void SetOperationCondition(uint16_t mask, bool on) {
   g_scpi.status().SetOperCondition(mask, on);
 }
 
+size_t AbortOperations(const char *source, const char *from) {
+  PendingOperations::Info aborted[PendingOperations::kSlots];
+  const size_t n = operations().Abort(aborted, PendingOperations::kSlots);
+  for (size_t i = 0; i < n && i < PendingOperations::kSlots; i++) {
+    char line[PendingOperations::kNameSize + 32];
+    snprintf(line, sizeof(line), "%s aborted from %s", aborted[i].name, from);
+    g_log.Log(source, LogLevel::kInfo, 0, line);
+  }
+  return n;
+}
+
+ApplicationService::OperationHandle ApplicationService::BeginOperation(
+    const char *name, OperationTeardown teardown, OperationProgress progress,
+    void *context) {
+  const OperationHandle h =
+      operations().Begin(this->name(), name, teardown, progress, context);
+  if (!h.valid())
+    g_scpi.PushError(scpi_errors::kExecutionError,
+                     "Too many pending operations");
+  return h;
+}
+
 void Restart(const char *source, const char *why) {
   g_log.Log(source, LogLevel::kInfo, 0, why);
   storage_service().Shutdown();
