@@ -13,11 +13,15 @@
 #include "gte/display_service.h"
 #include "gte/editable_chars.h"
 #include "gte/gte.h"
+#include "gte/network_service.h"
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
 #include "gte/soft_keys.h"
 #include "gte/storage_service.h"
 #include "gte/tft.h"
+
+// The Icon Window's glyphs (icon_font_12.c, made by scripts/icon_font.py)
+LV_FONT_DECLARE(gte_icon_font_12)
 
 namespace gte {
 
@@ -83,6 +87,56 @@ void PlaySound(gte::Sound sound, const ToneStep (&steps)[N]) {
   buzzer().Play(sound, steps, N);
 }
 
+// The Icon Window's slots (ui_service.h, issue #71): width, and the glyph (in
+// the icon font, scripts/icon_font.py) or text (Montserrat 10).
+constexpr int kTitleW = 142;  // Core's page titles stop before the window
+constexpr int kWarningCountW = 8;
+struct IconSlot {
+  int width;
+  const char *glyph;
+  bool text;
+};
+constexpr IconSlot kIconSlots[kUiIcons] = {
+    {26, "REM", true},            // remote operation
+    {16, "\xEF\x84\x91", false},  // circle: Application Logging
+    {16, "\xEF\x84\x88", false},  // desktop: the PC
+    {16, "\xEF\x9B\xBF", false},  // network-wired: Ethernet
+    {24, "NTP", true},            // the time is current
+    {16, "\xEF\x9F\x82", false},  // sd-card
+    {16, "\xEF\x8A\x87", false},  // usb: the USB stick
+    {16, "\xEF\x8B\x87", false},  // thermometer-full (issue #52)
+    {16 + kWarningCountW, "\xEF\x81\xB1", false},  // exclamation-triangle
+};
+constexpr int IconSlotsWidth() {
+  int w = 0;
+  for (const IconSlot &slot : kIconSlots) w += slot.width;
+  return w;
+}
+static_assert(IconSlotsWidth() == kIconWindowW, "the slots fill the window");
+constexpr uint32_t kIconWhite = 0xFFFFFF;
+constexpr uint32_t kIconRed = 0xF44336;    // LV_PALETTE_RED
+constexpr uint32_t kIconGreen = 0x4CAF50;  // LV_PALETTE_GREEN
+constexpr uint32_t kIconAmber = 0xFFC107;  // LV_PALETTE_AMBER
+
+// A Volume's icon: white while GTE has it, green while the PC has, red when
+// it's unusable; hidden when Absent.
+UiIcon VolumeIcon(VolumeState state) {
+  switch (state) {
+    case VolumeState::kAbsent:
+      return {};
+    case VolumeState::kPc:
+    case VolumeState::kReleasing:
+      return {1, kIconGreen, ""};
+    case VolumeState::kUnusable:
+      return {1, kIconRed, ""};
+    case VolumeState::kMounting:
+    case VolumeState::kGte:
+    case VolumeState::kFormatting:
+      break;
+  }
+  return {1, kIconWhite, ""};
+}
+
 }  // namespace
 
 // ----------------------------------------------------------------- Buzzer
@@ -127,7 +181,7 @@ void UiService::CreateWidgets() {
   lv_obj_set_scrollable(list_, false);
   title_ = Label(list_, ColourOrange(), &lv_font_montserrat_14);
   lv_label_set_long_mode(title_, LV_LABEL_LONG_MODE_DOTS);
-  lv_obj_set_size(title_, 230, kRowH - 2);
+  lv_obj_set_size(title_, kTitleW, kRowH - 2);
   lv_obj_set_pos(title_, 6, 3);
   for (int i = 0; i < kVisibleRows; i++) {
     lv_obj_t *b = Plain(list_);
@@ -250,9 +304,37 @@ void UiService::CreateWidgets() {
   lv_obj_set_style_bg_opa(dialog_bar_, LV_OPA_COVER, LV_PART_MAIN);
   Show(dialog_box_, false);
 
-  indicator_ = Label(lv_layer_top(), ColourAmber(), &lv_font_montserrat_14);
-  lv_obj_align(indicator_, LV_ALIGN_TOP_RIGHT, -6, 3);
-  Show(indicator_, false);
+  // The Icon Window, shown with the carousel (StartCarousel).
+  icon_window_ = Plain(lv_layer_top());
+  lv_obj_set_size(icon_window_, kIconWindowW, kIconWindowH);
+  lv_obj_set_pos(icon_window_, kIconWindowX, kIconWindowY);
+  lv_obj_set_style_bg_color(icon_window_, ColourBackground(), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(icon_window_, LV_OPA_COVER, LV_PART_MAIN);
+  int x = 0;
+  for (size_t i = 0; i < kUiIcons; i++) {
+    const IconSlot &slot = kIconSlots[i];
+    lv_obj_t *b = Plain(icon_window_);
+    lv_obj_set_size(b, slot.width, kIconWindowH);
+    lv_obj_set_pos(b, x, 0);
+    x += slot.width;
+    icon_box_[i] = b;
+    icon_label_[i] =
+        Label(b, lv_color_white(),
+              slot.text ? &lv_font_montserrat_10 : &gte_icon_font_12);
+    lv_label_set_text(icon_label_[i], slot.glyph);
+    Show(b, false);
+  }
+  const size_t warnings = static_cast<size_t>(UiIconSlot::kWarnings);
+  lv_obj_align(icon_label_[warnings], LV_ALIGN_LEFT_MID, 0, 0);
+  for (size_t i = 0; i < warnings; i++)
+    lv_obj_align(icon_label_[i], LV_ALIGN_CENTER, 0, 0);
+  warning_count_ = Label(icon_box_[warnings], lv_color_hex(kIconAmber),
+                         &lv_font_montserrat_10);
+  lv_obj_set_width(warning_count_, kWarningCountW);
+  lv_obj_set_style_text_align(warning_count_, LV_TEXT_ALIGN_CENTER,
+                              LV_PART_MAIN);
+  lv_obj_align(warning_count_, LV_ALIGN_RIGHT_MID, 0, 0);
+  Show(icon_window_, false);
 }
 
 void UiService::SetLegend(const char *const labels[4],
@@ -329,6 +411,8 @@ void UiService::StartCarousel(ApplicationService *app) {
   started_ = true;
   ShowPage(true);
   SetLegendVisible(true);
+  Show(icon_window_, true);
+  Icons();
   PublishState();
 }
 
@@ -970,20 +1054,42 @@ void UiService::Popups(uint32_t now) {
   }
 }
 
-void UiService::Indicators() {
+// Each icon from the same function as its Status Value (ui_service.h).
+void UiService::Icons() {
+  UiIcon next[kUiIcons] = {};
+  auto set = [&next](UiIconSlot slot, bool on, uint32_t colour,
+                     const char *text = "") {
+    if (!on) return;
+    UiIcon &icon = next[static_cast<size_t>(slot)];
+    icon.shown = 1;
+    icon.colour = colour;
+    snprintf(icon.text, sizeof(icon.text), "%s", text);
+  };
+  set(UiIconSlot::kRemote, scpi().remote(), kIconWhite, "REM");
+  set(UiIconSlot::kLogging, storage_service().application_logging(), kIconRed);
+  set(UiIconSlot::kPc, StorageService::PcConnected(), kIconWhite);
+  set(UiIconSlot::kEthernet, network().Online(), kIconWhite);
+  set(UiIconSlot::kNtp, network().NtpCurrent(), kIconWhite, "NTP");
+  next[static_cast<size_t>(UiIconSlot::kSd)] =
+      VolumeIcon(storage_service().volume(0).state());
+  next[static_cast<size_t>(UiIconSlot::kUsbStick)] =
+      VolumeIcon(storage_service().volume(1).state());
+  // kTemperature: drawn by issue #52
   const uint32_t n = log().WarningCount();
-  const bool pc = storage_service().any_pc_access();
-  if (n == indicator_count_ && pc == pc_access_shown_) return;
-  indicator_count_ = n;
-  pc_access_shown_ = pc;
-  char t[24] = "";
-  if (pc) snprintf(t, sizeof(t), LV_SYMBOL_USB);
-  const size_t used = strlen(t);
-  if (n)
-    snprintf(t + used, sizeof(t) - used, "%s" LV_SYMBOL_WARNING " %u",
-             used ? " " : "", static_cast<unsigned>(n));
-  SetText(indicator_, t);
-  Show(indicator_, n > 0 || pc);
+  char count[4];
+  snprintf(count, sizeof(count), "%u", static_cast<unsigned>(n));
+  set(UiIconSlot::kWarnings, n > 0, kIconAmber, count);
+  if (!memcmp(next, icons_, sizeof(next))) return;
+  for (size_t i = 0; i < kUiIcons; i++) {
+    const UiIcon &icon = next[i];
+    if (!memcmp(&icon, &icons_[i], sizeof(icon))) continue;
+    lv_obj_set_style_text_color(icon_label_[i], lv_color_hex(icon.colour),
+                                LV_PART_MAIN);
+    Show(icon_box_[i], icon.shown != 0);
+  }
+  SetText(warning_count_,
+          next[static_cast<size_t>(UiIconSlot::kWarnings)].text);
+  memcpy(icons_, next, sizeof(icons_));
   dirty_ = true;
 }
 
@@ -1089,8 +1195,7 @@ void UiService::PublishState() {
   s.popup_code = popup_up_ ? current_popup_.code : 0;
   s.popup_shown_ms = popup_shown_ms_;
   s.popup_queue = waiting_count_;
-  s.warning_indicator = indicator_count_;
-  s.pc_access_indicator = pc_access_shown_;
+  memcpy(s.icons, icons_, sizeof(s.icons));
   s.dialog = dialog_;
   s.dialog_percent = dialog_percent_ < 0 ? 0 : dialog_percent_;
   s.rows_changed_ms = rows_changed_ms_;
@@ -1125,7 +1230,7 @@ void UiService::Poll() {
     BuildRows();
     if (dirty_) DrawRows();
     UpdateBindings();
-    Indicators();
+    Icons();
   }
   if (app_page() && now - last_app_refresh_ms_ >= kAppRefreshMs) {
     last_app_refresh_ms_ = now;

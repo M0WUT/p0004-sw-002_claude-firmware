@@ -380,6 +380,7 @@ void NetworkService::NtpSynced(uint32_t now, uint64_t epoch_ms) {
   const bool applied = time().SetTime(epoch_ms);
   Lock();
   ntp_synced_ = true;
+  ntp_synced_ms_ = now;
   last_sync_ms_ = epoch_ms;
   Unlock();
   char by[24];
@@ -491,6 +492,16 @@ bool NetworkService::Online() {
   const bool up = up_;
   Unlock();
   return up;
+}
+
+bool NetworkService::NtpCurrent() {
+  Lock();
+  const bool synced = ntp_synced_ && config_.use_ntp;
+  const uint32_t at = ntp_synced_ms_;
+  const uint32_t limit_ms =
+      2 * static_cast<uint32_t>(config_.ntp_interval_min) * kMsPerMinute;
+  Unlock();
+  return synced && millis() - at <= limit_ms;
 }
 
 size_t NetworkService::TcpRead(uint8_t socket, uint8_t *buf, size_t size) {

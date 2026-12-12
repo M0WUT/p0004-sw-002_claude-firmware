@@ -195,7 +195,10 @@ def expected_rows(version: str) -> dict[str, tuple[str, str]]:
         "lvglTlsf": ("TLSF allocator in LVGL (Matthew Conte)", BSD3),
         "lvglPrintf": ("printf in LVGL (Marco Paland)", MIT),
         "montserrat": ("Montserrat font, in LVGL's fonts", OFL),
-        "fontAwesome": ("Font Awesome 5 Free font, in LVGL's fonts", OFL),
+        "fontAwesome": (
+            "Font Awesome 5 Free font, in LVGL's and GTE's icon fonts",
+            OFL,
+        ),
         "tinyusb": (f"TinyUSB {tinyusb_version()}", MIT),
         "vrekrerScpi": (f"Vrekrer SCPI parser {vrekrer_version()} (d5354a0)", MIT),
         "stm32sd": (f"STM32duino STM32SD {stm32sd_version()} (card driver)", BSD3),

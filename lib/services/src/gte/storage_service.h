@@ -51,9 +51,10 @@ class StorageService : public BaseService {
 
   Volume &volume(size_t i) { return volumes_[i]; }
   SdCard &sd_card() { return sd_; }
-  bool any_pc_access() const {
-    return volumes_[0].pc_access() || volumes_[1].pc_access();
-  }
+  // The Status Value pcConnected and the LCD's PC icon (issue #71). This
+  // board's device port has no VBUS sensing (#20): an unplugged PC looks like a
+  // suspended one.
+  static bool PcConnected();
 
   // ---- Application Logging, for the Application Service (any task).
   // Records rows to every Volume enabled for it, until stopped. Refused, with

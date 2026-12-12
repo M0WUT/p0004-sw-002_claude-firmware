@@ -283,11 +283,10 @@ void StorageService::OnConfigChanged(const char *id) {
   ApplyPcAccess();
 }
 
+bool StorageService::PcConnected() { return tud_mounted() && !tud_suspended(); }
+
 void StorageService::GetStatus(StatusList *list) {
-  // This board's device port has no VBUS sensing (#20): an unplugged PC looks
-  // like a suspended one.
-  list->Boolean("pcConnected", "PC connected",
-                tud_mounted() && !tud_suspended());
+  list->Boolean("pcConnected", "PC connected", PcConnected());
   list->Boolean("usbStickConnected", "USB stick connected",
                 usb_host().stick_connected());
   static const char *const ids[kVolumeCount][4] = {
@@ -312,7 +311,8 @@ void StorageService::GetStatus(StatusList *list) {
                   static_cast<int64_t>(v.bytes_total()), "B",
                   DisplayHint::kBytes);
   }
-  list->Boolean("applicationLogging", "Application Logging", logs_.on());
+  list->Boolean("applicationLogging", "Application Logging",
+                application_logging());
   list->Integer("rowsLost", "Rows lost", logs_.rows_lost());
   char folder[24];
   logs_.Folder(0, folder, sizeof(folder));

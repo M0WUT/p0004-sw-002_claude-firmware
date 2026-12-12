@@ -59,7 +59,7 @@ IP_CHARS = "0123456789."
 RIGHT = "\uf054"  # LV_SYMBOL_RIGHT
 
 # Legend labels as drawn (Montserrat's FontAwesome symbols)
-UP, DOWN, WARNING_SIGN = "", "", ""
+UP, DOWN = "", ""
 
 # sw-001 colours (colours.h) and the ones #17 added
 BACKGROUND = 0x080808
@@ -89,6 +89,37 @@ def _text(b: bytes, base: int, size: int, i: int = 0) -> str:
     return _cstr(b[start:end])
 
 
+# The Icon Window (issue #71): 170 x 20 px at the top right of every carousel page,
+# nine fixed slots left to right (application_page.h; ui_state.h's UiIconSlot).
+ICON_WINDOW = (150, 0, 320, 20)  # x0, y0, x1, y1 (exclusive)
+ICON_SLOT_WIDTHS = (26, 16, 16, 16, 24, 16, 16, 16, 24)
+REMOTE_ICON, LOGGING_ICON, PC_ICON, ETHERNET_ICON, NTP_ICON = range(5)
+SD_ICON, USB_ICON, TEMPERATURE_ICON, WARNINGS_ICON = range(5, 9)
+ICONS_OFFSET, ICON_SIZE = 3740, 12
+TITLE_WIDTH = 142  # Core's page titles, from x = 6
+GREEN = 0x4CAF50  # LV_PALETTE_GREEN: a Volume the PC has
+
+
+def icon_slot(i: int) -> tuple[int, int, int, int]:
+    """Slot i's rectangle: x0, y0, x1, y1 (exclusive)."""
+    x0 = ICON_WINDOW[0] + sum(ICON_SLOT_WIDTHS[:i])
+    return x0, ICON_WINDOW[1], x0 + ICON_SLOT_WIDTHS[i], ICON_WINDOW[3]
+
+
+@dataclass
+class Icon:
+    """One slot of the Icon Window, as drawn."""
+
+    shown: bool
+    colour: int  # 0xRRGGBB
+    text: str  # "REM", "NTP", the Warning count; "" for a glyph alone
+
+    @staticmethod
+    def parse(b: bytes, at: int) -> "Icon":
+        shown, colour, text = struct.unpack_from("<2I4s", b, at)
+        return Icon(bool(shown), colour, _cstr(text))
+
+
 @dataclass
 class UiState:
     """One read of the UI state block. Times are firmware milliseconds."""
@@ -114,7 +145,6 @@ class UiState:
     popup_code: int
     popup_shown_ms: int
     popup_queue: int
-    warning_indicator: int
     flushes: int
     dma_flushes: int
     dma_errors: int
@@ -128,7 +158,6 @@ class UiState:
     backlight_percent: int
     dialog: int
     dialog_percent: int
-    pc_access_indicator: bool
     dialog_text: str
     title: str
     status_text: str
@@ -146,23 +175,24 @@ class UiState:
     edit_id: str = ""
     edit_text: str = ""
     dialog_message: str = ""
+    icons: list["Icon"] = field(default_factory=list)
 
     @staticmethod
     def parse(b: bytes) -> "UiState":
-        u = struct.unpack_from("<32I", b, 0)
+        u = struct.unpack_from("<31I", b, 0)
         magic = u[0]
         assert magic == STATE_MAGIC, f"no UI state block (magic {magic:#x})"
-        boot_count = u[28]
+        boot_count = u[27]
         rows_n = min(u[11], 24)
-        boot_ms = struct.unpack_from("<24I", b, 2736)
-        popup_count = struct.unpack_from("<I", b, 3024)[0]
+        boot_ms = struct.unpack_from("<24I", b, 2732)
+        popup_count = struct.unpack_from("<I", b, 3020)[0]
         popup_log = [
-            struct.unpack_from("<3I", b, 3028 + 12 * i)
+            struct.unpack_from("<3I", b, 3024 + 12 * i)
             for i in range(min(popup_count, 16))
         ]
-        action_count = struct.unpack_from("<I", b, 3220)[0]
-        actions = [_text(b, 3224, 16, i) for i in range(min(action_count, 16))]
-        extra = struct.unpack_from("<5I", b, 3480)
+        action_count = struct.unpack_from("<I", b, 3216)[0]
+        actions = [_text(b, 3220, 16, i) for i in range(min(action_count, 16))]
+        extra = struct.unpack_from("<4I", b, 3476)
         return UiState(
             raw=b,
             seq=u[1],
@@ -185,40 +215,39 @@ class UiState:
             popup_code=u[18],
             popup_shown_ms=u[19],
             popup_queue=u[20],
-            warning_indicator=u[21],
-            flushes=u[22],
-            dma_flushes=u[23],
-            dma_errors=u[24],
-            full_frame_us=u[25],
-            first_frame_ms=u[26],
-            backlight_on_ms=u[27],
-            page_changes=u[29],
-            now_ms=u[30],
+            flushes=u[21],
+            dma_flushes=u[22],
+            dma_errors=u[23],
+            full_frame_us=u[24],
+            first_frame_ms=u[25],
+            backlight_on_ms=u[26],
+            page_changes=u[28],
+            now_ms=u[29],
             full_frames=extra[0],
             rows_changed_ms=extra[1],
             backlight_percent=extra[2],
-            dialog=u[31],
+            dialog=u[30],
             dialog_percent=extra[3],
-            pc_access_indicator=bool(extra[4]),
-            dialog_text=_text(b, 3500, 64),
-            title=_cstr(b[128:160]),
-            status_text=_cstr(b[160:256]),
-            legend=[_text(b, 256, 16, i) for i in range(4)],
-            legend_hold=[_text(b, 320, 16, i) for i in range(4)],
-            popup=[_text(b, 384, 64, i) for i in range(3)],
-            version=_cstr(b[576:624]),
-            rows=[_text(b, 624, 48, i) for i in range(rows_n)],
+            dialog_text=_text(b, 3492, 64),
+            title=_cstr(b[124:156]),
+            status_text=_cstr(b[156:252]),
+            legend=[_text(b, 252, 16, i) for i in range(4)],
+            legend_hold=[_text(b, 316, 16, i) for i in range(4)],
+            popup=[_text(b, 380, 64, i) for i in range(3)],
+            version=_cstr(b[572:620]),
+            rows=[_text(b, 620, 48, i) for i in range(rows_n)],
             boot_lines=[
-                (boot_ms[i], _text(b, 1776, 40, i)) for i in range(min(boot_count, 24))
+                (boot_ms[i], _text(b, 1772, 40, i)) for i in range(min(boot_count, 24))
             ],
-            fatal=[_text(b, 2832, 64, i) for i in range(3)],
+            fatal=[_text(b, 2828, 64, i) for i in range(3)],
             popup_log=popup_log,
             actions=actions,
-            edit_kind=struct.unpack_from("<I", b, 3564)[0],
-            edit_cursor=struct.unpack_from("<I", b, 3568)[0],
-            edit_id=_text(b, 3572, 32),
-            edit_text=_text(b, 3604, 48),
-            dialog_message=_text(b, 3652, 96),
+            edit_kind=struct.unpack_from("<I", b, 3556)[0],
+            edit_cursor=struct.unpack_from("<I", b, 3560)[0],
+            edit_id=_text(b, 3564, 32),
+            edit_text=_text(b, 3596, 48),
+            dialog_message=_text(b, 3644, 96),
+            icons=[Icon.parse(b, ICONS_OFFSET + ICON_SIZE * i) for i in range(9)],
         )
 
     def row(self, label: str) -> str:

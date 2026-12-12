@@ -104,7 +104,10 @@ void OssLicencesService::GetStatus(StatusList *list) {
   list->StaticText("lvglTlsf", "TLSF allocator in LVGL (Matthew Conte)", kBsd3);
   list->StaticText("lvglPrintf", "printf in LVGL (Marco Paland)", kMit);
   list->StaticText("montserrat", "Montserrat font, in LVGL's fonts", kOfl);
-  list->StaticText("fontAwesome", "Font Awesome 5 Free font, in LVGL's fonts",
+  // GTE's icon font (issue #71, scripts/icon_font.py) is cut from the same
+  // Font Awesome file as LVGL's symbols.
+  list->StaticText("fontAwesome",
+                   "Font Awesome 5 Free font, in LVGL's and GTE's icon fonts",
                    kOfl);
   list->StaticText("tinyusb", tinyusb_, kMit);
   // Pinned by commit in platformio.ini; its header's own version macro is

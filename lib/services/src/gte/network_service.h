@@ -74,8 +74,11 @@ class NetworkService : public BaseService {
                            uint8_t ip[4]);
   LookupResult PollLookup(uint8_t socket, Lookup *lookup, uint8_t ip[4]);
 
-  // A link and an address.
+  // A link and an address: also the LCD's Ethernet icon (issue #71).
   bool Online();
+  // The time is current (the LCD's NTP icon, issue #71): synced since boot,
+  // useNtp still on, and the last good sync no older than 2 x the interval.
+  bool NtpCurrent();
 
   // The address and hostname in use; "0.0.0.0" without an address.
   void Identity(char *ip, size_t ip_size, char *hostname, size_t hostname_size);
@@ -146,6 +149,7 @@ class NetworkService : public BaseService {
   bool up_ = false;  // link and address
   uint8_t ip_[4] = {}, mask_[4] = {}, gateway_[4] = {}, dns_[4] = {};
   bool ntp_synced_ = false;
+  uint32_t ntp_synced_ms_ = 0;  // millis() at the last good sync
   uint64_t last_sync_ms_ = 0;
 
   uint32_t link_polled_ms_ = 0;

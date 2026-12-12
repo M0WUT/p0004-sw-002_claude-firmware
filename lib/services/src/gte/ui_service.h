@@ -28,6 +28,23 @@
 // A refused Save is a popup (the reason) that needs OK, then the editor again,
 // value kept. A saved Reset-mode parameter offers Restart now / Later.
 //
+// The Icon Window (issue #71, amending #17's "no status bar"): status icons in
+// a 170 x 20 px window at the top right (application_page.h) of every carousel
+// page, over Application pages too, on its own opaque background; not on the
+// startup, prompt, Factory Reset or Fatal Error screens. Fixed slots, left to
+// right, so nothing moves; an inactive icon leaves its slot empty. Nothing
+// blinks. Each icon reads the same function as its Status Value, every 200 ms:
+//  1 "REM"        remote operation (the SCPI Service's remote)       white
+//  2 circle       Application Logging (applicationLogging)           red
+//  3 desktop      the PC (pcConnected)                               white
+//  4 network      Ethernet: a link and an address (Online())         white
+//  5 "NTP"        the time is current (NtpCurrent())                 white
+//  6 SD card      the Volume is not Absent: white, green while the PC has
+//  7 USB stick    it (PC Access on, or Releasing), red when Unusable
+//  8 thermometer  reserved for the Warning temperature (issue #52)
+//  9 triangle     the active Warnings, with their count               amber
+// Core's page titles stop before it (142 px, then dots).
+//
 // The legend floats over the page. It is always visible, except on
 // Application pages in local operation, where it hides 5 s after the last
 // press; the first press after that only shows it again. A new Warning pops
@@ -86,7 +103,7 @@ class UiService : public BaseService {
   static constexpr uint32_t kConfirmHoldMs = 3000;  // "hold 3 s": it destroys
 
   // ---- Display task / boot code only.
-  void CreateWidgets();  // the legend, popup and indicators (lv_layer_top)
+  void CreateWidgets();  // the legend, popup and Icon Window (lv_layer_top)
   void SetLegend(const char *const labels[4], const char *const holds[4]);
   void SetLegendVisible(bool visible);
   void ShowHold(uint8_t keys, uint32_t percent);  // keys: mask; 0 = none
@@ -203,7 +220,7 @@ class UiService : public BaseService {
   void Run(Action a, int key);
   void Keys(uint32_t now);
   void Popups(uint32_t now);
-  void Indicators();
+  void Icons();
   void PollProgress();
   void PollRemote();
   void ShowDialog(UiDialog dialog, const char *title, const char *text);
@@ -277,9 +294,12 @@ class UiService : public BaseService {
   lv_obj_t *cell_bar_[4] = {};
   lv_obj_t *popup_ = nullptr;
   lv_obj_t *popup_text_[3] = {};
-  lv_obj_t *indicator_ = nullptr;
-  uint32_t indicator_count_ = 0;
-  bool pc_access_shown_ = false;
+  // The Icon Window: each slot's box and glyph (slot 9 adds the count)
+  lv_obj_t *icon_window_ = nullptr;
+  lv_obj_t *icon_box_[kUiIcons] = {};
+  lv_obj_t *icon_label_[kUiIcons] = {};
+  lv_obj_t *warning_count_ = nullptr;
+  UiIcon icons_[kUiIcons] = {};  // as drawn
   lv_obj_t *dialog_box_ = nullptr;
   lv_obj_t *dialog_title_ = nullptr;
   lv_obj_t *dialog_text_ = nullptr;

@@ -33,6 +33,8 @@ from lcd import (
     BACKGROUND,
     FACTORY_RESET,
     FATAL,
+    GREEN,
+    ICON_WINDOW,
     ORANGE,
     PROMPT,
     RED,
@@ -210,6 +212,7 @@ def test_startup_screen(run_scenario):
     m = uart.wait_for(r"^GTE boot env=\S+ version=(\S+)", 1)
     assert st.version == f"{m.group(1)}       {build_cached(TEST_RAM_ENV).timestamp}"
     snap = snapshot("startup_screen")
+    assert_no_icons(st, snap)
     assert snap.count(WHITE, 7, 10, 106, 125) > 1000, "no white M0WUT logo top left"
     assert snap.count(ORANGE, 113, 10, 313, 121) > 2000, "no orange GTE logo top right"
     assert snap.count(WHITE, 0, 130, 320, 170) > 50, "no text under the logos"
@@ -248,6 +251,15 @@ def test_colours(lcd):
         assert snap.count(ORANGE, 0, y0, 320, y0 + 18) == 0, f"row {i} has orange"
 
 
+def assert_no_icons(st, snap=None) -> None:
+    """No Icon Window (issue #71): it's only on carousel pages. In the snapshot, none
+    of the icons' own colours (white text may be there on some screens)."""
+    assert not any(i.shown for i in st.icons), st.icons
+    if snap:
+        for colour in (GREEN, AMBER):
+            assert snap.count(colour, *ICON_WINDOW) == 0, f"{colour:#x} in the window"
+
+
 # -------------------------------------------------------- config prompts on LCD
 
 
@@ -266,6 +278,7 @@ def test_blank_prompt_on_lcd(request, uart):
     question = boot_to_prompt(request, uart, "blank")
     st = wait_state(lambda s: s.screen == PROMPT, 2, "the prompt on the LCD")
     assert st.status_text == question
+    assert_no_icons(st, snapshot("blank_prompt"))
     assert st.legend[:3] == ["", "", ""] and st.legend[3] == "Confirm"
     assert st.legend_hold == ["", "", "", "hold 3 s"]
     s1, s2, s3 = hold_sampling(4, 1000, [400, 900, 1300])
@@ -299,6 +312,7 @@ def test_factory_reset_on_lcd(request, uart):
     reset_with(SCENARIOS["normal"], keys=KEY1 | KEY4, config_action="fresh")
     a = wait_state(lambda s: s.screen == FACTORY_RESET, 3, "the Factory Reset hold")
     assert a.status_text == "Factory Reset: keep holding Soft Keys 1+4"
+    assert_no_icons(a, snapshot("factory_reset"))
     time.sleep(1)
     b = read_state()
     assert b.screen == FACTORY_RESET and b.hold_progress > a.hold_progress
@@ -356,6 +370,7 @@ def test_fatal_error_screen(context, lcd, run_scenario):
     assert st.fatal[1] == message
     assert st.fatal[2] == supp
     assert st.popup_code == 0
+    assert_no_icons(st, snapshot(f"fatal_{context}_icons"))
     assert st.legend_visible
     assert st.legend == ["", "", "", "Restart"]
     assert st.legend_hold == ["", "", "", "hold 3 s"]

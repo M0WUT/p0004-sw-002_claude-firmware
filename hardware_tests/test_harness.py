@@ -1020,6 +1020,7 @@ def test_python_style():
 THIRD_PARTY_CPP = (
     "include/STM32FreeRTOSConfig.h",
     "include/lv_conf.h",  # LVGL 9.6.0's template, with our settings
+    "lib/services/src/gte/icon_font_12.c",  # made by scripts/icon_font.py
     "tinyusb",
     "bringup/",
 )
@@ -1049,6 +1050,44 @@ def scpi_block_lines(path: str) -> set[int]:
         last = text.count("\n", 0, m.end()) + 1
         lines.update(range(first, last + 1))
     return lines
+
+
+# The Icon Window's glyphs (issue #71): Font Awesome 5 Free code points
+ICON_GLYPHS = {
+    "circle": 0xF111,
+    "desktop": 0xF108,
+    "network-wired": 0xF6FF,
+    "sd-card": 0xF7C2,
+    "usb": 0xF287,
+    "thermometer-full": 0xF2C7,
+    "exclamation-triangle": 0xF071,
+}
+
+
+def test_icon_font_committed():
+    """The committed icon font (issue #71) holds exactly the seven Font Awesome 5
+    glyphs, at 12 px and 4 bpp, made by the pinned lv_font_conv from the Font
+    Awesome file of the LVGL version platformio.ini uses; the UI Service draws each
+    of them."""
+    font = (REPO / "lib/services/src/gte/icon_font_12.c").read_text()
+    start = re.search(r"\.range_start = (\d+)", font)
+    offsets = re.search(r"unicode_list_0\[\] = \{([^}]*)\}", font)
+    assert start and offsets, "no character map"
+    points = {
+        int(start.group(1)) + int(o, 16)
+        for o in offsets.group(1).replace(",", " ").split()
+    }
+    assert points == set(ICON_GLYPHS.values()), sorted(hex(p) for p in points)
+    assert "* Size: 12 px" in font and "* Bpp: 4" in font
+    lvgl = re.search(r"lvgl/lvgl @ (\S+)", (REPO / "platformio.ini").read_text())
+    assert lvgl and f"from LVGL v{lvgl.group(1)} " in font
+    script = (REPO / "scripts/icon_font.py").read_text()
+    conv = re.search(r'LV_FONT_CONV = "(lv_font_conv@\d+\.\d+\.\d+)"', script)
+    assert conv and f"converted by {conv.group(1)}." in font
+    ui = (REPO / "lib/services/src/gte/ui_service.cc").read_text()
+    for name, point in ICON_GLYPHS.items():
+        utf8 = "".join(f"\\x{b:02X}" for b in chr(point).encode())
+        assert f'"{utf8}"' in ui, f"{name} not drawn"
 
 
 def test_cpp_style():

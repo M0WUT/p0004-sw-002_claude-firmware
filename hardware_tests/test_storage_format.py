@@ -243,23 +243,6 @@ def test_format_offered_only_while_gte_owns(scpi_board):
     wait_state(lambda x: "Format SD card\t" in x.rows, 3, "the Format row back")
 
 
-def test_pc_access_indicator(scpi_board):
-    """The LCD's PC Access indicator (top right) shows only while a Volume has PC
-    Access on."""
-    s = open_lcd(scpi_board, unlock=True)
-    vols = [Vol(s, spec).ready() for spec in (SD, USB)]
-    goto_page("Core")
-    assert not read_state().pc_access_indicator
-    off = snapshot("pc_access_off").non_background(290, 0, 320, 20)
-    for v in vols:
-        v.pc_access(True)
-        wait_state(lambda x: x.pc_access_indicator, 2, "the indicator")
-        assert snapshot("pc_access_on").non_background(290, 0, 320, 20) > off
-        v.pc_access(False)
-        wait_state(lambda x: not x.pc_access_indicator, 2, "the indicator going")
-        v.wait_state("GTE")
-
-
 @each_volume
 def test_storage_page(scpi_board, spec):
     """The Storage page has rows for the Volume, and they follow it."""

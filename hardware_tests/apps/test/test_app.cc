@@ -149,6 +149,13 @@ class TestPage : public gte::ApplicationPage {
     lv_obj_set_style_text_color(value_, lv_color_white(), LV_PART_MAIN);
     lv_obj_set_style_text_font(value_, &lv_font_montserrat_16, LV_PART_MAIN);
     lv_obj_set_pos(value_, 6, 40);
+    // Magenta under the whole Icon Window, which must cover it (issue #71).
+    lv_obj_t *corner = lv_obj_create(screen);
+    lv_obj_remove_style_all(corner);
+    lv_obj_set_size(corner, gte::kIconWindowW, gte::kIconWindowH);
+    lv_obj_set_pos(corner, gte::kIconWindowX, gte::kIconWindowY);
+    lv_obj_set_style_bg_color(corner, lv_color_hex(0xFF00FF), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(corner, LV_OPA_COVER, LV_PART_MAIN);
     Refresh();
   }
   void Refresh() override {

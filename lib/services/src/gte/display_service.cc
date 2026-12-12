@@ -342,6 +342,7 @@ void FatalDraw(const char *source, const ErrorCode &code,
            i == 3 ? "hold 3 s" : "");
   }
   s.status_text[0] = 0;
+  memset(s.icons, 0, sizeof(s.icons));  // no Icon Window (issue #71)
   s.popup_code = 0;
   s.held_key = 0;
   s.hold_progress = 0;

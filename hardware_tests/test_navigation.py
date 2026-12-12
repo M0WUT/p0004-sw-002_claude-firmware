@@ -16,7 +16,6 @@ import pytest
 
 from conftest import APP, KEYS_OVERRIDE_ADDR, SERVICE_NAMES, keys_value, openocd
 from lcd import (
-    AMBER,
     APP_PAGE,
     BROWSE,
     DOWN,
@@ -24,7 +23,7 @@ from lcd import (
     SELECT,
     SERVICE_PAGE,
     UP,
-    WARNING_SIGN,
+    WARNINGS_ICON,
     WARNINGS_PAGE,
     goto_page,
     hold_sampling,
@@ -394,7 +393,7 @@ def test_hold_fires_once(lcd):
     assert s3.mode == BROWSE and s3.held_key == 0
     new = new_actions(st.actions, s3.actions)
     assert new == ["back"], new
-    assert s3.warning_indicator == 1, "Clear all ran"
+    assert s3.icons[WARNINGS_ICON].text == "1", "Clear all ran"
 
 
 # --------------------------------------------- Warning popups and Warnings page
@@ -443,26 +442,6 @@ def test_warning_update_no_popup(lcd):
     st = goto_page("Warnings")
     assert len(st.popup_log) == 1, "a second popup for the same code"
     assert st.rows[0].startswith("1401 Test warning 1: updated\t"), st.rows
-
-
-def test_warning_indicator(lcd):
-    """The Warning count at the top right appears only while Warnings are active,
-    and shows how many."""
-    s = lcd()
-    goto_page("Core")
-    st = read_state()
-    assert st.warning_indicator == 0
-    assert snapshot("indicator_none").count(AMBER, 240, 0, 320, 20) == 0
-    s.warn(1)
-    s.warn(2)
-    st = wait_state(lambda s: s.popup_code == 0 and len(s.popup_log) == 2, 6, "2")
-    assert st.warning_indicator == 2
-    assert snapshot("indicator_two").count(AMBER, 240, 0, 320, 20) > 10
-    s.ok("TEST:WARN:CLE 1")
-    s.ok("TEST:WARN:CLE 2")
-    st = wait_state(lambda s: s.warning_indicator == 0, 1, "the count going")
-    assert snapshot("indicator_cleared").count(AMBER, 240, 0, 320, 20) == 0
-    assert WARNING_SIGN  # the sign drawn is Montserrat's LV_SYMBOL_WARNING
 
 
 def test_warnings_page_list(lcd):

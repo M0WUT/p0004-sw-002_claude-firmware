@@ -6,6 +6,11 @@
 // belong to the page. The Soft Key Legend hides 5 s after the last press, and
 // the first press after that only shows it again.
 //
+// The Icon Window (issue #71): Core's status icons are drawn over the page's
+// top right corner, on an opaque background, on every page. A page keeps its
+// full 320 x 170, but by convention keeps clear of that rectangle (kIconWindow*
+// below): anything drawn there is hidden.
+//
 // Everything here runs in the Display task, the only task that may call
 // lv_*(). OnKey() should hand work to the Application's own task (for example
 // through a flag its Tick() reads) rather than do it there.
@@ -18,6 +23,12 @@
 typedef struct _lv_obj_t lv_obj_t;
 
 namespace gte {
+
+// The Icon Window's rectangle, in screen pixels.
+constexpr int kIconWindowX = 150;
+constexpr int kIconWindowY = 0;
+constexpr int kIconWindowW = 170;
+constexpr int kIconWindowH = 20;
 
 class ApplicationPage {
  public:

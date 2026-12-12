@@ -56,6 +56,27 @@ struct UiPopupLog {
   uint32_t code, shown_ms, hidden_ms;
 };
 
+// The Icon Window's slots, left to right (issue #71).
+enum class UiIconSlot : uint32_t {
+  kRemote = 0,
+  kLogging = 1,
+  kPc = 2,
+  kEthernet = 3,
+  kNtp = 4,
+  kSd = 5,
+  kUsbStick = 6,
+  kTemperature = 7,  // reserved for issue #52
+  kWarnings = 8,
+};
+constexpr size_t kUiIcons = 9;
+
+// One slot as drawn: hidden leaves it empty.
+struct UiIcon {
+  uint32_t shown;
+  uint32_t colour;  // 0xRRGGBB
+  char text[4];     // the text drawn ("REM", "NTP", the Warning count), or ""
+};
+
 struct UiState {
   uint32_t magic;  // kUiStateMagic once initialised
   uint32_t seq;
@@ -77,8 +98,7 @@ struct UiState {
   uint32_t hold_progress;  // 0-100 towards the held key's hold action
   uint32_t popup_code;     // the Warning popup showing, 0 = none
   uint32_t popup_shown_ms;
-  uint32_t popup_queue;        // popups waiting behind it
-  uint32_t warning_indicator;  // the count shown top right, 0 = hidden
+  uint32_t popup_queue;  // popups waiting behind it
   uint32_t flushes;
   uint32_t dma_flushes;
   uint32_t dma_errors;
@@ -89,44 +109,49 @@ struct UiState {
   uint32_t page_changes;
   uint32_t now_ms;  // heartbeat: firmware ms at the last poll (no seq bump)
   UiDialog dialog;
-  char title[32];                       // 128
-  char status_text[96];                 // 160
-  char legend[4][16];                   // 256
-  char legend_hold[4][16];              // 320
-  char popup[3][64];                    // 384
-  char version[48];                     // 576
-  char rows[kUiRows][48];               // 624: "label\tvalue"
-  char boot_lines[kUiBootLines][40];    // 1776
-  uint32_t boot_line_ms[kUiBootLines];  // 2736
-  char fatal[3][64];                    // 2832
-  uint32_t popup_log_count;             // 3024
-  UiPopupLog popup_log[kUiPopupLog];    // 3028
-  uint32_t action_count;                // 3220
-  char actions[kUiActionLog][16];       // 3224
-  uint32_t full_frames;                 // 3480
+  char title[32];                       // 124
+  char status_text[96];                 // 156
+  char legend[4][16];                   // 252
+  char legend_hold[4][16];              // 316
+  char popup[3][64];                    // 380
+  char version[48];                     // 572
+  char rows[kUiRows][48];               // 620: "label\tvalue"
+  char boot_lines[kUiBootLines][40];    // 1772
+  uint32_t boot_line_ms[kUiBootLines];  // 2732
+  char fatal[3][64];                    // 2828
+  uint32_t popup_log_count;             // 3020
+  UiPopupLog popup_log[kUiPopupLog];    // 3024
+  uint32_t action_count;                // 3216
+  char actions[kUiActionLog][16];       // 3220
+  uint32_t full_frames;                 // 3476
   uint32_t rows_changed_ms;
   uint32_t backlight_percent;
   uint32_t dialog_percent;
-  uint32_t pc_access_indicator;  // 3496
-  char dialog_text[64];          // the dialog's title
-  UiEditor edit_kind;            // 3564
+  char dialog_text[64];  // 3492: the dialog's title
+  UiEditor edit_kind;    // 3556
   uint32_t edit_cursor;  // the text editor's character (= length: past the end)
-  char edit_id[32];      // 3572: the Config Parameter's id
-  char edit_text[48];    // 3604: the value being edited, as Save would send it
-  char dialog_message[96];  // 3652: the dialog's text
+  char edit_id[32];      // 3564: the Config Parameter's id
+  char edit_text[48];    // 3596: the value being edited, as Save would send it
+  char dialog_message[96];  // 3644: the dialog's text
+  UiIcon icons[kUiIcons];   // 3740: the Icon Window's slots (issue #71)
 };
 
 constexpr uint32_t kUiStateMagic = 0x49555447;  // "GTUI"
 constexpr uintptr_t kUiStateAddr = ram::kUiState.address();
-static_assert(offsetof(UiState, title) == 128, "lcd.py layout");
-static_assert(offsetof(UiState, rows) == 624, "lcd.py layout");
-static_assert(offsetof(UiState, fatal) == 2832, "lcd.py layout");
-static_assert(offsetof(UiState, popup_log) == 3028, "lcd.py layout");
-static_assert(offsetof(UiState, actions) == 3224, "lcd.py layout");
-static_assert(offsetof(UiState, full_frames) == 3480, "lcd.py layout");
-static_assert(offsetof(UiState, pc_access_indicator) == 3496, "lcd.py layout");
-static_assert(offsetof(UiState, edit_kind) == 3564, "lcd.py layout");
-static_assert(offsetof(UiState, dialog_message) == 3652, "lcd.py layout");
+static_assert(offsetof(UiState, title) == 124, "lcd.py layout");
+static_assert(offsetof(UiState, rows) == 620, "lcd.py layout");
+static_assert(offsetof(UiState, boot_line_ms) == 2732, "lcd.py layout");
+static_assert(offsetof(UiState, fatal) == 2828, "lcd.py layout");
+static_assert(offsetof(UiState, popup_log_count) == 3020, "lcd.py layout");
+static_assert(offsetof(UiState, popup_log) == 3024, "lcd.py layout");
+static_assert(offsetof(UiState, action_count) == 3216, "lcd.py layout");
+static_assert(offsetof(UiState, actions) == 3220, "lcd.py layout");
+static_assert(offsetof(UiState, full_frames) == 3476, "lcd.py layout");
+static_assert(offsetof(UiState, dialog_text) == 3492, "lcd.py layout");
+static_assert(offsetof(UiState, edit_kind) == 3556, "lcd.py layout");
+static_assert(offsetof(UiState, dialog_message) == 3644, "lcd.py layout");
+static_assert(offsetof(UiState, icons) == 3740 && sizeof(UiIcon) == 12,
+              "lcd.py layout");
 static_assert(sizeof(UiState) <= ram::kUiState.size,
               "lcd.py reads 0x1000 bytes");
 
