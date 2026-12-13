@@ -23,7 +23,8 @@ OPER_LOGGING = 1 << 8
 NO_VOLUME, SD_LOST, USB_LOST, ROWS_LOST, SD_NO_ROOM, USB_NO_ROOM = range(820, 826)
 # As the UART prints a line of the log
 UART_LINE = re.compile(
-    r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3})\t\[(\w+)\] *\t(\w+)\t(\d*)\t(.*)$"
+    r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d)"
+    r"\t\[(\w+)\] *\t(\w+)\t(\d*)\t(.*)$"
 )
 
 

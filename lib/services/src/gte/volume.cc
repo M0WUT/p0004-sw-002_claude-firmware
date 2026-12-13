@@ -1002,19 +1002,9 @@ extern "C" void *__wrap_ff_memalloc(UINT size) {
 
 // FatFs's file times: FAT counts from 1980, 2 s at a time.
 extern "C" DWORD get_fattime(void) {
-  uint64_t seconds = gte::time().NowMs() / 1000;
-  const uint32_t of_day = static_cast<uint32_t>(seconds % 86400);
-  // Days to a date (Howard Hinnant's civil_from_days)
-  const int64_t z = static_cast<int64_t>(seconds / 86400) + 719468;
-  const uint32_t era = static_cast<uint32_t>(z / 146097);
-  const uint32_t doe = static_cast<uint32_t>(z - era * 146097ll);
-  const uint32_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-  const uint32_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-  const uint32_t mp = (5 * doy + 2) / 153;
-  const uint32_t day = doy - (153 * mp + 2) / 5 + 1;
-  const uint32_t month = mp < 10 ? mp + 3 : mp - 9;
-  const uint32_t year = yoe + era * 400 + (month <= 2 ? 1 : 0);
-  if (year < 1980) return (1u << 21) | (1u << 16);  // not set yet: 1980-01-01
-  return (year - 1980) << 25 | month << 21 | day << 16 | (of_day / 3600) << 11 |
-         (of_day / 60 % 60) << 5 | of_day % 60 / 2;
+  // In the Primary clock's time, as Windows expects (issue #88).
+  const gte::CivilTime t = gte::time().PrimaryTime(gte::time().NowMs());
+  if (t.year < 1980) return (1u << 21) | (1u << 16);  // not set yet: 1980-01-01
+  return static_cast<uint32_t>(t.year - 1980) << 25 | t.month << 21 |
+         t.day << 16 | t.hour << 11 | t.minute << 5 | t.second / 2;
 }

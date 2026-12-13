@@ -39,6 +39,9 @@ STATUS = [
     ("heapFree", "Free heap"),
     ("heapLowest", "Lowest free heap"),
     ("activeWarnings", "Active Warnings"),
+    ("timeSource", "Time source"),
+    ("lastTimeSet", "Last time set"),
+    ("primaryOffset", "Primary clock offset"),
 ]
 COUNT = "powerOnCount"
 # The free heap Core keeps at idle (issue #77): for an Instrument's Application, and

@@ -62,7 +62,7 @@ enum class UiIconSlot : uint32_t {
   kLogging = 1,
   kPc = 2,
   kEthernet = 3,
-  kNtp = 4,
+  kClock = 4,  // the clock is current (issue #88): NTP or GNSS
   kSd = 5,
   kUsbStick = 6,
   kTemperature = 7,  // reserved for issue #52

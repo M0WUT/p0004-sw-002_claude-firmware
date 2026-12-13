@@ -22,6 +22,8 @@ GTE_ERROR_CODE(kIoExpanderWrongId, 34, kFatal, "IO Expander ID wrong");
 GTE_ERROR_CODE(kIoExpanderProtocol, 35, kFatal,
                "IO Expander protocol version wrong");
 GTE_ERROR_CODE(kTooManyConfigParams, 40, kFatal, "Too many Config Parameters");
+GTE_ERROR_CODE(kLinkedConfigParamMissing, 41, kFatal,
+               "Linked Config Parameter not found");
 
 // CORE Service
 GTE_ERROR_CODE(kTooManyWarnings, 101, kFatal, "More than 8 Warnings active");

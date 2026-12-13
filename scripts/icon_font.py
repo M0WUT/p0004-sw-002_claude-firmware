@@ -36,6 +36,7 @@ GLYPHS = {
     "circle": 0xF111,
     "desktop": 0xF108,
     "network-wired": 0xF6FF,
+    "satellite": 0xF7BF,
     "sd-card": 0xF7C2,
     "usb": 0xF287,
     "thermometer-full": 0xF2C7,

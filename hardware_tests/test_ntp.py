@@ -10,6 +10,7 @@ import time
 
 import pytest
 
+import time_common
 from conftest import TEST_RAM_ENV
 from net_common import (
     DNS_NAME,
@@ -18,7 +19,6 @@ from net_common import (
     host,
     needs_network,
     start_net,
-    wait_for,
 )
 
 pytestmark = [pytest.mark.hardware, pytest.mark.network1, needs_network]
@@ -96,28 +96,12 @@ def sync(net: Net, server: Server):
     net.uart.wait_for(SYNC_RE, 5)
 
 
-def stamps(net: Net, count: int = 8) -> list[float]:
-    """Firmware clock minus host clock, for `count` fresh UART lines."""
-    net.uart.clear()
-    out = []
-    for i in range(count):
-        net.usb.ok('DIAG:UNL "GTE-ENGINEERING"')  # logs a line
-        wait_for(
-            "a UART line",
-            lambda: len(net.uart.lines_matching("DIAG commands unlocked")) > i,
-            2,
-            0.01,
-        )
-    for at, m in net.uart.lines_matching(r"^(\S+)\t\[SCPI\].*DIAG commands unlocked"):
-        t = datetime.datetime.fromisoformat(m.group(1) + "+00:00").timestamp()
-        out.append(t - at)
-    return out
-
-
 def clock_error(net: Net) -> float:
-    """Firmware clock minus host clock. Lines reach us late, never early, so the
-    largest difference is the best."""
-    return max(stamps(net))
+    return time_common.clock_error(net.usb, net.uart)
+
+
+def gnss(net: Net, offset: float = 0.0):
+    time_common.gnss(net.usb, offset)
 
 
 def test_ntp_sync(net, server):
@@ -133,9 +117,22 @@ def test_ntp_sync(net, server):
     sync(net, server)
     assert abs(clock_error(net)) < 0.05
     assert net.status("ntpSynced") == "1"
-    last = datetime.datetime.fromisoformat(net.status("lastNtpSync") + "+00:00")
+    last = datetime.datetime.fromisoformat(net.status("lastNtpSync"))
     assert abs(last.timestamp() - time.time()) < 10
     assert net.usb.query("STAT:QUES:COND?") == "0"
+
+
+def test_last_ntp_sync_in_primary_clock(net, server):
+    """Sets CORE's primaryUtcOffset to 5.5 h and syncs with the test SNTP server: the
+    lastNtpSync Status Value ends with +05:30 and names the time of the sync, within 10
+    s of the PC's.
+
+    The Primary clock is from issue #88."""
+    net.usb.set_parameter("CORE", "primaryUtcOffset", "5.5")
+    sync(net, server)
+    text = net.status("lastNtpSync")
+    assert text.endswith("+05:30"), text
+    assert abs(datetime.datetime.fromisoformat(text).timestamp() - time.time()) < 10
 
 
 def test_ntp_request(net, server):
@@ -369,3 +366,43 @@ def test_ntp_not_tried_without_link(net, server):
     net.usb.ok("DIAG:NETW:LINK 1")
     net.uart.wait_for(SYNC_RE, 20)
     assert net.usb.query("STAT:QUES:COND?") == "0"
+
+
+def test_gnss_outranks_ntp(net, server):
+    """Sets the time from the test Application's stand-in GNSS Receiver, then syncs with
+    a test SNTP server 100 s ahead: the NTP sync is logged as not applied because GNSS
+    is in charge, and the clock stays within 100 ms of the PC's.
+
+    Ranked time sources are from issue #88: GNSS outranks NTP."""
+    gnss(net)
+    assert abs(clock_error(net)) < 0.1
+    server.offset = 100
+    net.uart.clear()
+    sync(net, server)
+    net.uart.wait_for(r"NTP sync with .*: not applied, GNSS is in charge", 1)
+    assert abs(clock_error(net)) < 0.1
+
+
+@pytest.mark.parametrize("how", ["stale", "lost"])
+def test_ntp_takes_over_from_gnss(net, server, how):
+    """Sets the time by the stand-in GNSS Receiver, syncs NTP 100 s ahead (not applied),
+    then stops GNSS as below: NTP syncs again straight away, not an hour later, and the
+    clock follows the NTP server.
+
+    | Case | How GNSS stops |
+    |---|---|
+    | stale | no GNSS time for over 10 s |
+    | lost | TEST:GNSS:LOST, as on losing the fix |
+    """
+    gnss(net)
+    server.offset = 100
+    sync(net, server)
+    net.uart.wait_for("not applied, GNSS is in charge", 1)
+    net.uart.clear()
+    started = time.time()
+    if how == "lost":
+        net.usb.ok("TEST:GNSS:LOST")
+    net.uart.wait_for(r"NTP sync with .*: clock corrected by", 15)
+    took = time.time() - started
+    assert took < 2 if how == "lost" else 9 < took < 13
+    assert 99.9 < clock_error(net) < 100.1

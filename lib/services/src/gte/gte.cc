@@ -89,6 +89,13 @@ void HoldClockCorrections(bool on) {
     HelperLog("TimeHelper", LogLevel::kInfo, "Held clock correction applied");
 }
 
+TimeSource CurrentTimeSource() {
+  const TimeSource source = g_time.InCharge();
+  if (source == TimeSource::kNtp && !network().NtpCurrent())
+    return TimeSource::kNone;
+  return source;
+}
+
 void SetOperationCondition(uint16_t mask, bool on) {
   g_scpi.status().SetOperCondition(mask, on);
 }

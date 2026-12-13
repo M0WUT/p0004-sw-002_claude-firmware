@@ -30,14 +30,67 @@ void BaseService::Unlock() {
 }
 
 void BaseService::Config(ConfigList *list) {
+  const size_t first = list->count();
   Lock();
   list->Enumeration("logLevel", "Log level", &log_level_, kLogLevelNames,
                     kLogLevelCount);
   DeclareConfig(list);
+  ResolveLinks(list, first);
   Unlock();
 }
 
+// Fill in each Linked Config Parameter from its Service's own: append that
+// Service's to the same list, copy the one linked to, and drop the rest, so no
+// second ConfigList goes on the stack.
+void BaseService::ResolveLinks(ConfigList *list, size_t first) {
+  const size_t end = list->count();
+  for (size_t i = first; i < end; i++) {
+    ConfigParam &p = list->at(i);
+    if (!p.link_id || p.value) continue;
+    BaseService *target = services().Get(p.link_service);
+    if (!target || target == this) continue;
+    const size_t count = list->count(), declared = list->declared();
+    target->Config(list);
+    for (size_t j = count; j < list->count(); j++) {
+      const ConfigParam &t = list->at(j);
+      if (t.link_id || strcmp(t.id, p.link_id)) continue;
+      const char *id = p.id;
+      const ServiceId service = p.link_service;
+      const char *target_id = p.link_id;
+      p = t;
+      p.id = id;
+      p.link_service = service;
+      p.link_id = target_id;
+      break;
+    }
+    list->Truncate(count, declared);
+  }
+}
+
+// The Service and id a Linked Config Parameter edits, in a frame of its own
+// that has gone before the edit's ConfigList goes on the stack.
+__attribute__((noinline)) bool BaseService::LinkOf(const char *id,
+                                                   BaseService **target,
+                                                   const char **target_id) {
+  ConfigList list;
+  Config(&list);
+  const ConfigParam *p = list.Find(id);
+  if (!p || !p->link_id) return false;
+  *target = services().Get(p->link_service);
+  *target_id = p->link_id;
+  return *target != nullptr;
+}
+
 ConfigResult BaseService::SetConfig(const char *id, const char *text) {
+  BaseService *target;
+  const char *target_id;
+  if (LinkOf(id, &target, &target_id))
+    return target->SetConfig(target_id, text);
+  return SetOwnConfig(id, text);
+}
+
+__attribute__((noinline)) ConfigResult
+BaseService::SetOwnConfig(const char *id, const char *text) {
   ConfigResult r;
   Lock();
   ConfigList list;
@@ -142,6 +195,16 @@ void BaseService::ResetToDefaults() {
 }
 
 bool BaseService::DefaultText(const char *id, char *buf, size_t size) {
+  BaseService *target;
+  const char *target_id;
+  if (LinkOf(id, &target, &target_id))
+    return target->DefaultText(target_id, buf, size);
+  return OwnDefaultText(id, buf, size);
+}
+
+__attribute__((noinline)) bool BaseService::OwnDefaultText(const char *id,
+                                                           char *buf,
+                                                           size_t size) {
   Lock();
   ConfigList list;
   Config(&list);

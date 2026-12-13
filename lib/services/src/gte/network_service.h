@@ -156,8 +156,9 @@ class NetworkService : public BaseService {
   uint32_t no_lease_since_ms_ = 0;
 
   NtpState ntp_state_ = NtpState::kIdle;
-  bool ntp_due_ = true;  // sync as soon as there is an address
-  bool ntp_ok_ = false;  // the last sync
+  bool ntp_due_ = true;          // sync as soon as there is an address
+  bool gnss_in_charge_ = false;  // at the last poll
+  bool ntp_ok_ = false;          // the last sync
   uint32_t ntp_done_ms_ = 0;
   uint32_t ntp_retry_ms_ = 0;
   uint32_t ntp_sent_ms_ = 0;

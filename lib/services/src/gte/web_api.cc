@@ -320,7 +320,7 @@ WebPiece WarningsPiece(WebCall *call, JsonWriter *w) {
     }
     const Warning &a = active[item++];
     char when[32];
-    TimeHelper::FormatMs(a.time_ms, when, sizeof(when));
+    time().FormatMs(a.time_ms, when, sizeof(when));
     w->Open('{');
     w->Member("code", static_cast<int64_t>(a.code));
     w->Member("message", a.message);

@@ -22,7 +22,7 @@ from lcd import (
     GREEN,
     ICON_WINDOW,
     LOGGING_ICON,
-    NTP_ICON,
+    CLOCK_ICON,
     ORANGE,
     PC_ICON,
     PROGRESS,
@@ -54,6 +54,7 @@ from net_common import Net, needs_network, start_net, wait_address, wait_for
 from storage_common import MIB, SD, USB, Vol, each_volume, erasable, storage
 from test_network import host_network_down
 from test_ntp import SYNC_RE, Server, sync
+from time_common import gnss
 from test_navigation import wait_real_key
 from test_storage_pc import set_configuration
 
@@ -336,16 +337,16 @@ def test_ntp_icon(scpi_board, uart, ntp_server):
     shows again after the next sync."""
     net = start_net(scpi_board, uart)
     time.sleep(1)
-    assert not read_state().icons[NTP_ICON].shown, "NTP before any sync"
+    assert not read_state().icons[CLOCK_ICON].shown, "NTP before any sync"
     sync(net, ntp_server)
-    st = wait_icon(NTP_ICON, True, WHITE)
-    assert st.icons[NTP_ICON].text == "NTP"
+    st = wait_icon(CLOCK_ICON, True, WHITE)
+    assert st.icons[CLOCK_ICON].text == "NTP"
     net.set("useNtp", "OFF")
-    wait_icon(NTP_ICON, False)
+    wait_icon(CLOCK_ICON, False)
     uart.clear()
     net.set("useNtp", "ON")
     uart.wait_for(SYNC_RE, 5)
-    wait_icon(NTP_ICON, True, WHITE)
+    wait_icon(CLOCK_ICON, True, WHITE)
 
 
 @needs_network
@@ -360,11 +361,11 @@ def test_ntp_icon_stale(scpi_board, uart, ntp_server):
     sync(net, ntp_server)
     synced = time.time()  # just after the sync: the hide is due by synced + 120 s
     ntp_server.reply = lambda packet: None
-    wait_icon(NTP_ICON, True, WHITE)
+    wait_icon(CLOCK_ICON, True, WHITE)
     time.sleep(max(0.0, synced + 118 - time.time()))
-    assert read_state().icons[NTP_ICON].shown, "gone before 2 min"
-    st = wait_icon(NTP_ICON, False, timeout=synced + 120 + ICON_S - time.time())
-    assert not st.icons[NTP_ICON].shown
+    assert read_state().icons[CLOCK_ICON].shown, "gone before 2 min"
+    st = wait_icon(CLOCK_ICON, False, timeout=synced + 120 + ICON_S - time.time())
+    assert not st.icons[CLOCK_ICON].shown
     net.usb.errors()  # NTP sync failed (203)
 
 
@@ -545,3 +546,22 @@ def test_manual_icon_window_looks_right(scpi_board, uart, ntp_server):
         s.ok(f"TEST:WARN:CLE {n}")
     bad = [k for k, v in verdicts.items() if v != 1]
     assert not bad, f"looked wrong: {bad}"
+
+
+def test_gnss_clock_icon(scpi_board, uart):
+    """Sets the time from the test Application's stand-in GNSS Receiver, then reports
+    GNSS lost: the clock slot shows the white satellite glyph within 0.5 s of the time
+    being set, and is gone within 0.5 s of the loss, with no NTP.
+
+    The clock slot shows GNSS as well as NTP from issue #88."""
+    s = scpi_board()
+    gnss(s)
+    st = wait_icon(CLOCK_ICON, True, WHITE)
+    assert st.icons[CLOCK_ICON].text == "", "a glyph, not text"
+    local_operation(s)
+    goto_page("Core")
+    gnss(s)  # not stale yet
+    st, snap = window_view("icon_gnss")
+    check_window(st, snap, "gnss")
+    s.ok("TEST:GNSS:LOST")
+    wait_icon(CLOCK_ICON, False)

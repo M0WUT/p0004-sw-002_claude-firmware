@@ -1,12 +1,12 @@
 /* The Icon Window's font (issue #71), made by scripts/icon_font.py: do not edit.
  * Font Awesome 5 Free from LVGL v9.6.0 (sha256 f4e42f6cd69e5dbdcccc0f2f5be136cebde0e427641e45403bf9173a92da95f4),
  * converted by lv_font_conv@1.5.3.
- * Glyphs: circle U+F111, desktop U+F108, network-wired U+F6FF, sd-card U+F7C2, usb U+F287, thermometer-full U+F2C7, exclamation-triangle U+F071.
+ * Glyphs: circle U+F111, desktop U+F108, network-wired U+F6FF, satellite U+F7BF, sd-card U+F7C2, usb U+F287, thermometer-full U+F2C7, exclamation-triangle U+F071.
  */
 /*******************************************************************************
  * Size: 12 px
  * Bpp: 4
- * Opts: --no-compress --no-prefilter --bpp 4 --size 12 --font FontAwesome5-Solid+Brands+Regular.woff -r 0xf111,0xf108,0xf6ff,0xf7c2,0xf287,0xf2c7,0xf071 --format lvgl --lv-font-name gte_icon_font_12 --force-fast-kern-format -o icon_font_12.c
+ * Opts: --no-compress --no-prefilter --bpp 4 --size 12 --font FontAwesome5-Solid+Brands+Regular.woff -r 0xf111,0xf108,0xf6ff,0xf7bf,0xf7c2,0xf287,0xf2c7,0xf071 --format lvgl --lv-font-name gte_icon_font_12 --force-fast-kern-format -o icon_font_12.c
  ******************************************************************************/
 
 #include <lvgl.h>
@@ -99,6 +99,19 @@ static LV_ATTRIBUTE_LARGE_CONST const uint8_t glyph_bitmap[] = {
     0xff, 0xf3, 0x7, 0x88, 0x85, 0x0, 0x5, 0x88,
     0x87, 0x0,
 
+    /* U+F7BF "" */
+    0x0, 0x0, 0x3, 0x70, 0x0, 0x0, 0x0, 0x0,
+    0x3, 0xfe, 0xa0, 0x5b, 0x20, 0x0, 0x3, 0xe7,
+    0x1d, 0xcf, 0xfe, 0x10, 0x0, 0xac, 0x0, 0x6f,
+    0xff, 0xe1, 0x0, 0x1, 0xda, 0x5f, 0xff, 0xf3,
+    0x0, 0x3, 0x44, 0xef, 0xff, 0xed, 0xa0, 0xd,
+    0xff, 0xff, 0xff, 0xe3, 0x1d, 0xa0, 0x3e, 0xff,
+    0xff, 0xfb, 0x0, 0xad, 0x0, 0x3e, 0xff, 0xf9,
+    0xda, 0xad, 0x10, 0x2, 0xbf, 0xff, 0xa1, 0xdd,
+    0x10, 0x0, 0x9b, 0x3e, 0xfb, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x3e, 0x70, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x21, 0x0, 0x0, 0x0,
+
     /* U+F7C2 "" */
     0x0, 0x17, 0x88, 0x87, 0x20, 0x2d, 0xff, 0xff,
     0xfd, 0x2e, 0xa0, 0xb3, 0x78, 0xfe, 0xfa, 0xb,
@@ -123,7 +136,8 @@ static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
     {.bitmap_index = 267, .adv_w = 240, .box_w = 16, .box_h = 11, .ofs_x = 0, .ofs_y = -1},
     {.bitmap_index = 355, .adv_w = 96, .box_w = 6, .box_h = 13, .ofs_x = 0, .ofs_y = -2},
     {.bitmap_index = 394, .adv_w = 240, .box_w = 15, .box_h = 13, .ofs_x = 0, .ofs_y = -2},
-    {.bitmap_index = 492, .adv_w = 144, .box_w = 9, .box_h = 13, .ofs_x = 0, .ofs_y = -2}
+    {.bitmap_index = 492, .adv_w = 192, .box_w = 13, .box_h = 13, .ofs_x = -1, .ofs_y = -2},
+    {.bitmap_index = 577, .adv_w = 144, .box_w = 9, .box_h = 13, .ofs_x = 0, .ofs_y = -2}
 };
 
 /*---------------------
@@ -131,7 +145,7 @@ static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
  *--------------------*/
 
 static const uint16_t unicode_list_0[] = {
-    0x0, 0x97, 0xa0, 0x216, 0x256, 0x68e, 0x751
+    0x0, 0x97, 0xa0, 0x216, 0x256, 0x68e, 0x74e, 0x751
 };
 
 /*Collect the unicode lists and glyph_id offsets*/
@@ -139,7 +153,7 @@ static const lv_font_fmt_txt_cmap_t cmaps[] =
 {
     {
         .range_start = 61553, .range_length = 1874, .glyph_id_start = 1,
-        .unicode_list = unicode_list_0, .glyph_id_ofs_list = NULL, .list_length = 7, .type = LV_FONT_FMT_TXT_CMAP_SPARSE_TINY
+        .unicode_list = unicode_list_0, .glyph_id_ofs_list = NULL, .list_length = 8, .type = LV_FONT_FMT_TXT_CMAP_SPARSE_TINY
     }
 };
 

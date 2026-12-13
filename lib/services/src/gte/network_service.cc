@@ -281,6 +281,10 @@ void NetworkService::PollNtp(uint32_t now) {
     ntp_due_ = true;
     if (!use) ClearWarning(kNtpFailed);
   }
+  // When GNSS stops being in charge, NTP takes over at once (issue #88).
+  const bool gnss = time().InCharge() == TimeSource::kGnss;
+  if (gnss_in_charge_ && !gnss) ntp_due_ = true;
+  gnss_in_charge_ = gnss;
   if (!use || !up_) return;
 
   if (ntp_state_ == NtpState::kIdle) {
@@ -377,7 +381,7 @@ void NetworkService::NtpSynced(uint32_t now, uint64_t epoch_ms) {
   ntp_ok_ = true;
   const int64_t step =
       static_cast<int64_t>(epoch_ms) - static_cast<int64_t>(time().NowMs());
-  const bool applied = time().SetTime(epoch_ms);
+  const SetTimeResult result = time().SetTime(epoch_ms, TimeSource::kNtp);
   Lock();
   ntp_synced_ = true;
   ntp_synced_ms_ = now;
@@ -391,8 +395,14 @@ void NetworkService::NtpSynced(uint32_t now, uint64_t epoch_ms) {
              static_cast<int32_t>(step / 86'400'000));
   else
     snprintf(by, sizeof(by), "%" PRId32 " ms", static_cast<int32_t>(step));
-  LogInfof("NTP sync with %s: %s %s", active_.ntp_server,
-           applied ? "clock corrected by" : "correction held back:", by);
+  if (result == SetTimeResult::kOutranked)
+    LogInfof("NTP sync with %s: not applied, %s is in charge",
+             active_.ntp_server, TimeSourceName(time().InCharge()));
+  else
+    LogInfof("NTP sync with %s: %s %s", active_.ntp_server,
+             result == SetTimeResult::kApplied ? "clock corrected by"
+                                               : "correction held back:",
+             by);
   ClearWarning(kNtpFailed);
 }
 
@@ -632,7 +642,7 @@ void NetworkService::GetStatus(StatusList *list) {
   ip("dnsAddress", "DNS server", dns_);
   list->Boolean("ntpSynced", "NTP synced", ntp_synced_);
   text[0] = 0;
-  if (ntp_synced_) TimeHelper::FormatMs(last_sync_ms_, text, sizeof(text));
+  if (ntp_synced_) time().FormatMs(last_sync_ms_, text, sizeof(text));
   list->Text("lastNtpSync", "Last NTP sync", ntp_synced_ ? text : "Never");
 }
 

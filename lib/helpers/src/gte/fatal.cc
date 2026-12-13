@@ -116,7 +116,7 @@ void Fatal(const char *source, const ErrorCode &code,
   StartClock();
 
   char ts[32];
-  TimeHelper::FormatMs(time().NowMs(), ts, sizeof(ts));
+  time().Format(ts, sizeof(ts));
   char line[256];
   LoggingHelper::FormatLine(line, sizeof(line), ts, source, LogLevel::kError,
                             code.code, code.message, supplementary);

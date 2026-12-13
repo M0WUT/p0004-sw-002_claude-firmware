@@ -24,6 +24,15 @@ static void CheckConfigCount(BaseService *s) {
   static ConfigList list;  // before the scheduler: off the main stack
   list.Clear();
   s->Config(&list);
+  for (size_t i = 0; i < list.count(); i++) {
+    const ConfigParam &p = list[i];
+    if (p.link_id && !p.value) {
+      char msg[80];
+      snprintf(msg, sizeof(msg), "%s's %s: no %s %s", s->name(), p.id,
+               ServiceName(p.link_service), p.link_id);
+      Fatal("ServiceHelper", errors::kLinkedConfigParamMissing, msg);
+    }
+  }
   if (list.declared() <= kMaxConfigParams) return;
   char msg[64];
   snprintf(msg, sizeof(msg), "%s declares %u, the limit is %u", s->name(),
@@ -36,9 +45,10 @@ void ServiceHelper::InitialiseAll(void (*before)(BaseService *)) {
   for (size_t i = 0; i < count_; i++) {
     if (before) before(services_[i]);
     services_[i]->RunInitialise();
-    // After Initialise(): a Service may declare parameters for what it found.
-    CheckConfigCount(services_[i]);
   }
+  // After Initialise(): a Service may declare parameters for what it found. And
+  // after every Service's: a Linked Config Parameter may be a later one's.
+  for (size_t i = 0; i < count_; i++) CheckConfigCount(services_[i]);
 }
 
 BaseService *ServiceHelper::Get(ServiceId id) {

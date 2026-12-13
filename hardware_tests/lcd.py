@@ -105,7 +105,7 @@ def _text(b: bytes, base: int, size: int, i: int = 0) -> str:
 # nine fixed slots left to right (application_page.h; ui_state.h's UiIconSlot).
 ICON_WINDOW = (150, 0, 320, 20)  # x0, y0, x1, y1 (exclusive)
 ICON_SLOT_WIDTHS = (26, 16, 16, 16, 24, 16, 16, 16, 24)
-REMOTE_ICON, LOGGING_ICON, PC_ICON, ETHERNET_ICON, NTP_ICON = range(5)
+REMOTE_ICON, LOGGING_ICON, PC_ICON, ETHERNET_ICON, CLOCK_ICON = range(5)
 SD_ICON, USB_ICON, TEMPERATURE_ICON, WARNINGS_ICON = range(5, 9)
 ICONS_OFFSET, ICON_SIZE = 3740, 12
 TITLE_WIDTH = 142  # Core's page titles, from x = 6

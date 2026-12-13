@@ -461,7 +461,7 @@ def test_warning_update_no_popup(lcd):
 def test_warnings_page_list(lcd):
     """Opens the Warnings page with none active, then one, then eight: it says "No
     active warnings" with no Edit; then it lists each Warning's code, message, text and
-    time since boot, offers Edit, and scrolls once the list is long."""
+    time of day, offers Edit, and scrolls once the list is long."""
     s = lcd()
     st = goto_page("Warnings")
     assert st.row_count == 0 and st.status_text == "No active warnings"

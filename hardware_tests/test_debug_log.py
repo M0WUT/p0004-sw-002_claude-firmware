@@ -130,7 +130,7 @@ def test_header(logging, spec):
         ("Instrument Board serial", "instrumentBoardSerial"),
     ]:
         assert log.value(key) == core(name)
-    assert re.fullmatch(r"1970-01-01T00:00:\d\d\.\d{3}", log.value("Start time"))
+    assert re.fullmatch(r"1970-01-01T00:00:\d\d\.\d{3}\+00:00", log.value("Start time"))
 
 
 def test_log_level(logging, uart):

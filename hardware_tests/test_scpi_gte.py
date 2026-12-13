@@ -28,10 +28,12 @@ def test_service_catalog(scpi):
 
 
 def test_parameter_catalog(scpi):
-    """Lists Config Parameters over SCPI (SYST:GTE:PAR:CAT?): CORE has "logLevel" and
-    "powerOnCount", the test Application has its nine in order, and an unknown Service
-    gets no reply and error -224."""
-    assert scpi.query('SYST:GTE:PAR:CAT? "CORE"') == '"logLevel","powerOnCount"'
+    """Lists Config Parameters over SCPI (SYST:GTE:PAR:CAT?): CORE has "logLevel",
+    "powerOnCount" and the Primary clock's two, the test Application has its nine in
+    order, and an unknown Service gets no reply and error -224."""
+    assert scpi.query('SYST:GTE:PAR:CAT? "CORE"') == (
+        '"logLevel","powerOnCount","primaryUtcOffset","primaryAutoBst"'
+    )
     assert scpi.query(f"SYST:GTE:PAR:CAT? {APP}") == (
         '"logLevel","count","gain","enabled","name","mode","password",'
         '"channels","address"'

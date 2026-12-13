@@ -102,12 +102,13 @@ constexpr IconSlot kIconSlots[kUiIcons] = {
     {16, "\xEF\x84\x91", false},  // circle: Application Logging
     {16, "\xEF\x84\x88", false},  // desktop: the PC
     {16, "\xEF\x9B\xBF", false},  // network-wired: Ethernet
-    {24, "NTP", true},            // the time is current
+    {24, "NTP", true},            // the clock is current: NTP or satellite
     {16, "\xEF\x9F\x82", false},  // sd-card
     {16, "\xEF\x8A\x87", false},  // usb: the USB stick
     {16, "\xEF\x8B\x87", false},  // thermometer-full (issue #52)
     {16 + kWarningCountW, "\xEF\x81\xB1", false},  // exclamation-triangle
 };
+constexpr char kSatellite[] = "\xEF\x9E\xBF";  // the clock slot, for GNSS
 constexpr int IconSlotsWidth() {
   int w = 0;
   for (const IconSlot &slot : kIconSlots) w += slot.width;
@@ -484,12 +485,12 @@ void UiService::BuildRows() {
     Warning w[kMaxWarnings];
     const size_t count = log().Warnings(w, kMaxWarnings);
     for (size_t i = 0; i < count; i++) {
-      const uint32_t t = static_cast<uint32_t>(w[i].time_ms / 1000);
+      const CivilTime t = time().PrimaryTime(w[i].time_ms);  // Primary clock
       snprintf(rows[n], sizeof(rows[0]), "%u %s%s%s\t%02u:%02u:%02u", w[i].code,
                w[i].message, *w[i].supplementary ? ": " : "",
-               w[i].supplementary, static_cast<unsigned>(t / 3600 % 100),
-               static_cast<unsigned>(t / 60 % 60),
-               static_cast<unsigned>(t % 60));
+               w[i].supplementary, static_cast<unsigned>(t.hour),
+               static_cast<unsigned>(t.minute),
+               static_cast<unsigned>(t.second));
       codes[n++] = w[i].code;
     }
     if (!count)
@@ -1080,7 +1081,10 @@ void UiService::Icons() {
   set(UiIconSlot::kLogging, storage_service().application_logging(), kIconRed);
   set(UiIconSlot::kPc, StorageService::PcConnected(), kIconWhite);
   set(UiIconSlot::kEthernet, network().Online(), kIconWhite);
-  set(UiIconSlot::kNtp, network().NtpCurrent(), kIconWhite, "NTP");
+  const TimeSource source = CurrentTimeSource();
+  // GNSS: the satellite glyph (text ""); NTP: the text (issue #88).
+  set(UiIconSlot::kClock, source != TimeSource::kNone, kIconWhite,
+      source == TimeSource::kGnss ? "" : "NTP");
   next[static_cast<size_t>(UiIconSlot::kSd)] =
       VolumeIcon(storage_service().volume(0).state());
   next[static_cast<size_t>(UiIconSlot::kUsbStick)] =
@@ -1096,6 +1100,13 @@ void UiService::Icons() {
     if (!memcmp(&icon, &icons_[i], sizeof(icon))) continue;
     lv_obj_set_style_text_color(icon_label_[i], lv_color_hex(icon.colour),
                                 LV_PART_MAIN);
+    if (i == static_cast<size_t>(UiIconSlot::kClock) && icon.shown) {
+      const bool satellite = !icon.text[0];
+      lv_obj_set_style_text_font(
+          icon_label_[i],
+          satellite ? &gte_icon_font_12 : &lv_font_montserrat_10, LV_PART_MAIN);
+      lv_label_set_text(icon_label_[i], satellite ? kSatellite : icon.text);
+    }
     Show(icon_box_[i], icon.shown != 0);
   }
   SetText(warning_count_,

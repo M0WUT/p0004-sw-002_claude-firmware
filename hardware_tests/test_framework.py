@@ -24,7 +24,7 @@ from test_scpi_diag import check_stacks
 pytestmark = [pytest.mark.hardware, pytest.mark.basic1]
 
 LOG_RE = re.compile(
-    r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3})\t\[([A-Za-z_]+)\]\s*\t"
+    r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d)\t\[([A-Za-z_]+)\]\s*\t"
     r"(DEBUG|INFO|WARNING|ERROR|CRITICAL)\t(\d*)\t(.*)$"
 )
 GPIOA_ODR = 0x58020014

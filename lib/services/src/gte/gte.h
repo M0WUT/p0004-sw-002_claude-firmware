@@ -10,6 +10,7 @@
 
 #include "gte/application_service.h"
 #include "gte/log_level.h"
+#include "gte/time_helper.h"
 
 namespace gte {
 
@@ -59,6 +60,12 @@ size_t AbortOperations(const char *source, const char *from);
 // Hold back clock corrections (while Application Logging is on, issue #30).
 // One that arrives meanwhile is applied when they are released.
 void HoldClockCorrections(bool on);
+
+// The source the clock is current from (issue #88): the one in charge
+// (TimeHelper::InCharge), except that NTP counts only while its last sync is
+// current (NtpCurrent). CORE's timeSource and the Icon Window's clock slot show
+// it.
+TimeSource CurrentTimeSource();
 
 // Restart now (reset reason: software), logging why.
 [[noreturn]] void Restart(const char *source, const char *why);

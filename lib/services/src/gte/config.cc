@@ -27,6 +27,13 @@ ConfigParam *ConfigList::Add(const char *id, const char *label, ParamType type,
   return p;
 }
 
+void ConfigList::Linked(const char *id, ServiceId service,
+                        const char *target_id) {
+  ConfigParam *p = Add(id, id, ParamType::kInteger, nullptr);
+  p->link_service = service;
+  p->link_id = target_id;
+}
+
 ConfigParam *ConfigList::Integer(const char *id, const char *label, int32_t *v,
                                  int32_t min, int32_t max, int32_t step,
                                  const char *unit) {

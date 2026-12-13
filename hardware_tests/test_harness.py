@@ -1327,6 +1327,7 @@ ICON_GLYPHS = {
     "circle": 0xF111,
     "desktop": 0xF108,
     "network-wired": 0xF6FF,
+    "satellite": 0xF7BF,
     "sd-card": 0xF7C2,
     "usb": 0xF287,
     "thermometer-full": 0xF2C7,
@@ -1335,7 +1336,7 @@ ICON_GLYPHS = {
 
 
 def test_icon_font_committed():
-    """Reads the committed icon font and its script: it holds exactly the seven Font
+    """Reads the committed icon font and its script: it holds exactly the eight Font
     Awesome 5 icons, at 12 px and 4 bpp, made by the pinned lv_font_conv from the Font
     Awesome file of the LVGL version in platformio.ini, and the UI Service draws each of
     them.

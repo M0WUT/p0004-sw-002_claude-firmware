@@ -18,9 +18,10 @@ Application Service, and what Core does for it. Terms are as in
 7. [SCPI](#scpi)
 8. [Web](#web)
 9. [Pending Operations](#pending-operations)
-10. [Logging](#logging)
-11. [Warnings and Fatal Errors](#warnings-and-fatal-errors)
-12. [Testing on hardware](#testing-on-hardware)
+10. [Time](#time)
+11. [Logging](#logging)
+12. [Warnings and Fatal Errors](#warnings-and-fatal-errors)
+13. [Testing on hardware](#testing-on-hardware)
 
 ## Overview
 
@@ -44,6 +45,23 @@ _To write:_ IO Board models and Instrument Boards; `AcceptedIoBoards()` and
 
 _To write:_ declaring them, types and limits, Apply Modes, Secret Config Parameters,
 defaults, and how they reach the LCD, the web page and SCPI (`SYST:GTE:PAR`).
+
+### Linked Config Parameters
+
+To offer a setting that belongs to another Service on your own pages, link it in
+`DeclareConfig()` rather than keeping a copy:
+
+```cpp
+list->Linked("clockOffset", gte::ServiceId::kCore, "primaryUtcOffset");
+list->Linked("clockAutoBst", gte::ServiceId::kCore, "primaryAutoBst");
+```
+
+It appears among your Service's parameters on the LCD, the web page and SCPI
+(`APPLication:` too), under your id with the other Service's label, limits and
+default. There is one value, kept by the Service it belongs to; every edit goes there
+and follows that Service's rules. Resetting your Service to its defaults leaves it
+alone, and Home Assistant shows it only under its own Service. Linking to a parameter
+that doesn't exist is a Fatal Error (41) at boot.
 
 ## Status Values
 
@@ -119,6 +137,34 @@ connections at once.
 
 _To write:_ beginning and ending a Pending Operation, how `*OPC?`, `*OPC` and `*WAI`
 wait for them, and writing a Teardown.
+
+## Time
+
+Core keeps UTC in `gte::time()` ([time_helper.h](lib/helpers/src/gte/time_helper.h)).
+Everything Core shows or records (log lines and files, Data files, Warnings, Status
+Values, FAT file times) is in the **Primary clock**'s time, set by CORE's
+`primaryUtcOffset` (hours, −12 to +14 in quarter hours) or, with `primaryAutoBst` on,
+GMT or BST by UK rules. Text timestamps carry their offset:
+`2027-07-01T14:00:00.000+01:00`.
+
+**Time sources.** NTP is Core's. An Application with a GNSS Receiver outranks it:
+
+- `time().SetTime(epoch_ms, TimeSource::kGnss)` sets the clock. Call it whenever the
+  receiver has the time; with PPS, call it on the edge with the whole second (it is
+  safe from an interrupt). GNSS stays in charge, and NTP is ignored, while it has set
+  the time within the last 10 s. While Application Logging is on, corrections are
+  held (`SetTimeResult::kHeld`) and applied when it stops.
+- `time().SourceLost(TimeSource::kGnss)` on losing the fix ends GNSS's charge at once;
+  either way, NTP then syncs straight away.
+- `time().InCharge()` says which source is in charge. CORE's `timeSource` Status Value
+  and the Icon Window's clock slot (NTP, or the satellite for GNSS) show the source
+  the clock is current from.
+
+**Showing times.** `time().Format()` and `time().FormatMs()` give Primary clock
+timestamps; `time().PrimaryTime(epoch_ms)` the date and time of day;
+`time().OffsetMinutes(epoch_ms)` and `time().PrimaryAutoBst()` the offset and whether it
+is Auto-BST's. A secondary clock of the Application's own can follow UK rules with
+`TimeHelper::UkOffsetMinutes(epoch_ms)` and be written with `TimeHelper::FormatAt()`.
 
 ## Logging
 

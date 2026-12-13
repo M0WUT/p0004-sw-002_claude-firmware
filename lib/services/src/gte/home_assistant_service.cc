@@ -495,7 +495,7 @@ bool HomeAssistantService::PublishService(uint32_t now, BaseService *s) {
         sv.Exact(v.state, sizeof(v.state));
     } else {
       const ConfigParam &p = config_list_[pass_value_ - statuses];
-      if (p.secret) continue;
+      if (p.secret || p.link_id) continue;  // Linked: under its own Service
       v.id = p.id;
       snprintf(v.name, sizeof(v.name), "%s · %s", s->DisplayName(), p.label);
       v.status = false;

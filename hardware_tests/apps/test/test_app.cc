@@ -41,6 +41,7 @@
 #include "gte/service_helper.h"
 #include "gte/storage_service.h"
 #include "gte/thermal_service.h"
+#include "gte/time_helper.h"
 #include "gte/ui_service.h"
 #include "gte/usb_host_service.h"
 #include "gte/watchdog.h"
@@ -377,6 +378,9 @@ class TestAux : public BaseService {
 #if TEST_CONFIG_VERSION >= 2
     l->Text("tag", "Tag", c_.tag, sizeof(c_.tag));
 #endif
+    // CORE's Primary clock, as a GNSS Application's page offers it (#88).
+    l->Linked("clockOffset", gte::ServiceId::kCore, "primaryUtcOffset");
+    l->Linked("clockAutoBst", gte::ServiceId::kCore, "primaryAutoBst");
   }
 
   int MigrateConfig(uint8_t from_version, const uint8_t *in, size_t in_size,
@@ -767,6 +771,21 @@ void HoldSet(gte::ScpiCall *c) {
   int32_t on;
   if (c->ExpectParams(1) && c->IntegerParam(0, 0, 1, &on))
     gte::HoldClockCorrections(on != 0);
+}
+
+// TEST:GNSS (issue #88): a stand-in GNSS Receiver, setting the time as a GNSS
+// Application does.
+void GnssSet(gte::ScpiCall *c) {
+  int32_t s, ms;
+  if (!c->ExpectParams(2) || !c->IntegerParam(0, 0, INT32_MAX, &s) ||
+      !c->IntegerParam(1, 0, 999, &ms))
+    return;
+  gte::time().SetTime(static_cast<uint64_t>(s) * 1000 + ms,
+                      gte::TimeSource::kGnss);
+}
+
+void GnssLost(gte::ScpiCall *c) {
+  if (c->ExpectParams(0)) gte::time().SourceLost(gte::TimeSource::kGnss);
 }
 
 // The test Warning numbered by parameter 0 (1-9), or nullptr (error added).
@@ -1576,6 +1595,26 @@ void TestApp::RegisterScpiCommands(gte::ScpiRegistry *r) {
    * group: Test Application
    */
   r->Register("TEST:HOLD", HoldSet);
+
+  /** @scpi
+   * command: TEST:GNSS
+   * form: set
+   * syntax: TEST:GNSS <s>,<ms>
+   * brief: Set the time as a GNSS Application does.
+   * param: s | integer 0-2147483647 | Seconds since 1970-01-01 UTC
+   * param: ms | integer 0-999 | Milliseconds
+   * group: Test Application
+   */
+  r->Register("TEST:GNSS", GnssSet);
+
+  /** @scpi
+   * command: TEST:GNSS:LOST
+   * form: set
+   * syntax: TEST:GNSS:LOST
+   * brief: Report the GNSS time lost, as on losing the fix.
+   * group: Test Application
+   */
+  r->Register("TEST:GNSS:LOST", GnssLost);
 
   /** @scpi
    * command: TEST:WAIT

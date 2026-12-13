@@ -4,12 +4,15 @@
 #include <STM32FreeRTOS.h>
 
 #include <cinttypes>
+#include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include "gte/board_helper.h"
 #include "gte/gte.h"
 #include "gte/heap.h"
 #include "gte/logging_helper.h"
+#include "gte/time_helper.h"
 
 namespace gte {
 
@@ -19,6 +22,7 @@ void CoreService::Initialise() {
     SaveConfig();
   }
   ScanBuses();
+  ApplyPrimaryClock();
 }
 
 void CoreService::ScanBuses() {
@@ -47,6 +51,54 @@ void CoreService::ScanBuses() {
 void CoreService::DeclareConfig(ConfigList *list) {
   list->Integer("powerOnCount", "Power-on count", &config_.power_on_count, 0,
                 INT32_MAX);
+  list->Number("primaryUtcOffset", "Primary clock UTC offset",
+               &config_.primary_utc_offset_h, -12, 14, 0.25F, 2, "h");
+  list->Boolean("primaryAutoBst", "Primary clock Auto-BST",
+                &config_.primary_auto_bst);
+}
+
+bool CoreService::ValidateConfigField(const char *id, const ConfigValue &v,
+                                      char *reason, size_t reason_size) {
+  (void)v;
+  if (!strcmp(id, "primaryUtcOffset") && config_.primary_auto_bst) {
+    snprintf(reason, reason_size, "Set by Auto-BST: turn primaryAutoBst off");
+    return false;
+  }
+  return true;
+}
+
+void CoreService::OnConfigChanged(const char *id) {
+  (void)id;
+  ApplyPrimaryClock();
+}
+
+void CoreService::ApplyPrimaryClock() {
+  Lock();
+  const int32_t minutes =
+      static_cast<int32_t>(lroundf(config_.primary_utc_offset_h * 60));
+  const bool auto_bst = config_.primary_auto_bst;
+  if (minutes != applied_offset_min_ || auto_bst != applied_auto_bst_) {
+    applied_offset_min_ = minutes;
+    applied_auto_bst_ = auto_bst;
+    ticked_ms_ = 0;  // set by hand, not a clock change
+  }
+  time().SetPrimaryClock(minutes, auto_bst);
+  Unlock();
+}
+
+void CoreService::NoteClockChange() {
+  Lock();
+  const uint64_t now = time().NowMs();
+  const int32_t offset = time().OffsetMinutes(now);
+  // Only as the clock runs through a change: not when it is set (a step of
+  // more than a few seconds), or when the settings change (ApplyPrimaryClock).
+  if (ticked_ms_ && offset != ticked_offset_min_ && time().PrimaryAutoBst() &&
+      now >= ticked_ms_ && now - ticked_ms_ < 5000)
+    LogInfof("Clocks changed to %s (UTC+%02d:00)", offset ? "BST" : "GMT",
+             static_cast<int>(offset / 60));
+  ticked_ms_ = now;
+  ticked_offset_min_ = offset;
+  Unlock();
 }
 
 void CoreService::GetStatus(StatusList *list) {
@@ -90,9 +142,27 @@ void CoreService::GetStatus(StatusList *list) {
                 static_cast<int64_t>(HeapLowest()), "B", DisplayHint::kBytes);
   list->Integer("activeWarnings", "Active Warnings",
                 static_cast<int64_t>(log().WarningCount()));
+
+  list->Text("timeSource", "Time source", TimeSourceName(CurrentTimeSource()));
+  char when[40];
+  const uint64_t last = time().LastSetMs();
+  if (last)
+    time().FormatMs(last, when, sizeof(when));
+  else
+    snprintf(when, sizeof(when), "Never");
+  list->Text("lastTimeSet", "Last time set", when);
+  // The Primary clock's offset in effect: "+01:00 (BST)", "-03:45".
+  const int32_t offset = time().OffsetMinutes(time().NowMs());
+  char zone[24];
+  TimeHelper::FormatOffset(offset, zone, 8);
+  if (time().PrimaryAutoBst())
+    snprintf(zone + 6, sizeof(zone) - 6, " (%s)", offset ? "BST" : "GMT");
+  list->Text("primaryOffset", "Primary clock offset", zone);
 }
 
 void CoreService::Tick() {
+  ApplyPrimaryClock();  // also after a reset to defaults
+  NoteClockChange();
   LogDebugf("Heartbeat: %u B heap free, %u Warnings active",
             static_cast<unsigned>(HeapFree()),
             static_cast<unsigned>(log().WarningCount()));

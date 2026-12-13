@@ -131,7 +131,7 @@ One of GTE Core's eight default colours for an Application's channels, traces or
 _Avoid_: palette, trace colour, series colour
 
 **Icon Window**:
-The 170 × 20 px rectangle at the top right of every page in the carousel, where Core draws its status icons in fixed slots (remote operation, Application Logging, the Connected PC, Ethernet, NTP, each Volume, the Warning temperature, Warnings). Application pages keep clear of it by convention, since it is drawn over them. It is not a full-width bar, and it has no clock.
+The 170 × 20 px rectangle at the top right of every page in the carousel, where Core draws its status icons in fixed slots (remote operation, Application Logging, the Connected PC, Ethernet, the **Time source**, each Volume, the Warning temperature, Warnings). Application pages keep clear of it by convention, since it is drawn over them. It is not a full-width bar, and it has no clock.
 _Avoid_: status bar, indicator, notification area
 
 **Helper**:
@@ -149,6 +149,10 @@ _Avoid_: setting, option, config field
 **Apply Mode**:
 How a change to a Config Parameter takes effect: **Live** (the Service uses the new value straight away) or **Reset** (the change is saved and takes effect after the device restarts).
 _Avoid_: update mode, reload type
+
+**Linked Config Parameter**:
+One Service's **Config Parameter** shown among another Service's too, such as CORE's **Primary clock** settings on an Application's page; it is one setting, kept and checked by the Service it belongs to.
+_Avoid_: alias, shortcut, mirrored setting
 
 **Secret Config Parameter**:
 A Config Parameter that can be set but never read back, such as a password.
@@ -193,6 +197,18 @@ _Avoid_: alert, notification, alarm
 **Error Code**:
 The stable number identifying a Warning or Fatal Error, together with its default message: 100 × (ServiceId + 1) plus a number unique within that Service, with the lowest range reserved for problems outside any Service.
 _Avoid_: fault code, error id, warning id
+
+**Time source**:
+Something that tells GTE the time, ranked by quality: a GNSS Receiver outranks NTP. The highest-ranked one that can currently tell the time is in charge, and the others' corrections are ignored.
+_Avoid_: clock source, reference, time server (for a GNSS Receiver)
+
+**Primary clock**:
+The time zone of every time GTE shows or records: UTC plus a fixed offset, or, under **Auto-BST**, UK time. An Instrument may show a secondary clock beside it, which is its own.
+_Avoid_: local time, wall clock, system time
+
+**Auto-BST**:
+The **Primary clock** setting under which GTE follows UK rules, GMT in winter and BST in summer, changing at 01:00 UTC on the last Sundays of March and October; while it is on, the fixed offset is not used.
+_Avoid_: DST, summer time, daylight saving
 
 **Status Value**:
 A read-only, live value a Service reports about itself, such as whether something is running.
