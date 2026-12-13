@@ -60,6 +60,17 @@ Key Legend, and Remote operation (Soft Keys other than Local are refused).
 _To write:_ registering commands through [scpi.h](lib/services/src/gte/scpi.h), errors,
 the one session shared by USB and TCP, and Remote operation.
 
+### The `APPLication` root
+
+**All of an Application's own SCPI commands sit under `APPLication:`** (short form
+`APPL`), the keyword GTE Core already uses for the Application in
+`SYSTem:GTE:APPLication:…`. For example, `APPL:GNSS:FIX?` or `APPL:FETC1:FREQ?`, never
+`GNSS:FIX?`. Core never uses that root, so an Application's commands can't collide with
+Core's, now or later. Document each command with a `/** @scpi */` block above its
+registration: the
+[SCPI manual generator](https://github.com/M0WUT/p0004-sw-003_scpi-manual-generator)
+builds the Instrument's manual from them and fails on any command outside this root.
+
 ### SCPI over TCP (port 5025)
 
 GTE has two SCPI sockets on TCP port 5025, and its Ethernet chip (W5500) has no listen
