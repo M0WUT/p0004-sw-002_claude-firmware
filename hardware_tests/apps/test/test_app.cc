@@ -481,6 +481,7 @@ struct AppConfigV1 {
   char password[17] = "hunter2";
   int32_t channels = 4;
   uint8_t address[4] = {192, 168, 1, 10};
+  lv_color_t colour = gte::ChannelColour(2);
 };
 struct AppConfigV2 : AppConfigV1 {
   int32_t offset = 7;
@@ -554,6 +555,7 @@ class TestApp : public ApplicationService {
     Secret(l->Text("password", "Password", c_.password, sizeof(c_.password)));
     ResetMode(l->Integer("channels", "Channels", &c_.channels, 1, 8, 1));
     l->Ip("address", "Address", c_.address);
+    l->Colour("colour", "Colour", &c_.colour);
 #if TEST_CONFIG_VERSION >= 2
     l->Integer("offset", "Offset", &c_.offset, 0, 1000, 1);
 #endif

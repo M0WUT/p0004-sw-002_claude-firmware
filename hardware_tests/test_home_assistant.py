@@ -518,6 +518,23 @@ def test_power_and_fan_icons(ha):
             assert e.config["icon"] == ICONS[unit], e.unique_id
 
 
+def test_colour_entity(ha):
+    """Sets the test Application's Colour to #123456 and connects: its entity is a
+    read-only sensor with the cog icon and state "#123456", and setting #3F51B5 over
+    SCPI publishes "#3F51B5".
+
+    Issue #90: a Colour Parameter goes to Home Assistant as its "#RRGGBB" text."""
+    ha.s.set_parameter(APP, "colour", '"#123456"')
+    ha.enable()
+    ha.connected()
+    e = ha.entity(APP, "colour")
+    assert (e.component, e.config["icon"]) == ("sensor", "mdi:cog")
+    assert "command_topic" not in e.config
+    assert ha.state(APP, "colour") == "#123456"
+    ha.s.set_parameter(APP, "colour", '"#3F51B5"')
+    ha.wait_state(APP, "colour", "#3F51B5")
+
+
 def test_states_match_scpi(ha):
     """With the temperature faked at 31.4 °C, connects and reads every entity's retained
     state: each is the value SCPI gives (temperatures in whole degrees, so 31, booleans

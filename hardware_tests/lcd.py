@@ -49,7 +49,15 @@ APP_PAGE, SERVICE_PAGE, WARNINGS_PAGE = 0, 1, 2
 BROWSE, SELECT, EDIT = 0, 1, 2
 NO_DIALOG, CONFIRM, PROGRESS, MESSAGE, RESTART = 0, 1, 2, 3, 4
 # The open editor's kind (ui_state.h, issue #51)
-NO_EDITOR, NUMBER_EDITOR, BOOLEAN_EDITOR, ENUM_EDITOR, TEXT_EDITOR, IP_EDITOR = range(6)
+(
+    NO_EDITOR,
+    NUMBER_EDITOR,
+    BOOLEAN_EDITOR,
+    ENUM_EDITOR,
+    TEXT_EDITOR,
+    IP_EDITOR,
+    COLOUR_EDITOR,
+) = range(7)
 
 # The editable character list (gte/editable_chars.h, issue #51 Q14), in order
 EDITABLE = (

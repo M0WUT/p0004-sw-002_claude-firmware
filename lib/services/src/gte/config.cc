@@ -1,7 +1,9 @@
 #include "gte/config.h"
 
+#include <lvgl.h>
 #include <strings.h>
 
+#include <cctype>
 #include <cerrno>
 #include <cinttypes>
 #include <cmath>
@@ -9,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "gte/display_service.h"
 #include "gte/editable_chars.h"
 
 namespace gte {
@@ -106,6 +109,9 @@ void ConfigParam::Format(char *buf, size_t size) const {
       snprintf(buf, size, "%u.%u.%u.%u", a[0], a[1], a[2], a[3]);
       break;
     }
+    case ParamType::kColour:
+      ColourText(*static_cast<const lv_color_t *>(value), buf, size);
+      break;
   }
 }
 
@@ -236,6 +242,18 @@ bool ParseConfigValue(const ConfigParam &p, const char *text, ConfigValue *out,
       out->ip[3] = d;
       return true;
     }
+    case ParamType::kColour: {
+      bool hex = text[0] == '#' && strlen(text) == 7;
+      for (int i = 1; hex && i < 7; i++)
+        hex = isxdigit(static_cast<unsigned char>(text[i]));
+      if (!hex) {
+        *kind = ConfigError::kNotAllowed;
+        snprintf(error, error_size, "Not a colour: #RRGGBB in hex");
+        return false;
+      }
+      out->colour = static_cast<uint32_t>(strtoul(text + 1, nullptr, 16));
+      return true;
+    }
   }
   snprintf(error, error_size, "Unknown type");
   return false;
@@ -260,6 +278,9 @@ void WriteConfigValue(const ConfigParam &p, const ConfigValue &v) {
       break;
     case ParamType::kIpAddress:
       memcpy(p.value, v.ip, 4);
+      break;
+    case ParamType::kColour:
+      *static_cast<lv_color_t *>(p.value) = lv_color_hex(v.colour);
       break;
   }
 }

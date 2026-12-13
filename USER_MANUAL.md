@@ -46,6 +46,29 @@ _To write:_ IO Board models and Instrument Boards; `AcceptedIoBoards()` and
 _To write:_ declaring them, types and limits, Apply Modes, Secret Config Parameters,
 defaults, and how they reach the LCD, the web page and SCPI (`SYST:GTE:PAR`).
 
+### Colour Parameters
+
+To let the user recolour a channel, trace or display, keep an `lv_color_t` in your
+config struct and declare it as a Colour Parameter. Give it a Channel Colour as its
+default:
+
+```cpp
+struct Config {
+  lv_color_t primary = gte::ChannelColour(1);
+};
+list->Colour("primaryColour", "Primary clock colour", &config_.primary);
+```
+
+It is stored as RGB. The default is the Channel Colour as it was when the firmware was
+built, so a saved colour doesn't change if a later firmware changes the Channel
+Colours. On the web page it is a colour picker with the eight Channel Colours as
+presets, named Colour 1 to Colour 8. On the LCD the user picks one of those eight,
+drawn as a swatch; a custom colour can only be set from the web page or SCPI, and
+shows on the LCD as "Custom", kept unless the user steps to a Channel Colour. SCPI
+reads and writes it as a quoted `"#RRGGBB"` (either case in, upper case out), and
+anything else gives -224. Home Assistant shows it as a read-only sensor whose state
+is the `#RRGGBB` text.
+
 ## Status Values
 
 _To write:_ declaring them, updating them, and where they show: LCD, web,

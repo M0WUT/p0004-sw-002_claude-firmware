@@ -18,6 +18,10 @@
 //  - Numbers and enums: UP DOWN Save Back. UP/DOWN step (a number by its
 //    step) and wrap at the ends; held, they repeat from 0.5 s, 10 a second.
 //  - Booleans: UP/DOWN toggle; Save Back.
+//  - Colours: UP/DOWN step through the eight Channel Colours (Colour 1 to 8,
+//    drawn as a swatch) and wrap; Save Back. A custom colour, set from the
+//    web or SCPI, can't be made here: it shows as "Custom", which Save keeps,
+//    until UP/DOWN moves to Colour 1/8 (issue #90).
 //  - Text: UP DOWN RIGHT Del. UP/DOWN cycle the highlighted character through
 //    the editable character list (editable_chars.h; a character not in it
 //    jumps to the start); RIGHT moves right, one past the end to extend the
@@ -175,7 +179,9 @@ class UiService : public BaseService {
     const char *label = "";
     const char *unit = "";
     // Numbers: the value is min + index * step (shown units); enums: names
-    // [index]; booleans: index 0/1. index wraps at count.
+    // [index]; booleans: index 0/1; colours: Channel Colour index + 1, or -1
+    // for the custom colour in text ("Custom" until UP or DOWN). index wraps
+    // at count.
     bool integer = false;
     double min = 0, step = 1;
     uint8_t decimals = 0;

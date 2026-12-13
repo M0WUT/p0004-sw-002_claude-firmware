@@ -332,12 +332,16 @@ void ParameterSet(ScpiCall *c) {
   if (l != Limit::kNone) {
     if (!LimitText(c, s, *p, l, value, sizeof(value))) return;
   } else {
-    // Text must be a quoted string; nothing else may be (an IP address may be
-    // either).
-    const bool text = p->type == ParamType::kText;
+    // Text and colours must be quoted strings; nothing else may be (an IP
+    // address may be either).
+    const bool text =
+        p->type == ParamType::kText || p->type == ParamType::kColour;
     if (c->quoted(2) != text && p->type != ParamType::kIpAddress) {
       c->Error(scpi_errors::kDataTypeError,
-               text ? "Text must be a quoted string" : "Must not be quoted");
+               !text ? "Must not be quoted"
+               : p->type == ParamType::kText
+                   ? "Text must be a quoted string"
+                   : "A colour must be a quoted string");
       return;
     }
     snprintf(value, sizeof(value), "%s", c->param(2));
@@ -380,7 +384,7 @@ void ParameterQuery(ScpiCall *c) {
   if (!s->CurrentText(p->id, value, sizeof(value))) return;
   if (p->type == ParamType::kBoolean) {
     c->out()->print(strcmp(value, "ON") ? "0" : "1");
-  } else if (p->type == ParamType::kText) {
+  } else if (p->type == ParamType::kText || p->type == ParamType::kColour) {
     c->PrintQuoted(value);
   } else {
     c->out()->print(value);
@@ -950,10 +954,10 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * form: set
    * syntax: SYSTem:GTE:PARameter "<service>","<parameter>",<value>|MIN|MAX|DEF
    * brief: Set a Config Parameter.
-   * details: Runs the same checks as the web page and the front panel, then saves to EEPROM. Live parameters take effect at once; Reset parameters after SYSTem:REBoot. Errors: -224 for an unknown Service or parameter, an enumeration name that isn't allowed, a value off the parameter's step, or MIN/MAX/DEF on a non-numeric parameter; -104 for a value of the wrong type (text must be quoted, nothing else may be); -222 for a value out of range or text that is too long; -221 when the Service's own rule refuses it, with the reason after a semicolon.
+   * details: Runs the same checks as the web page and the front panel, then saves to EEPROM. Live parameters take effect at once; Reset parameters after SYSTem:REBoot. Errors: -224 for an unknown Service or parameter, an enumeration name that isn't allowed, a colour that isn't "#RRGGBB" in hex, a value off the parameter's step, or MIN/MAX/DEF on a non-numeric parameter; -104 for a value of the wrong type (text and colours must be quoted, nothing else may be); -222 for a value out of range or text that is too long; -221 when the Service's own rule refuses it, with the reason after a semicolon.
    * param: service | string | Service name
    * param: parameter | string | Config Parameter id
-   * param: value | number, boolean (ON/OFF/1/0), enumeration name (unquoted), IP address or quoted string | New value, or MIN, MAX or DEF for numeric parameters
+   * param: value | number, boolean (ON/OFF/1/0), enumeration name (unquoted), IP address, quoted colour ("#RRGGBB", either case) or quoted string | New value, or MIN, MAX or DEF for numeric parameters
    * errors: -224, -222, -221, -104
    * group: Generic settings and status
    * example: SYST:GTE:PAR "CORE","logLevel",DEBUG | Sets the CORE Service's Log level to DEBUG, so its debug messages are printed and saved too.
@@ -968,7 +972,7 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * details: Secret Config Parameters (e.g. passwords) cannot be read and return -221. MIN, MAX and DEF are for numeric parameters only (-224 otherwise).
    * param: service | string | Service name
    * param: parameter | string | Config Parameter id
-   * response: The value; booleans as 1 or 0, enumerations as their name (unquoted), IP addresses unquoted, text as a quoted string
+   * response: The value; booleans as 1 or 0, enumerations as their name (unquoted), IP addresses unquoted, colours as a quoted "#RRGGBB" in upper case, text as a quoted string
    * errors: -224, -221
    * group: Generic settings and status
    * example: SYST:GTE:PAR? "CORE","logLevel" | INFO | The CORE Service's Log level is INFO.

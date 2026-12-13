@@ -55,6 +55,11 @@
         e.value = p.value;
         return e;
       }
+      case "colour": {
+        const e = el("input", {type: "color"});
+        e.value = p.value.toLowerCase();  // the picker takes lower case only
+        return e;
+      }
       case "integer":
       case "float": {
         // step="any": the Instrument checks the step, and says why.
@@ -75,6 +80,20 @@
     }
   }
 
+  // A Colour Parameter's presets: the eight Channel Colours, named Colour 1 to
+  // Colour 8. Choosing one sets the picker; Update saves it.
+  function swatches(input) {
+    return el("span", {class: "swatches"}, ...Array.from({length: 8}, (_, i) => {
+      const colour = GTE.channelColour(i + 1);
+      const name = `Colour ${i + 1}`;
+      return el("button", {
+        class: "swatch", type: "button", title: name, "aria-label": name,
+        style: `background:${colour}`,
+        onclick: () => { input.value = colour; },
+      });
+    }));
+  }
+
   function limits(p) {
     const parts = [];
     if (p.type === "integer" || p.type === "float") {
@@ -93,7 +112,7 @@
     const input = editor(p);
     input.setAttribute("aria-label", p.label);
     const note = el("span", {class: "note"});
-    const update = el("button", {}, "Update");
+    const update = el("button", {class: "update"}, "Update");
     update.addEventListener("click", () => act(async () => {
       if (!input.checkValidity()) {
         input.reportValidity();
@@ -121,7 +140,9 @@
     }, note));
     return el("tr", {"data-id": p.id},
         el("td", {class: "label"}, p.label, el("span", {class: "limits"}, limits(p))),
-        current, el("td", {class: "new"}, input, note), el("td", {}, update));
+        current,
+        el("td", {class: "new"}, input, ...(p.type === "colour" ? [swatches(input)] : []), note),
+        el("td", {}, update));
   }
 
   function configColumn(service) {

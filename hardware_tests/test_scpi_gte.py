@@ -29,14 +29,14 @@ def test_service_catalog(scpi):
 
 def test_parameter_catalog(scpi):
     """Lists Config Parameters over SCPI (SYST:GTE:PAR:CAT?): CORE has "logLevel",
-    "powerOnCount" and the Primary clock's two, the test Application has its nine in
+    "powerOnCount" and the Primary clock's two, the test Application has its ten in
     order, and an unknown Service gets no reply and error -224."""
     assert scpi.query('SYST:GTE:PAR:CAT? "CORE"') == (
         '"logLevel","powerOnCount","primaryUtcOffset","primaryAutoBst"'
     )
     assert scpi.query(f"SYST:GTE:PAR:CAT? {APP}") == (
         '"logLevel","count","gain","enabled","name","mode","password",'
-        '"channels","address"'
+        '"channels","address","colour"'
     )
     scpi.write('SYST:GTE:PAR:CAT? "NOPE"')
     assert scpi.no_reply()
@@ -46,14 +46,16 @@ def test_parameter_catalog(scpi):
 def test_parameter_read(scpi):
     """Reads one test Application Config Parameter of each type over SCPI, and the
     minimum, maximum and default of the numeric ones: each reads its default (count 10,
-    gain 1.5, enabled 1, name "GTE", mode SLOW, address 192.168.1.10; count 0 to 100,
-    gain 0.0 to 10.0), and CORE's logLevel reads INFO."""
+    gain 1.5, enabled 1, name "GTE", mode SLOW, address 192.168.1.10, colour
+    "#03A9F4", Channel Colour 2; count 0 to 100, gain 0.0 to 10.0), and CORE's logLevel
+    reads INFO."""
     assert par(scpi, "count") == "10"
     assert par(scpi, "gain") == "1.5"
     assert par(scpi, "enabled") == "1"
     assert par(scpi, "name") == '"GTE"'
     assert par(scpi, "mode") == "SLOW"
     assert par(scpi, "address") == "192.168.1.10"
+    assert par(scpi, "colour") == '"#03A9F4"'
     assert [par(scpi, "count", f",{x}") for x in ("MIN", "MAX", "DEF")] == [
         "0",
         "100",
@@ -70,7 +72,8 @@ def test_parameter_read(scpi):
 def test_parameter_set(scpi, uart):
     """Sets test Application Config Parameters over SCPI: a valid value applies at once
     (its side effect logged on the UART), choices take any case, booleans take ON, OFF,
-    1 and 0, numbers take MIN, MAX and DEF, and an IP address is accepted."""
+    1 and 0, numbers take MIN, MAX and DEF, an IP address is accepted, and a colour
+    "#3f51b5" in lower case reads back "#3F51B5"."""
     scpi.ok(f'SYST:GTE:PAR {APP},"count",20')
     uart.wait_for(r"\[APPLICATION_TEST\].*Config count = 20: accepted", 2)
     uart.wait_for(r"\[APPLICATION_TEST\].*Side effect for count", 2)
@@ -85,6 +88,8 @@ def test_parameter_set(scpi, uart):
         assert par(scpi, "count") == want, value
     scpi.ok(f'SYST:GTE:PAR {APP},"address",10.0.0.2')
     assert par(scpi, "address") == "10.0.0.2"
+    scpi.ok(f'SYST:GTE:PAR {APP},"colour","#3f51b5"')
+    assert par(scpi, "colour") == '"#3F51B5"'
 
 
 @pytest.mark.parametrize(
@@ -141,6 +146,67 @@ def test_parameter_errors(scpi, name, value, code, info):
     if info:
         assert err[1].endswith(f"; {info}"), err
     assert {p: par(scpi, p) for p in values} == values
+
+
+def colour_refused(scpi, value: str, code: int = -224):
+    """Sets the test Application's colour to `value`: refused with `code`, and the
+    colour unchanged."""
+    before = par(scpi, "colour")
+    scpi.write(f'SYST:GTE:PAR {APP},"colour",{value}')
+    err = scpi.expect_error(code)
+    if code == -224:
+        assert err[1].endswith("; Not a colour: #RRGGBB in hex"), err
+    assert par(scpi, "colour") == before
+
+
+@pytest.mark.parametrize(
+    "value",
+    ['"#E1970Z"', '"#G1970C"', '"#E1 70C"', '"#-1970C"', '"#E197.C"'],
+    ids=["z", "g", "space", "minus", "point"],
+)
+def test_colour_invalid_characters(scpi, value):
+    """Sets the test Application's colour Config Parameter over SCPI to a quoted string
+    of the right shape, # and six characters, one of which isn't a hex digit: it gives
+    -224 "Not a colour: #RRGGBB in hex" and the colour doesn't change.
+
+    | Case | Value sent | The character that isn't hex |
+    |---|---|---|
+    | z | "#E1970Z" | Z, last |
+    | g | "#G1970C" | G, first |
+    | space | "#E1 70C" | a space |
+    | minus | "#-1970C" | a minus sign |
+    | point | "#E197.C" | a full stop |
+
+    Issue #90 asked for this explicitly: a colour checked only as text would take
+    "#E1970Z"."""
+    colour_refused(scpi, value)
+
+
+@pytest.mark.parametrize(
+    "value, code",
+    [
+        ('"#FFF"', -224),
+        ('"#E1970C0"', -224),
+        ('"E1970C"', -224),
+        ('"orange"', -224),
+        ('""', -224),
+        ("ORANGE", -104),
+    ],
+    ids=["short", "long", "no-hash", "name", "empty", "unquoted"],
+)
+def test_colour_wrong_format(scpi, value, code):
+    """Sets the test Application's colour Config Parameter over SCPI to something that
+    isn't "#RRGGBB": it gives the error below and the colour doesn't change.
+
+    | Case | Value sent | Error | Why it is bad |
+    |---|---|---|---|
+    | short | "#FFF" | -224 | three hex digits, not six |
+    | long | "#E1970C0" | -224 | seven hex digits |
+    | no-hash | "E1970C" | -224 | no # |
+    | name | "orange" | -224 | a colour name, not hex |
+    | empty | "" | -224 | nothing |
+    | unquoted | ORANGE | -104 | a colour must be quoted, as text is |"""
+    colour_refused(scpi, value, code)
 
 
 def test_unknown_service(scpi):

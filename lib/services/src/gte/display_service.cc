@@ -32,6 +32,10 @@ lv_color_t ChannelColour(int channel) {
   return lv_color_hex(kChannels[i]);
 }
 
+void ColourText(lv_color_t c, char *buf, size_t size) {
+  snprintf(buf, size, "#%02X%02X%02X", c.red, c.green, c.blue);
+}
+
 namespace {
 
 // sw-001's panel settings: the controller is 240 x 320 portrait; this 170-line

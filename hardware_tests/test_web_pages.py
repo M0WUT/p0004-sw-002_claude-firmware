@@ -172,7 +172,7 @@ class Browser:
         e.send_keys(text)
 
     def update(self, name: str):
-        self.click(self.row(name) + " button")
+        self.click(self.row(name) + " button.update")
 
 
 @pytest.fixture
@@ -297,6 +297,44 @@ def test_edit_chosen(page):
     page.update("mode")
     page.wait_text(page.row("mode") + " .current", "^FAST$")
     assert page.web.usb.parameter(APP, "mode") == "FAST"
+
+
+def test_edit_colour(page):
+    """Chooses the swatch Colour 8 beside the test Application's Colour picker in
+    /config and presses Update: the swatches are Colour 1 to Colour 8, and SCPI reads
+    and the page shows #3F51B5.
+
+    The swatches are the Channel Colours (issue #90)."""
+    page.open_config(APP_TAB)
+    row = page.row("colour")
+    assert page.one(row + " input").get_attribute("type") == "color"
+    swatches = page.all(row + " .swatch")
+    assert [s.get_attribute("title") for s in swatches] == [
+        f"Colour {n}" for n in range(1, 9)
+    ]
+    swatches[7].click()
+    page.update("colour")
+    page.wait_text(row + " .current", "^#3F51B5$")
+    assert page.web.usb.parameter(APP, "colour") == '"#3F51B5"'
+
+
+def test_edit_colour_custom(page):
+    """Picks a colour that isn't a Channel Colour, #123456, in the test Application's
+    Colour picker in /config and presses Update: SCPI reads "#123456" and the page shows
+    it as current.
+
+    The browser's own colour dialog can't be driven, so the test sets the picker's value
+    as the dialog would, firing its input event."""
+    page.open_config(APP_TAB)
+    row = page.row("colour")
+    page.d.execute_script(
+        "const e = arguments[0]; e.value = '#123456';"
+        "e.dispatchEvent(new Event('input', {bubbles: true}))",
+        page.one(row + " input"),
+    )
+    page.update("colour")
+    page.wait_text(row + " .current", "^#123456$")
+    assert page.web.usb.parameter(APP, "colour") == '"#123456"'
 
 
 def test_current_follows_scpi(page):

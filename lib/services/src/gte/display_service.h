@@ -84,5 +84,7 @@ lv_color_t ColourRed();         // Fatal Errors
 // numbers outside 1 to 8 wrap round (9 is 1, 0 is 8).
 constexpr int kChannelColourCount = 8;
 lv_color_t ChannelColour(int channel);
+// "#RRGGBB" (upper case), as a Colour Parameter is written (issue #90).
+void ColourText(lv_color_t c, char *buf, size_t size);
 
 }  // namespace gte

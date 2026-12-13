@@ -150,6 +150,10 @@ _Avoid_: setting, option, config field
 How a change to a Config Parameter takes effect: **Live** (the Service uses the new value straight away) or **Reset** (the change is saved and takes effect after the device restarts).
 _Avoid_: update mode, reload type
 
+**Colour Parameter**:
+A **Config Parameter** holding a colour, stored as RGB and written `#RRGGBB`. Its default is usually a **Channel Colour**. The web page offers a colour picker with the eight Channel Colours as presets, named Colour 1 to Colour 8; the LCD offers only those eight; SCPI and Home Assistant use the `#RRGGBB` text.
+_Avoid_: RGB parameter, colour setting, hex colour
+
 **Secret Config Parameter**:
 A Config Parameter that can be set but never read back, such as a password.
 _Avoid_: hidden field, private setting

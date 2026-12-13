@@ -15,7 +15,8 @@ enum class ParamType : uint8_t {
   kBoolean,
   kText,
   kEnum,
-  kIpAddress
+  kIpAddress,
+  kColour  // RGB, "#RRGGBB" as text (issue #90)
 };
 enum class ApplyMode : uint8_t { kLive, kReset };
 
@@ -30,7 +31,7 @@ struct ConfigParam {
   const char *label = nullptr;
   ParamType type = ParamType::kInteger;
   void *value = nullptr;  // int32_t / float / bool / char[text_capacity] /
-                          // uint8_t / uint8_t[4]
+                          // uint8_t / uint8_t[4] / lv_color_t
   double min = 0, max = 0, step = 0;  // Float: in shown units (see scale)
   // Float only: shown and entered as value * scale + offset, but stored, and
   // handed to validate_config_field, as is (a temperature kept in °C and
@@ -59,6 +60,7 @@ struct ConfigValue {
   bool boolean = false;
   uint8_t enum_index = 0;
   uint8_t ip[4] = {};
+  uint32_t colour = 0;  // 0xRRGGBB
   char text[kConfigValueText] = {};
 };
 
@@ -76,6 +78,15 @@ class ConfigList {
   ConfigParam *Enumeration(const char *id, const char *label, uint8_t *v,
                            const char *const *names, uint8_t count);
   ConfigParam *Ip(const char *id, const char *label, uint8_t *v);
+  // A Colour Parameter: v is an lv_color_t, stored as RGB. Its default is
+  // whatever the struct starts with, typically a Channel Colour:
+  // lv_color_t colour = ChannelColour(2). A template only so that this header
+  // needn't include LVGL, which the drivers and helpers libraries don't see.
+  template <typename LvColor>
+  ConfigParam *Colour(const char *id, const char *label, LvColor *v) {
+    static_assert(sizeof(LvColor) == 3, "a Colour Parameter is an lv_color_t");
+    return Add(id, label, ParamType::kColour, v);
+  }
 
   size_t count() const { return count_; }
   size_t declared() const { return declared_; }  // kept or not
@@ -113,7 +124,7 @@ enum class ConfigError : uint8_t {
   kRange,       // outside min-max
   kStep,        // not on the step
   kTooLong,     // text longer than its capacity
-  kNotAllowed,  // not one of an enumeration's names
+  kNotAllowed,  // not one of an enumeration's names, or not "#RRGGBB"
   kRefused,     // the Service's own rule (validate_config_field)
 };
 

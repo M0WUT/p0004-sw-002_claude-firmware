@@ -75,6 +75,8 @@ const char *TypeName(ParamType t) {
       return "enum";
     case ParamType::kIpAddress:
       return "ip";
+    case ParamType::kColour:
+      return "colour";
   }
   return "?";
 }

@@ -817,6 +817,18 @@ void UiService::OpenEditor() {
       for (int32_t i = 0; i < c.enum_count; i++)
         if (!strcmp(now, c.enum_names[i])) e.index = i;
       break;
+    case ParamType::kColour:
+      // The Channel Colours only; a custom colour is kept as "Custom".
+      e.kind = UiEditor::kColour;
+      e.count = kChannelColourCount;
+      e.index = -1;
+      snprintf(e.text, sizeof(e.text), "%s", now);
+      for (int32_t i = 0; i < e.count; i++) {
+        char hex[8];
+        ColourText(ChannelColour(i + 1), hex, sizeof(hex));
+        if (!strcmp(now, hex)) e.index = i;
+      }
+      break;
     case ParamType::kText:
     case ParamType::kIpAddress:
       e.kind = c.type == ParamType::kText ? UiEditor::kText : UiEditor::kIp;
@@ -832,7 +844,10 @@ void UiService::OpenEditor() {
 void UiService::EditStep(int dir) {
   Editor &e = editor_;
   if (!e.text_like()) {
-    e.index = (e.index + dir + e.count) % e.count;  // wraps (#51 Q8)
+    if (e.index < 0)  // a custom colour: to Colour 1 or 8
+      e.index = dir > 0 ? 0 : e.count - 1;
+    else
+      e.index = (e.index + dir + e.count) % e.count;  // wraps (#51 Q8)
     return;
   }
   const char *chars = e.kind == UiEditor::kIp ? kIpChars : kEditableChars;
@@ -883,6 +898,12 @@ void UiService::EditorValue(char *buf, size_t size) const {
     case UiEditor::kEnum:
       snprintf(buf, size, "%s", e.names ? e.names[e.index] : "");
       return;
+    case UiEditor::kColour:
+      if (e.index < 0)
+        snprintf(buf, size, "%s", e.text);  // the custom colour, kept
+      else
+        ColourText(ChannelColour(e.index + 1), buf, size);
+      return;
     case UiEditor::kText:
     case UiEditor::kIp:
       snprintf(buf, size, "%s", e.text);
@@ -910,6 +931,29 @@ void UiService::EditSave() {
 
 void UiService::DrawEditor() {
   const Editor &e = editor_;
+  // The box is the text editor's highlighted character, or a colour's swatch.
+  if (e.kind == UiEditor::kColour) {
+    constexpr int32_t kSwatchW = 40, kSwatchH = 24;
+    const bool custom = e.index < 0;
+    const lv_color_t c = custom ? lv_color_hex(static_cast<uint32_t>(
+                                      strtoul(e.text + 1, nullptr, 16)))
+                                : ChannelColour(e.index + 1);
+    lv_obj_set_style_bg_color(edit_cursor_box_, c, LV_PART_MAIN);
+    lv_obj_set_size(edit_cursor_box_, kSwatchW, kSwatchH);
+    char name[16];
+    if (custom)
+      snprintf(name, sizeof(name), "  Custom");
+    else
+      snprintf(name, sizeof(name), "  Colour %d",
+               static_cast<int>(e.index + 1));
+    SetText(edit_before_, "");
+    SetText(edit_cursor_, "");
+    SetText(edit_after_, name);
+    Show(edit_cursor_box_, true);
+    return;
+  }
+  lv_obj_set_style_bg_color(edit_cursor_box_, ColourOrange(), LV_PART_MAIN);
+  lv_obj_set_size(edit_cursor_box_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   if (e.text_like()) {
     const size_t len = strlen(e.text);
     char before[kConfigValueText], at[2] = " ";

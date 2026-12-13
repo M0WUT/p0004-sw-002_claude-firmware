@@ -85,7 +85,8 @@ def test_services_complete(web):
 
 def test_parameter_description(web):
     """Reads the test Application's Config Parameters through the web API: one of each
-    type (integer, float, boolean, text, choice, IP address, Reset-mode and secret) is
+    type (integer, float, boolean, text, choice, IP address, colour, Reset-mode and
+    secret) is
     described in full, with its label, limits, step, unit and default value."""
     config = {p["id"]: p for p in web.http.service(APP)["config"]}
     assert config["count"] == {
@@ -119,6 +120,13 @@ def test_parameter_description(web):
         "ip",
         "192.168.1.10",
     )
+    assert config["colour"] == {
+        "id": "colour",
+        "label": "Colour",
+        "type": "colour",
+        "apply": "live",
+        "value": "#03A9F4",
+    }
     assert config["channels"]["apply"] == "reset"
     assert (config["password"]["secret"], config["password"]["set"]) == (True, True)
 
@@ -299,6 +307,7 @@ def test_system(web):
         ("name", "Web name", "Web name", "Web name"),
         ("mode", "FAST", "FAST", "FAST"),
         ("address", "10.1.2.3", "10.1.2.3", "10.1.2.3"),
+        ("colour", "#3f51b5", "#3F51B5", "#3F51B5"),
     ],
     ids=[
         "count-number",
@@ -310,6 +319,7 @@ def test_system(web):
         "name",
         "mode",
         "address",
+        "colour",
     ],
 )
 def test_config_set(web, uart, name, value, scpi, reply):
@@ -329,6 +339,7 @@ def test_config_set(web, uart, name, value, scpi, reply):
     | name | name (text) | "Web name" | Web name | "Web name" |
     | mode | mode (choice) | "FAST" | FAST | "FAST" |
     | address | address (IP address) | "10.1.2.3" | 10.1.2.3 | "10.1.2.3" |
+    | colour | colour (colour) | "#3f51b5" | #3F51B5 | "#3F51B5" |
     """
     uart.clear()
     r = web.http.set(APP_ID, name, value)
@@ -354,6 +365,7 @@ def test_config_persists(scpi_board, uart):
         "name": ("kept", '"kept"'),
         "mode": ("FAST", "FAST"),
         "address": ("10.1.2.3", "10.1.2.3"),
+        "colour": ("#795548", '"#795548"'),
     }
     for name, (value, _) in values.items():
         assert w.http.set(APP_ID, name, value).status == 200, name
@@ -377,6 +389,8 @@ def test_config_persists(scpi_board, uart):
         ("name", "x" * 200, "Longer than 16 characters"),
         ("mode", "BOGUS", "Not one of the allowed values"),
         ("address", "1.2.3", "Not an IPv4 address"),
+        ("colour", "#E1970Z", "Not a colour: #RRGGBB in hex"),
+        ("colour", "orange", "Not a colour: #RRGGBB in hex"),
     ],
     ids=[
         "count-high",
@@ -391,6 +405,8 @@ def test_config_persists(scpi_board, uart):
         "name-200",
         "mode-bad",
         "address-short",
+        "colour-z",
+        "colour-name",
     ],
 )
 def test_config_refused(web, name, value, reason):
@@ -412,6 +428,8 @@ def test_config_refused(web, name, value, reason):
     | name-200 | name | 200 letters | Longer than 16 characters | a much longer text |
     | mode-bad | mode | "BOGUS" | Not one of the allowed values | not OFF, SLOW, FAST |
     | address-short | address | "1.2.3" | Not an IPv4 address | only three numbers |
+    | colour-z | colour | "#E1970Z" | Not a colour: #RRGGBB in hex | Z isn't hex |
+    | colour-name | colour | "orange" | Not a colour: #RRGGBB in hex | a name, not hex |
     """
     names = quoted(web.usb.query(f'SYST:GTE:PAR:CAT? "{APP}"'))
     names.remove("password")

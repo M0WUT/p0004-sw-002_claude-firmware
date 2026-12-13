@@ -37,6 +37,7 @@ enum class UiEditor : uint32_t {
   kEnum = 3,
   kText = 4,
   kIp = 5,
+  kColour = 6,  // the Channel Colours (issue #90)
 };
 // What stands over the page and takes every key (issue #47).
 enum class UiDialog : uint32_t {

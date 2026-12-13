@@ -10,6 +10,9 @@ path as the web page and SCPI (range, step, validate_config_field, Live/Reset).
   declared step) and wrap at the ends; held, they repeat after 0.5 s, 10 steps a
   second.
 - Booleans: UP and DOWN toggle; Save, Back.
+- Colours: UP and DOWN step through the eight Channel Colours, Colour 1 to Colour
+  8, drawn as a swatch; Save, Back. A custom colour (set from the web or SCPI) can't
+  be made on the LCD: it shows as "Custom" until UP or DOWN (issue #90).
 - Text: UP DOWN RIGHT Del. UP and DOWN cycle the highlighted character through the
   editable character list; RIGHT moves right, one past the end to extend the text,
   and wraps; Del deletes. Hold RIGHT 2 s to Save, Del 2 s to go Back. IPv4
@@ -30,6 +33,8 @@ import pytest
 from conftest import APP, TEST_ENV
 from lcd import (
     BOOLEAN_EDITOR,
+    CHANNEL_COLOURS,
+    COLOUR_EDITOR,
     DOWN,
     EDIT,
     EDITABLE,
@@ -205,6 +210,51 @@ def test_enum_editor(lcd):
     assert seen == ["SLOW", "FAST", "OFF", "FAST"]
     press(3)
     assert s.parameter(APP, "mode") == "FAST"
+
+
+def test_colour_editor(lcd):
+    """Sets Colour to Channel Colour 4 (#E91E63) and edits it on the LCD: the editor
+    opens on Colour 4, drawn as a pink swatch; UP and DOWN step through the eight
+    Channel Colours, wrapping at the ends, and Save stores Colour 8 (#3F51B5)."""
+    s = lcd()
+    s.set_parameter(APP, "colour", '"#E91E63"')
+    st = open_editor("Colour")
+    assert (st.edit_kind, st.edit_text) == (COLOUR_EDITOR, "#E91E63")
+    assert st.legend == [UP, DOWN, "Save", "Back"]
+    snap = snapshot("colour_editor")
+    assert snap.count(CHANNEL_COLOURS[3], 0, 30, 320, 130) > 100, "no swatch"
+    seen = []
+    for key in [1, 1, 1, 1, 1, 2]:
+        press(key)
+        seen.append(read_state().edit_text)
+    want = [f"#{CHANNEL_COLOURS[i]:06X}" for i in (4, 5, 6, 7, 0, 7)]
+    assert seen == want
+    press(3)
+    assert s.parameter(APP, "colour") == '"#3F51B5"'
+
+
+def test_colour_editor_custom(lcd):
+    """Sets Colour to #123456, which isn't a Channel Colour, and opens its editor on the
+    LCD: it shows "Custom" with a #123456 swatch, and Save keeps #123456; opened again,
+    UP goes to Colour 1 and DOWN to Colour 8, and Back keeps #123456."""
+    s = lcd()
+    s.set_parameter(APP, "colour", '"#123456"')
+    st = open_editor("Colour")
+    assert (st.edit_kind, st.edit_text) == (COLOUR_EDITOR, "#123456")
+    snap = snapshot("colour_editor_custom")
+    assert snap.count(0x123456, 0, 30, 320, 130) > 100, "no custom swatch"
+    press(3)  # Save
+    assert s.parameter(APP, "colour") == '"#123456"'
+    open_editor("Colour")
+    press(1)
+    assert read_state().edit_text == "#E1970C"
+    press(4)  # Back
+    open_editor("Colour")
+    press(2)
+    assert read_state().edit_text == "#3F51B5"
+    press(4)
+    assert read_state().mode == SELECT
+    assert s.parameter(APP, "colour") == '"#123456"'
 
 
 # ------------------------------------------------------------------- the text
