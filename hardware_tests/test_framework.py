@@ -43,8 +43,8 @@ def log_lines(uart):
 
 def ts_ms(ts: str) -> int:
     """Milliseconds since 1970-01-01T00:00:00.000 for a timestamp from the first day
-    after boot."""
-    m = re.match(r"1970-01-01T(\d\d):(\d\d):(\d\d)\.(\d{3})$", ts)
+    after boot, in UTC (the Primary clock at its default offset)."""
+    m = re.match(r"1970-01-01T(\d\d):(\d\d):(\d\d)\.(\d{3})\+00:00$", ts)
     assert m, f"unexpected timestamp {ts}"
     h, mi, s, ms = map(int, m.groups())
     return ((h * 60 + mi) * 60 + s) * 1000 + ms

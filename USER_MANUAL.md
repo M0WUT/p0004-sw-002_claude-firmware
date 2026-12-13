@@ -46,23 +46,6 @@ _To write:_ IO Board models and Instrument Boards; `AcceptedIoBoards()` and
 _To write:_ declaring them, types and limits, Apply Modes, Secret Config Parameters,
 defaults, and how they reach the LCD, the web page and SCPI (`SYST:GTE:PAR`).
 
-### Linked Config Parameters
-
-To offer a setting that belongs to another Service on your own pages, link it in
-`DeclareConfig()` rather than keeping a copy:
-
-```cpp
-list->Linked("clockOffset", gte::ServiceId::kCore, "primaryUtcOffset");
-list->Linked("clockAutoBst", gte::ServiceId::kCore, "primaryAutoBst");
-```
-
-It appears among your Service's parameters on the LCD, the web page and SCPI
-(`APPLication:` too), under your id with the other Service's label, limits and
-default. There is one value, kept by the Service it belongs to; every edit goes there
-and follows that Service's rules. Resetting your Service to its defaults leaves it
-alone, and Home Assistant shows it only under its own Service. Linking to a parameter
-that doesn't exist is a Fatal Error (41) at boot.
-
 ## Status Values
 
 _To write:_ declaring them, updating them, and where they show: LCD, web,

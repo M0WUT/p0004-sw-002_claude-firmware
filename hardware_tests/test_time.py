@@ -159,37 +159,3 @@ def test_negative_offset_before_time_set(scpi_diag, uart):
     s.set_parameter("CORE", "primaryUtcOffset", "-3.75")
     stamp = last_stamp(s, uart)
     assert stamp.startswith("1969-12-31T20:1") and stamp.endswith("-03:45"), stamp
-
-
-def test_linked_parameters(scpi):
-    """Sets and reads the Primary clock's settings over SCPI through both CORE and
-    TEST_AUX's links to them: they are one value with CORE's limits and rules, and
-    resetting TEST_AUX's defaults leaves them alone.
-
-    TEST_AUX links CORE's primaryUtcOffset and primaryAutoBst as clockOffset and
-    clockAutoBst; Linked Config Parameters are from issue #88."""
-    s = scpi
-
-    def core(id: str) -> str:
-        return s.parameter("CORE", id)
-
-    def aux(id: str) -> str:
-        return s.parameter("TEST_AUX", id)
-
-    cat = s.query('SYST:GTE:PAR:CAT? "TEST_AUX"')
-    assert cat.endswith('"clockOffset","clockAutoBst"'), cat
-    s.set_parameter("TEST_AUX", "clockOffset", "5.5")
-    assert float(core("primaryUtcOffset")) == 5.5
-    s.set_parameter("CORE", "primaryUtcOffset", "2")
-    assert float(aux("clockOffset")) == 2
-    assert s.query('SYST:GTE:PAR? "TEST_AUX","clockOffset",MAX') == s.query(
-        'SYST:GTE:PAR? "CORE","primaryUtcOffset",MAX'
-    )
-    assert float(s.query('SYST:GTE:PAR? "TEST_AUX","clockOffset",DEF')) == 0
-    s.set_parameter("TEST_AUX", "clockAutoBst", "ON")
-    assert core("primaryAutoBst") == "1"
-    s.write('SYST:GTE:PAR "TEST_AUX","clockOffset",3')
-    assert len(s.errors()) == 1, "refused by CORE while Auto-BST is on"
-    assert float(aux("clockOffset")) == 2
-    s.ok('SYST:GTE:PAR:DEF "TEST_AUX"')
-    assert (float(core("primaryUtcOffset")), core("primaryAutoBst")) == (2, "1")

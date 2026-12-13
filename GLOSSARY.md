@@ -150,10 +150,6 @@ _Avoid_: setting, option, config field
 How a change to a Config Parameter takes effect: **Live** (the Service uses the new value straight away) or **Reset** (the change is saved and takes effect after the device restarts).
 _Avoid_: update mode, reload type
 
-**Linked Config Parameter**:
-One Service's **Config Parameter** shown among another Service's too, such as CORE's **Primary clock** settings on an Application's page; it is one setting, kept and checked by the Service it belongs to.
-_Avoid_: alias, shortcut, mirrored setting
-
 **Secret Config Parameter**:
 A Config Parameter that can be set but never read back, such as a password.
 _Avoid_: hidden field, private setting

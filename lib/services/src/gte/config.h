@@ -7,8 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "gte/service_id.h"
-
 namespace gte {
 
 enum class ParamType : uint8_t {
@@ -45,10 +43,6 @@ struct ConfigParam {
   const char *const *enum_names = nullptr;
   uint8_t enum_count = 0;
   size_t text_capacity = 0;  // Text: buffer size including the terminator
-  // A Linked Config Parameter (issue #88): another Service's, shown here too.
-  // Everything but the id is that one's; edits go to it.
-  ServiceId link_service = ServiceId::kCore;
-  const char *link_id = nullptr;  // its id there; nullptr if not linked
 
   void Format(char *buf, size_t size)
       const;  // current value as text (secrets: real value)
@@ -82,12 +76,6 @@ class ConfigList {
   ConfigParam *Enumeration(const char *id, const char *label, uint8_t *v,
                            const char *const *names, uint8_t count);
   ConfigParam *Ip(const char *id, const char *label, uint8_t *v);
-  // Show another Service's Config Parameter among this one's, as `id` (issue
-  // #88): an Application's page can offer CORE's Primary clock settings. It
-  // keeps one value, in `service`, whose rules apply to every edit. Home
-  // Assistant shows it only under `service`. It must exist (a Fatal Error at
-  // boot), and must not be a Linked one itself.
-  void Linked(const char *id, ServiceId service, const char *target_id);
 
   size_t count() const { return count_; }
   size_t declared() const { return declared_; }  // kept or not
@@ -98,12 +86,6 @@ class ConfigList {
   const ConfigParam *Find(const char *id) const;
 
  private:
-  friend class BaseService;  // resolves Linked Config Parameters
-  ConfigParam &at(size_t i) { return params_[i]; }
-  void Truncate(size_t count, size_t declared) {
-    count_ = count;
-    declared_ = declared;
-  }
   ConfigParam *Add(const char *id, const char *label, ParamType type,
                    void *value);
   ConfigParam params_[kMaxConfigParams];

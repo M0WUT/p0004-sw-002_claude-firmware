@@ -451,22 +451,6 @@ def test_config_reset_mode(web, uart):
     assert web.usb.query("SYST:GTE:RES:REQ?") == "1"
 
 
-def test_config_linked(web):
-    """Reads TEST_AUX through the web API, where clockOffset links CORE's
-    primaryUtcOffset, and sets it there to 5.5 h: it has CORE's label, the reply is
-    "Applied" with 5.5, and CORE's own parameter reads 5.5 over SCPI.
-
-    Linked Config Parameters are from issue #88."""
-    aux = web.http.service("TEST_AUX")
-    config = {p["id"]: p for p in aux["config"]}
-    assert config["clockOffset"]["label"] == "Primary clock UTC offset"
-    assert config["clockAutoBst"]["label"] == "Primary clock Auto-BST"
-    r = web.http.set(aux["service"], "clockOffset", 5.5)
-    assert r.status == 200
-    assert (r.json()["message"], r.json()["value"]) == ("Applied", 5.5)
-    assert float(par(web, "primaryUtcOffset", "CORE")) == 5.5
-
-
 def test_config_from_both(web):
     """Sets one text Config Parameter 200 times through the web API and 200 times over
     SCPI, alternating, while a second web client keeps reading it: every value read is

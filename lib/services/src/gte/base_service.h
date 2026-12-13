@@ -154,11 +154,6 @@ class BaseService {
 
  private:
   void LogAt(LogLevel level, const char *msg);
-  // Linked Config Parameters (issue #88).
-  void ResolveLinks(ConfigList *list, size_t first);
-  bool LinkOf(const char *id, BaseService **target, const char **target_id);
-  ConfigResult SetOwnConfig(const char *id, const char *text);
-  bool OwnDefaultText(const char *id, char *buf, size_t size);
   void PrintConfig();
   void LoadConfig();
   uint8_t *defaults_ = nullptr;

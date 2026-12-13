@@ -378,9 +378,6 @@ class TestAux : public BaseService {
 #if TEST_CONFIG_VERSION >= 2
     l->Text("tag", "Tag", c_.tag, sizeof(c_.tag));
 #endif
-    // CORE's Primary clock, as a GNSS Application's page offers it (#88).
-    l->Linked("clockOffset", gte::ServiceId::kCore, "primaryUtcOffset");
-    l->Linked("clockAutoBst", gte::ServiceId::kCore, "primaryAutoBst");
   }
 
   int MigrateConfig(uint8_t from_version, const uint8_t *in, size_t in_size,
