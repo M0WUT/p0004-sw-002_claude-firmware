@@ -535,6 +535,18 @@ void ScpiService::PollTcp(size_t i, uint32_t now) {
   }
   if (state == State::kBusy) return;
   if (!mine) {
+    // The session's client may have closed since its socket was looked at this
+    // Tick and connected again here at once (issue #85): end that session
+    // first. One whose client has gone isn't a reason to refuse: if it can't
+    // end yet (Local waits, or more input is left than one poll reads), this
+    // connection waits for a later Tick.
+    if (owner_ == Owner::kTcp) {
+      PollTcp(tcp_index_, now);
+      if (owner_ == Owner::kTcp &&
+          network().GetTcpState(NetworkService::kScpiSockets[tcp_index_]) ==
+              State::kPeerClosed)
+        return;
+    }
     char peer[16];
     network().TcpPeer(socket, peer, sizeof(peer));
     if (owner_ != Owner::kNone) {

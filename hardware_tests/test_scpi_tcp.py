@@ -6,6 +6,7 @@ import time
 import pytest
 import pyvisa
 
+from conftest import ScpiError
 from net_common import (
     SCPI_PORT,
     Net,
@@ -102,12 +103,26 @@ def test_tcp_half_close(net):
 
 
 def test_tcp_reconnect(net):
-    """Opens 50 TCP connections, each straight after the last closes, sending *OPC? on
-    each: none is refused, every one answers, and no errors are left in the queue."""
-    for _ in range(50):
+    """Opens 1,000 TCP connections, each straight after the last closes, sending *OPC?
+    on each: none is refused, every one answers, the board doesn't miss a watchdog
+    check-in, and no errors are left in the queue.
+
+    Issue #85: a client's FIN and its next connection could both arrive between the
+    board's looks at its two SCPI sockets, so the new one was refused while the old
+    session waited to be released. It hit one connection in a few hundred, so 50 rarely
+    did. The 1,000 take about 14 s, which also covers the second fault found there:
+    logging each session spun on the UART at SCPI's priority, and after about 2 s of
+    reconnects the watchdog reset the board. (The uart fixture fails a watchdog miss.)
+    """
+    for i in range(1000):
         c = TcpScpi(net.ip)
-        assert c.query("*OPC?") == "1"
-        c.close()
+        try:
+            reply = c.query("*OPC?")
+        except ScpiError as e:
+            pytest.fail(f"connection {i}: {e}")
+        finally:
+            c.close()
+        assert reply == "1", f"connection {i}"
     c = TcpScpi(net.ip)
     assert c.errors() == []
     c.close()

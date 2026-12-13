@@ -20,6 +20,35 @@ void LedSet(bool red, bool green, bool blue) {
   digitalWrite(GTE_PIN_LED_BLUE, blue ? LOW : HIGH);
 }
 
+namespace {
+
+// Write to the debug UART, sleeping while its buffer is full. At 115200 baud a
+// line takes about 5 ms, and Serial.write spins until the 64-byte buffer has
+// room, at the priority of the task logging: SCPI logging a session for each
+// of a client's back-to-back reconnects kept every priority-1 task off the CPU
+// long enough for watchdog misses and a reset (issue #85). Spins as before
+// while the scheduler isn't running (boot, a Fatal Error) or in an interrupt.
+void UartPrint(const char *text) {
+  size_t left = strlen(text);
+  while (left) {
+    size_t room = static_cast<size_t>(Serial.availableForWrite());
+    if (!room) {
+      if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING &&
+          __get_IPSR() == 0) {
+        vTaskDelay(1);
+        continue;
+      }
+      room = 1;  // Serial.write waits for it
+    }
+    const size_t n = left < room ? left : room;
+    Serial.write(text, n);
+    text += n;
+    left -= n;
+  }
+}
+
+}  // namespace
+
 void LoggingHelper::Begin(TimeHelper *time) {
   time_ = time;
   mutex_ = xSemaphoreCreateRecursiveMutex();
@@ -68,9 +97,9 @@ void LoggingHelper::Log(const char *source, LogLevel level, uint16_t code,
   if (sink_)
     sink_(sink_context_, ts, source, level, code, message, supplementary);
   const char *c = colours[static_cast<uint8_t>(level)];
-  Serial.print(c);
-  Serial.print(line);
-  Serial.print(*c ? "\x1b[0m\r\n" : "\r\n");
+  UartPrint(c);
+  UartPrint(line);
+  UartPrint(*c ? "\x1b[0m\r\n" : "\r\n");
   Unlock();
 }
 
