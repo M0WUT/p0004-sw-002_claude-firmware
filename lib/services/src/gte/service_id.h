@@ -21,11 +21,11 @@ enum class ServiceId : uint8_t {
   kScpi = 10,
   kHomeAssistant = 11,
   kApplicationExample = 12,
-  kApplicationTest = 13,  // hardware_tests/apps/test only
-  kTestAux = 14,          // hardware_tests/apps/test only
-  kTestBig = 15,          // hardware_tests/apps/test only
-  kOssLicences = 16,      // open source licences (issue #55)
-  kTestParams = 17,       // hardware_tests/apps/test only
+  kApplicationTest = 13,          // hardware_tests/apps/test only
+  kTestAux = 14,                  // hardware_tests/apps/test only
+  kTestBig = 15,                  // hardware_tests/apps/test only
+  kOssLicences = 16,              // open source licences (issue #55)
+  kTestParams = 17,               // hardware_tests/apps/test only
   kApplicationGnssSplitter = 18,  // GTE GPS Splitter (p0004-sw-004)
 };
 
@@ -35,7 +35,8 @@ const char *ServiceName(ServiceId id);
 // SYSTem:GTE:OSSlicences:STATus:LABel?. The upper-case start is the short form,
 // so it must differ from every other keyword's (see scpi_parser.h). Every
 // Instrument's Application is "APPLication", which is also the root of every
-// SCPI command the Application registers (USER_MANUAL.md, "The APPLication root").
+// SCPI command the Application registers (USER_MANUAL.md, "The APPLication
+// root").
 const char *ServiceKeyword(ServiceId id);
 
 }  // namespace gte
