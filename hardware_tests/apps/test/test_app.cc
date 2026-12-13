@@ -193,10 +193,12 @@ static void FatalInFlush() {
 }
 
 // The Application pages: a counter, and Soft Keys that count their presses.
+// Page B also shows the Channel Colours.
 class TestPage : public gte::ApplicationPage {
  public:
-  TestPage(const char *title, const char *k2, const char *k3, const char *k4)
-      : title_(title), keys_{k2, k3, k4} {}
+  TestPage(const char *title, const char *k2, const char *k3, const char *k4,
+           bool swatches = false)
+      : title_(title), keys_{k2, k3, k4}, swatches_(swatches) {}
   const char *Title() const override { return title_; }
   void Create(lv_obj_t *screen) override {
     lv_obj_t *t = lv_label_create(screen);
@@ -214,6 +216,19 @@ class TestPage : public gte::ApplicationPage {
     lv_obj_set_pos(corner, gte::kIconWindowX, gte::kIconWindowY);
     lv_obj_set_style_bg_color(corner, lv_color_hex(0xFF00FF), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(corner, LV_OPA_COVER, LV_PART_MAIN);
+    // A swatch of each Channel Colour, Channel -1 to 9, 24 x 24 px from
+    // (6, 90), 28 px apart (test_display.py::test_channel_colours).
+    if (swatches_) {
+      for (int channel = -1; channel <= 9; channel++) {
+        lv_obj_t *swatch = lv_obj_create(screen);
+        lv_obj_remove_style_all(swatch);
+        lv_obj_set_size(swatch, 24, 24);
+        lv_obj_set_pos(swatch, 6 + 28 * (channel + 1), 90);
+        lv_obj_set_style_bg_color(swatch, gte::ChannelColour(channel),
+                                  LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(swatch, LV_OPA_COVER, LV_PART_MAIN);
+      }
+    }
     Refresh();
   }
   void Refresh() override {
@@ -233,6 +248,7 @@ class TestPage : public gte::ApplicationPage {
  private:
   const char *title_;
   const char *keys_[3];
+  bool swatches_;
   volatile uint32_t presses_[3] = {};
   lv_obj_t *value_ = nullptr;
   int32_t shown_ = 0;
@@ -240,7 +256,8 @@ class TestPage : public gte::ApplicationPage {
 };
 
 static TestPage g_page_a("Test page A", "Log", "Count+", nullptr);
-static TestPage g_page_b("Test page B", "Hello", nullptr, "Mark");
+static TestPage g_page_b("Test page B", "Hello", nullptr, "Mark",
+                         /*swatches=*/true);
 
 #ifndef TEST_CONFIG_VERSION
 #define TEST_CONFIG_VERSION 1

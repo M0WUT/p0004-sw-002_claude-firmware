@@ -21,6 +21,16 @@ lv_color_t ColourOrange() { return lv_color_hex(0xE1970C); }
 lv_color_t ColourAmber() { return lv_palette_main(LV_PALETTE_AMBER); }
 lv_color_t ColourRed() { return lv_palette_main(LV_PALETTE_RED); }
 
+lv_color_t ChannelColour(int channel) {
+  static constexpr lv_palette_t kChannels2To8[kChannelColourCount - 1] = {
+      LV_PALETTE_LIGHT_GREEN, LV_PALETTE_LIGHT_BLUE, LV_PALETTE_PINK,
+      LV_PALETTE_YELLOW,      LV_PALETTE_PURPLE,     LV_PALETTE_BROWN,
+      LV_PALETTE_INDIGO};
+  int i = (channel - 1) % kChannelColourCount;  // 0 to 7, wrapping both ways
+  if (i < 0) i += kChannelColourCount;
+  return i == 0 ? ColourOrange() : lv_palette_main(kChannels2To8[i - 1]);
+}
+
 namespace {
 
 // sw-001's panel settings: the controller is 240 x 320 portrait; this 170-line

@@ -1,7 +1,8 @@
 // The standard top bar, and the JSON API, for every page an Instrument serves
 // (issue #35). An Application's page includes it with
 //   <script src="/gte.js"></script>
-// and calls GTE.bar() once. See GTE.api() for the API.
+// and calls GTE.bar() once. See GTE.api() for the API, and GTE.channelColour()
+// for the Channel Colours.
 "use strict";
 
 var GTE = (() => {
@@ -105,6 +106,18 @@ var GTE = (() => {
 .gte-banner button{margin-left:12px;padding:4px 12px}
 .gte-bar [hidden],.gte-banner[hidden],.gte-banner [hidden]{display:none}`;
 
+  // The Channel Colours (issue #89), the LCD's: Channel 1 to 8. Each is also
+  // the CSS variable --gte-channel-<n>, set on every page that loads this file.
+  const CHANNEL_COLOURS = ["#e1970c", "#8bc34a", "#03a9f4", "#e91e63",
+                           "#ffeb3b", "#9c27b0", "#795548", "#3f51b5"];
+  // Any Channel may be used; numbers outside 1 to 8 wrap round (9 is 1, 0 is 8).
+  function channelColour(channel) {
+    const n = CHANNEL_COLOURS.length;
+    return CHANNEL_COLOURS[(((channel - 1) % n) + n) % n];
+  }
+  document.head.append(el("style", {}, `:root{${CHANNEL_COLOURS.map(
+      (c, i) => `--gte-channel-${i + 1}:${c}`).join(";")}}`));
+
   const listeners = [];
 
   // Called with each /api/summary, about once a second.
@@ -188,5 +201,6 @@ var GTE = (() => {
     });
   }
 
-  return {api, ApiError, bar, el, goToLogin, onSummary, poll, reboot, sleep};
+  return {api, ApiError, bar, channelColour, el, goToLogin, onSummary, poll, reboot,
+          sleep};
 })();

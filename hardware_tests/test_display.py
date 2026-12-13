@@ -31,6 +31,7 @@ from conftest import (
 from lcd import (
     AMBER,
     BACKGROUND,
+    CHANNEL_COLOURS,
     FACTORY_RESET,
     FATAL,
     GREEN,
@@ -256,6 +257,24 @@ def test_colours(lcd):
         y0 = 22 + 18 * i
         assert snap.count(WHITE, 0, y0, 320, y0 + 18) > 20, f"row {i} not white"
         assert snap.count(ORANGE, 0, y0, 320, y0 + 18) == 0, f"row {i} has orange"
+
+
+# Test page B's Channel Colour swatches: ChannelColour(n) for n = -1 to 9, each
+# 24 x 24 px, left to right from (6, 90), 28 px apart.
+SWATCH_CHANNELS = range(-1, 10)
+
+
+def test_channel_colours(lcd):
+    """Snapshots Test page B, which draws the Channel Colours of Channels -1 to 9:
+    1 to 8 are orange, light green, light blue, pink, yellow, purple, brown and indigo,
+    and the rest wrap round (0 is 8, 9 is 1)."""
+    lcd()
+    goto_page("Test page B")
+    snap = snapshot("channel_colours")
+    for i, channel in enumerate(SWATCH_CHANNELS):
+        want = CHANNEL_COLOURS[(channel - 1) % 8]
+        got = snap.at(18 + 28 * i, 102)
+        assert got == rgb565(want), f"Channel {channel}: {got:#06x}, not {want:#08x}"
 
 
 def assert_no_icons(st, snap=None) -> None:

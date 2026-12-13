@@ -126,6 +126,10 @@ _Avoid_: Instrument Service, custom service, instrument-specific service
 One of the Application's own LCD screens, showing whatever the Instrument needs (a voltage reading, say). An Application registers any number, including none; they come first in the page carousel, before one page per Service and the Warnings page. Not the Application Service's page, which lists its Config Parameters and Status Values like any other Service's.
 _Avoid_: Home screen, Application screen
 
+**Channel Colour**:
+One of GTE Core's eight default colours for an Application's channels, traces or series, the same on the LCD and the web pages: Channel 1 is M0WUT orange, then light green, light blue, pink, yellow, purple, brown and indigo. An Application may use any of them, in any order (one that uses orange as its accent can start at Channel 2); numbers outside 1 to 8 wrap round (9 is Channel 1, 0 is Channel 8).
+_Avoid_: palette, trace colour, series colour
+
 **Icon Window**:
 The 170 × 20 px rectangle at the top right of every page in the carousel, where Core draws its status icons in fixed slots (remote operation, Application Logging, the Connected PC, Ethernet, NTP, each Volume, the Warning temperature, Warnings). Application pages keep clear of it by convention, since it is drawn over them. It is not a full-width bar, and it has no clock.
 _Avoid_: status bar, indicator, notification area

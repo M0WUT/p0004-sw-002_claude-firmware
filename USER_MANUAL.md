@@ -55,6 +55,33 @@ _To write:_ declaring them, updating them, and where they show: LCD, web,
 _To write:_ registering Application pages, keeping clear of the Icon Window, the Soft
 Key Legend, and Remote operation (Soft Keys other than Local are refused).
 
+### Channel Colours
+
+Colour each of the Instrument's channels, traces or series with its Channel Colour, so
+that every GTE Instrument looks alike and an Application's web page matches its LCD
+page:
+
+| Channel | Colour | |
+|---|---|---|
+| 1 | M0WUT orange | `#e1970c` |
+| 2 | light green | `#8bc34a` |
+| 3 | light blue | `#03a9f4` |
+| 4 | pink | `#e91e63` |
+| 5 | yellow | `#ffeb3b` |
+| 6 | purple | `#9c27b0` |
+| 7 | brown | `#795548` |
+| 8 | indigo | `#3f51b5` |
+
+- On the LCD: `gte::ChannelColour(n)` in
+  [display_service.h](lib/services/src/gte/display_service.h).
+- On the web: `GTE.channelColour(n)` from `/gte.js`, or the CSS variable
+  `var(--gte-channel-n)`, which `/gte.js` sets on the page.
+
+Any Channel may be used, in any order. Orange is also the UI's accent colour, so an
+Application whose page uses orange for other things can start at Channel 2. Numbers
+outside 1 to 8 wrap round: 9 is Channel 1 again, and 0 is Channel 8. The background is
+`#080808` (`gte::ColourBackground()`).
+
 ## SCPI
 
 _To write:_ registering commands through [scpi.h](lib/services/src/gte/scpi.h), errors,

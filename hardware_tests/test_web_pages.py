@@ -20,6 +20,7 @@ from selenium.webdriver.remote.webelement import WebElement
 from selenium.webdriver.support.ui import Select
 
 from conftest import APP, BOOT_RE, ENUM_TIMEOUT, ENV, TEST_PRODUCT
+from lcd import CHANNEL_COLOURS
 from net_common import needs_network, wait_address, wait_for
 from storage_common import SD, Vol, each_volume, storage
 from test_web_files import FOLDER, put_files
@@ -561,6 +562,25 @@ def test_application_page(web_new, firefox):
     assert b.errors() == []
     b.click("#gte-settings")
     b.wait_path("/login")
+
+
+def test_channel_colours(page):
+    """Opens the test Application's page and reads the Channel Colours from /gte.js:
+    Channels 1 to 8, from its function and its CSS variables, are the LCD's eight
+    colours (#e1970c to #3f51b5), and 0 and 9 wrap round to 8 and 1."""
+    page.open("/")
+    wait_for("/gte.js", lambda: page.d.execute_script("return !!window.GTE"), 15)
+    got = page.d.execute_script(
+        """const css = getComputedStyle(document.documentElement);
+        const n = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+        return {js: n.map((i) => GTE.channelColour(i)),
+                css: n.slice(1, 9).map((i) =>
+                    css.getPropertyValue(`--gte-channel-${i}`).trim())};"""
+    )
+    want = [f"#{c:06x}" for c in CHANNEL_COLOURS]
+    assert got["js"] == [want[7], *want, want[0]], got["js"]
+    assert got["css"] == want, got["css"]
+    assert page.errors() == []
 
 
 # ------------------------------------------------------- Warnings, System, login
