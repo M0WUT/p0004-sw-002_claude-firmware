@@ -1,0 +1,97 @@
+# GTE User Manual: writing an Application
+
+For anyone building Instrument Firmware on GTE Core: how to write the Instrument's
+Application Service, and what Core does for it. Terms are as in
+[GLOSSARY.md](GLOSSARY.md).
+
+> **Skeleton.** Most sections below are still to be written (issue #87). Each one says
+> what it will cover.
+
+## Contents
+
+1. [Overview](#overview)
+2. [Starting an Application](#starting-an-application)
+3. [Boards](#boards)
+4. [Config Parameters](#config-parameters)
+5. [Status Values](#status-values)
+6. [Application pages and Soft Keys](#application-pages-and-soft-keys)
+7. [SCPI](#scpi)
+8. [Web](#web)
+9. [Pending Operations](#pending-operations)
+10. [Logging](#logging)
+11. [Warnings and Fatal Errors](#warnings-and-fatal-errors)
+12. [Testing on hardware](#testing-on-hardware)
+
+## Overview
+
+_To write:_ what GTE Core is and what an Instrument adds; the Services Core runs; where
+the Application Service fits; the rules every Service follows (Tick period, priority,
+watchdog check-ins, never blocking).
+
+## Starting an Application
+
+_To write:_ subclassing `ApplicationService`
+([application_service.h](lib/application_services/src/gte/application_service.h)):
+`instrument_name()`, `instrument_version()`, the startup order, and a minimal working
+example.
+
+## Boards
+
+_To write:_ IO Board models and Instrument Boards; `AcceptedIoBoards()` and
+`AcceptedInstrumentBoards()`; Board Identity; registering an Instrument Board's Sensors.
+
+## Config Parameters
+
+_To write:_ declaring them, types and limits, Apply Modes, Secret Config Parameters,
+defaults, and how they reach the LCD, the web page and SCPI (`SYST:GTE:PAR`).
+
+## Status Values
+
+_To write:_ declaring them, updating them, and where they show: LCD, web,
+`SYST:GTE:STAT?`, Prometheus `/metrics` and Home Assistant.
+
+## Application pages and Soft Keys
+
+_To write:_ registering Application pages, keeping clear of the Icon Window, the Soft
+Key Legend, and Remote operation (Soft Keys other than Local are refused).
+
+## SCPI
+
+_To write:_ registering commands through [scpi.h](lib/services/src/gte/scpi.h), errors,
+the one session shared by USB and TCP, and Remote operation.
+
+### SCPI over TCP (port 5025)
+
+GTE has two SCPI sockets on TCP port 5025, and its Ethernet chip (W5500) has no listen
+backlog (issue #86):
+
+- A client that closes its connection and connects again at once is accepted, as long
+  as it sends something on each connection (a command, then reading the reply).
+- A client that opens and closes connections **without sending anything**, faster than
+  about once every 2 ms, may be refused (TCP RST, `ConnectionRefusedError`). Such a
+  client should retry.
+
+## Web
+
+_To write:_ registering endpoints under `/api/app/` through
+[web.h](lib/services/src/gte/web.h), sessions and passwords, and the limit of three
+connections at once.
+
+## Pending Operations
+
+_To write:_ beginning and ending a Pending Operation, how `*OPC?`, `*OPC` and `*WAI`
+wait for them, and writing a Teardown.
+
+## Logging
+
+_To write:_ log levels per Service, the Debug log, and Application Logging.
+
+## Warnings and Fatal Errors
+
+_To write:_ Error Codes (ranges per Service), raising and clearing Warnings, and raising
+a Fatal Error.
+
+## Testing on hardware
+
+_To write:_ how an Application's tests run in `hardware_tests/`, with a rig, and what the
+test docstrings must say.
