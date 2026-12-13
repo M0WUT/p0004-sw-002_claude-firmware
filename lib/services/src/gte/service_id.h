@@ -26,6 +26,7 @@ enum class ServiceId : uint8_t {
   kTestBig = 15,          // hardware_tests/apps/test only
   kOssLicences = 16,      // open source licences (issue #55)
   kTestParams = 17,       // hardware_tests/apps/test only
+  kApplicationGnssSplitter = 18,  // GTE GPS Splitter (p0004-sw-004)
 };
 
 const char *ServiceName(ServiceId id);

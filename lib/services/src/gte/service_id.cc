@@ -40,6 +40,8 @@ const char *ServiceName(ServiceId id) {
       return "OSS_LICENCES";
     case ServiceId::kTestParams:
       return "TEST_PARAMS";
+    case ServiceId::kApplicationGnssSplitter:
+      return "APPLICATION_GNSS_SPLITTER";
   }
   return "?";
 }
@@ -72,6 +74,7 @@ const char *ServiceKeyword(ServiceId id) {
       return "HOMEassistant";
     case ServiceId::kApplicationExample:
     case ServiceId::kApplicationTest:
+    case ServiceId::kApplicationGnssSplitter:
       return "APPLication";
     case ServiceId::kTestAux:
       return "AUXiliary";
