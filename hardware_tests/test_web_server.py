@@ -283,7 +283,12 @@ def heap_free(web) -> int:
 
 def test_soak(web):
     """Sends 1,000 requests: every reply is right, no heap is lost (free heap the same
-    before and after), and no task misses its watchdog check-in."""
+    before and after), and no task misses its watchdog check-in.
+
+    /metrics is read once first. The WEB task's first float (as a scrape by Prometheus
+    on the bench formats) makes newlib allocate the task's 232 B dtoa scratch, which
+    it keeps: that must happen before the first reading, not during the soak."""
+    assert web.http.get("/metrics").status == 200
     want = {p: web.http.get(p).body for p in ("/gte.js", "/api/system", "/app.js")}
     before = heap_free(web)
     for i in range(1000):
