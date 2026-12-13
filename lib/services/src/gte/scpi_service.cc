@@ -580,9 +580,20 @@ void ScpiService::PollTcp(size_t i, uint32_t now) {
     if (state == State::kPeerClosed) {
       HangUp(i, now);
       Release();
-      // Listen again before serving the other socket (the W5500 has no
-      // backlog): logging the release gave the close time to finish.
-      if (network().GetTcpState(socket) == State::kClosed) Listen(i);
+      // Listen again before serving the other socket (issue #86): the W5500
+      // has no backlog, so until then only the other socket takes a
+      // connection, and a client that closes it and connects again at once is
+      // refused. The close finishes when the client answers our FIN, one round
+      // trip; one that doesn't answer in time is left to a later Tick.
+      constexpr uint32_t kCloseWaitMs = 3;
+      for (uint32_t waited = 0;; waited++) {
+        if (network().GetTcpState(socket) == State::kClosed) {
+          Listen(i);
+          break;
+        }
+        if (waited == kCloseWaitMs) break;
+        vTaskDelay(1);
+      }
     }
     return;
   }

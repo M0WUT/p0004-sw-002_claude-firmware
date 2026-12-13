@@ -9,6 +9,11 @@
 // line. A session is never released for being idle. The error queue is kept
 // when a session ends.
 //
+// TCP has two sockets and the W5500 has no backlog (issue #86): a client that
+// closes and connects again at once is taken, but one that opens and closes
+// connections without sending anything, faster than about every 2 ms (a
+// Tick), may be refused (RST) and should retry.
+//
 // Remote operation (issue #68): a session is open and has not sent
 // SYSTem:LOCal. The UI Service then refuses every Soft Key but Local. A new
 // session and SYSTem:REMote start it; SYSTem:LOCal and the session's end stop

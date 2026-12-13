@@ -128,6 +128,36 @@ def test_tcp_reconnect(net):
     c.close()
 
 
+def test_tcp_reconnect_quiet_log(scpi_board, uart):
+    """Sets SCPI's log level to WARNING, so nothing is logged per session, then opens
+    200 TCP connections, each straight after the last closes, sending *OPC? on each:
+    none is refused and every one answers.
+
+    Issue #86: a closed session's socket listened again only on the next Tick, and the
+    W5500 has no backlog, so a client that used and closed the other socket within that
+    time was refused. At INFO, logging the release hid it. A client that connects and
+    closes without sending anything can still be refused: the W5500 takes and closes
+    those connections by itself, faster than SCPI looks at its sockets.
+    """
+    net = start_net(scpi_board, uart)
+    net.free_session()
+    c = TcpScpi(net.ip)
+    c.ok('SYST:GTE:PAR "SCPI","logLevel",WARNING')
+    c.close()
+    for i in range(200):
+        try:
+            c = TcpScpi(net.ip)
+        except ConnectionRefusedError:
+            pytest.fail(f"connection {i} refused")
+        try:
+            reply = c.query("*OPC?")
+        except ScpiError as e:
+            pytest.fail(f"connection {i}: {e}")
+        finally:
+            c.close()
+        assert reply == "1", f"connection {i}"
+
+
 def test_pyvisa_socket(net):
     """Opens the board's SCPI port with PyVISA as a TCPIP SOCKET resource and sends
     *IDN?: the answer is the same as over USB."""
