@@ -79,9 +79,9 @@ lv_color_t ColourRed();         // Fatal Errors
 
 // The Channel Colours (issue #89): the default colour of each of an
 // Application's channels, traces or series, on the LCD and (from /gte.js) on
-// the web. Channel 1 is M0WUT orange, then light green, light blue, pink,
-// yellow, purple, brown and indigo (sw-001's colours.h). Any Channel may be
-// used, in any order; numbers outside 1 to 8 wrap round (9 is 1, 0 is 8).
+// the web. Channel 1 is M0WUT orange, then light blue, light green, pink,
+// yellow, purple, mint and indigo. Any Channel may be used, in any order;
+// numbers outside 1 to 8 wrap round (9 is 1, 0 is 8).
 constexpr int kChannelColourCount = 8;
 lv_color_t ChannelColour(int channel);
 

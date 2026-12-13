@@ -22,13 +22,14 @@ lv_color_t ColourAmber() { return lv_palette_main(LV_PALETTE_AMBER); }
 lv_color_t ColourRed() { return lv_palette_main(LV_PALETTE_RED); }
 
 lv_color_t ChannelColour(int channel) {
-  static constexpr lv_palette_t kChannels2To8[kChannelColourCount - 1] = {
-      LV_PALETTE_LIGHT_GREEN, LV_PALETTE_LIGHT_BLUE, LV_PALETTE_PINK,
-      LV_PALETTE_YELLOW,      LV_PALETTE_PURPLE,     LV_PALETTE_BROWN,
-      LV_PALETTE_INDIGO};
+  // Orange, then LVGL's LIGHT_BLUE, LIGHT_GREEN, PINK, YELLOW and PURPLE, mint
+  // (Material's TEAL A400, which LVGL's palette lacks) and LVGL's INDIGO.
+  static constexpr uint32_t kChannels[kChannelColourCount] = {
+      0xE1970C, 0x03A9F4, 0x8BC34A, 0xE91E63,
+      0xFFEB3B, 0x9C27B0, 0x1DE9B6, 0x3F51B5};
   int i = (channel - 1) % kChannelColourCount;  // 0 to 7, wrapping both ways
   if (i < 0) i += kChannelColourCount;
-  return i == 0 ? ColourOrange() : lv_palette_main(kChannels2To8[i - 1]);
+  return lv_color_hex(kChannels[i]);
 }
 
 namespace {

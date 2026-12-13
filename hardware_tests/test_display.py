@@ -266,7 +266,7 @@ SWATCH_CHANNELS = range(-1, 10)
 
 def test_channel_colours(lcd):
     """Snapshots Test page B, which draws the Channel Colours of Channels -1 to 9:
-    1 to 8 are orange, light green, light blue, pink, yellow, purple, brown and indigo,
+    1 to 8 are orange, light blue, light green, pink, yellow, purple, mint and indigo,
     and the rest wrap round (0 is 8, 9 is 1)."""
     lcd()
     goto_page("Test page B")

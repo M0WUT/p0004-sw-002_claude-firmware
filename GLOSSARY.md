@@ -127,7 +127,7 @@ One of the Application's own LCD screens, showing whatever the Instrument needs 
 _Avoid_: Home screen, Application screen
 
 **Channel Colour**:
-One of GTE Core's eight default colours for an Application's channels, traces or series, the same on the LCD and the web pages: Channel 1 is M0WUT orange, then light green, light blue, pink, yellow, purple, brown and indigo. An Application may use any of them, in any order (one that uses orange as its accent can start at Channel 2); numbers outside 1 to 8 wrap round (9 is Channel 1, 0 is Channel 8).
+One of GTE Core's eight default colours for an Application's channels, traces or series, the same on the LCD and the web pages: Channel 1 is M0WUT orange, then light blue, light green, pink, yellow, purple, mint and indigo. An Application may use any of them, in any order (one that uses orange as its accent can start at Channel 2); numbers outside 1 to 8 wrap round (9 is Channel 1, 0 is Channel 8).
 _Avoid_: palette, trace colour, series colour
 
 **Icon Window**:

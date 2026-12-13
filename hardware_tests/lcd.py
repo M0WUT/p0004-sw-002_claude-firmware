@@ -68,15 +68,16 @@ WHITE = 0xFFFFFF
 AMBER = 0xFFC107  # LV_PALETTE_AMBER: Warnings
 RED = 0xF44336  # LV_PALETTE_RED: Fatal Errors
 # The Channel Colours (issue #89), Channel 1 to 8: M0WUT orange, then LVGL's
-# LIGHT_GREEN, LIGHT_BLUE, PINK, YELLOW, PURPLE, BROWN and INDIGO
+# LIGHT_BLUE, LIGHT_GREEN, PINK, YELLOW and PURPLE, mint (Material's TEAL A400)
+# and LVGL's INDIGO
 CHANNEL_COLOURS = (
     ORANGE,
-    0x8BC34A,
     0x03A9F4,
+    0x8BC34A,
     0xE91E63,
     0xFFEB3B,
     0x9C27B0,
-    0x795548,
+    0x1DE9B6,
     0x3F51B5,
 )
 

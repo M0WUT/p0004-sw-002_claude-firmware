@@ -108,8 +108,8 @@ var GTE = (() => {
 
   // The Channel Colours (issue #89), the LCD's: Channel 1 to 8. Each is also
   // the CSS variable --gte-channel-<n>, set on every page that loads this file.
-  const CHANNEL_COLOURS = ["#e1970c", "#8bc34a", "#03a9f4", "#e91e63",
-                           "#ffeb3b", "#9c27b0", "#795548", "#3f51b5"];
+  const CHANNEL_COLOURS = ["#e1970c", "#03a9f4", "#8bc34a", "#e91e63",
+                           "#ffeb3b", "#9c27b0", "#1de9b6", "#3f51b5"];
   // Any Channel may be used; numbers outside 1 to 8 wrap round (9 is 1, 0 is 8).
   function channelColour(channel) {
     const n = CHANNEL_COLOURS.length;

@@ -65,12 +65,12 @@ page:
 | Channel | Colour | |
 |---|---|---|
 | 1 | M0WUT orange | `#e1970c` |
-| 2 | light green | `#8bc34a` |
-| 3 | light blue | `#03a9f4` |
+| 2 | light blue | `#03a9f4` |
+| 3 | light green | `#8bc34a` |
 | 4 | pink | `#e91e63` |
 | 5 | yellow | `#ffeb3b` |
 | 6 | purple | `#9c27b0` |
-| 7 | brown | `#795548` |
+| 7 | mint | `#1de9b6` |
 | 8 | indigo | `#3f51b5` |
 
 - On the LCD: `gte::ChannelColour(n)` in
