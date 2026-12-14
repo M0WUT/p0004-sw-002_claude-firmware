@@ -284,40 +284,56 @@ def test_text_editor_characters(lcd):
     assert s.parameter(APP, "name") == '"Ab"'
 
 
-def test_text_editor_cursor(lcd):
-    """Moves through Name's text on the LCD with RIGHT, UP and Del: RIGHT moves right,
-    one past the end, then wraps to the start; past the end, UP adds a character and Del
-    does nothing; Del deletes the highlighted character; and at the 16-character limit
-    RIGHT wraps from the last character."""
-    s = lcd()
-    s.set_parameter(APP, "name", '"Ab"')
-    open_editor("Name")
+def text_after(keys: list[int]) -> list[tuple[str, int]]:
+    """The text editor's text and cursor after each key."""
     seen = []
-    for key in [3, 3, 1, 3, 3, 4, 3, 3, 4]:
+    for key in keys:
         press(key)
         st = read_state()
         seen.append((st.edit_text, st.edit_cursor))
-    assert seen == [
-        ("Ab", 1),
-        ("Ab", 2),  # past the end
-        ("AbA", 2),
-        ("AbA", 3),
-        ("AbA", 0),  # wrapped
-        ("bA", 0),  # Del
-        ("bA", 1),
-        ("bA", 2),
-        ("bA", 2),  # Del past the end: nothing
-    ]
-    while True:
-        press(1)  # past the end: adds a character
-        if len(read_state().edit_text) == NAME_CAPACITY:
-            break
-        press(3)
-    st = read_state()
-    assert len(st.edit_text) == NAME_CAPACITY
-    assert st.edit_cursor == NAME_CAPACITY - 1, "past the end of a full text"
-    press(3)
-    assert read_state().edit_cursor == 0
+    return seen
+
+
+def test_text_editor_cursor(lcd):
+    """Presses RIGHT three times in Name's editor, on "Ab": the cursor moves onto the b,
+    then one past the end, then wraps to the start."""
+    s = lcd()
+    s.set_parameter(APP, "name", '"Ab"')
+    open_editor("Name")
+    assert text_after([3, 3, 3]) == [("Ab", 1), ("Ab", 2), ("Ab", 0)]
+    back_text()
+
+
+def test_text_editor_add(lcd):
+    """Moves one past the end of "Ab" in Name's editor and presses UP, then RIGHT: UP
+    adds a character, giving "AbA", and RIGHT moves past the new end."""
+    s = lcd()
+    s.set_parameter(APP, "name", '"Ab"')
+    open_editor("Name")
+    assert text_after([3, 3, 1, 3])[2:] == [("AbA", 2), ("AbA", 3)]
+    back_text()
+
+
+def test_text_editor_delete(lcd):
+    """Presses Del in Name's editor, on "AbA", at the start and then one past the end:
+    the first deletes the highlighted A, giving "bA", and the second does nothing."""
+    s = lcd()
+    s.set_parameter(APP, "name", '"AbA"')
+    open_editor("Name")
+    assert text_after([4, 3, 3, 4]) == [("bA", 0), ("bA", 1), ("bA", 2), ("bA", 2)]
+    back_text()
+
+
+def test_text_editor_full(lcd):
+    """Adds a 16th character to a 15-character Name in its editor, which is the limit,
+    then presses RIGHT: the cursor wraps from the last character to the start, with no
+    place past the end."""
+    s = lcd()
+    text = "abcdefghijklmnopq"[: NAME_CAPACITY - 1]
+    s.set_parameter(APP, "name", f'"{text}"')
+    open_editor("Name")
+    presses([3] * len(text))  # one past the end
+    assert text_after([1, 3]) == [(text + "A", NAME_CAPACITY - 1), (text + "A", 0)]
     back_text()
 
 
@@ -343,18 +359,24 @@ def test_text_editor_holds(lcd):
     assert s.parameter(APP, "name") == '"Bb"'
 
 
-def test_text_charset(lcd):
+def test_text_charset(scpi):
     """Sets Name over SCPI with every editable symbol, then with characters outside the
-    list (comma, quotes, <, é): these are refused with -224. A value stored with one
-    before the rule shows unchanged in the editor, and UP or DOWN on that character
-    jumps to the start of the list."""
-    s = lcd()
+    list (comma, quotes, <, é): the first are accepted, and the others refused with
+    -224, leaving Name as it was."""
+    s = scpi
     s.set_parameter(APP, "name", '"a_b@c!#$%&*+/:"')
     s.set_parameter(APP, "name", '"=? .-Z9"')
     for bad in ['"a,b"', '"x""y"', '"<b>"', '"café"']:
         s.write(f'SYST:GTE:PAR "{APP}","name",{bad}')
         s.expect_error(-224)
     assert s.parameter(APP, "name") == '"=? .-Z9"'
+
+
+def test_text_editor_other_character(lcd):
+    """Opens Name's editor with "a,b" stored, as firmware from before the comma was
+    refused could have: it shows unchanged, and on the comma UP gives A, the first
+    editable character, and DOWN then the last."""
+    s = lcd()
     s.ok('TEST:NAME:RAW "a,b"')
     st = open_editor("Name")
     assert st.edit_text == "a,b"

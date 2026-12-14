@@ -85,6 +85,15 @@ def wait_remote(on: bool = True, timeout: float = 3):
     )
 
 
+def no_key_acted(st, before) -> bool:
+    """No key has acted, and the page hasn't changed, since `before`."""
+    return (st.page_index, st.page_changes, st.actions) == (
+        before.page_index,
+        before.page_changes,
+        before.actions,
+    )
+
+
 def remote_beeps(since: int) -> list[Beep]:
     """Remote operation sounds since read_buzzer() gave `since`."""
     time.sleep(0.3)  # the stop sound takes 160 ms; each is logged when it ends
@@ -242,11 +251,10 @@ def test_waiting_usb_starts_remote(net_free, uart):
 
 
 @pytest.mark.sound
-def test_syst_loc_and_rem(scpi_board):
-    """Sends SYST:LOC, then other commands, then SYST:REM: SYST:LOC returns to local
-    operation with the session kept (keys work, the page's own legend, the stop sound)
-    and it stays local; SYST:REM goes back to remote (start sound); each does nothing in
-    its own state; SYST:RWLock is refused with -113."""
+def test_syst_loc(scpi_board):
+    """Sends SYST:LOC in remote operation, then *IDN?, then presses Next: local
+    operation starts (the stop sound, the page's own legend), the session goes on
+    answering without making it remote again, and Next moves one page on."""
     s = scpi_board()
     wait_remote()
     n = buzzer_count()
@@ -257,18 +265,55 @@ def test_syst_loc_and_rem(scpi_board):
     assert sounds(remote_beeps(n)) == ["stop"]
     assert s.query("*IDN?")
     assert not is_remote(s)
-    page = st.page_index
     press(1)  # Next
-    st = read_state()
-    assert st.page_index == (page + 1) % st.page_count
-    n = buzzer_count()
+    assert read_state().page_index == (st.page_index + 1) % st.page_count
+
+
+@pytest.mark.sound
+def test_syst_rem(scpi_board):
+    """Sends SYST:REM in local operation (after SYST:LOC): remote operation starts
+    again, with the start sound and the "Local" legend."""
+    s = scpi_board()
     s.ok("SYST:LOC")
-    assert remote_beeps(n) == []
+    wait_remote(False)
+    time.sleep(0.3)  # the stop sound
+    n = buzzer_count()
     s.ok("SYST:REM")
     assert is_remote(s)
     wait_remote()
-    s.ok("SYST:REMote")
     assert sounds(remote_beeps(n)) == ["start"]
+
+
+@pytest.mark.sound
+@pytest.mark.parametrize(
+    "command, remote",
+    [("SYSTem:LOCal", False), ("SYSTem:REMote", True)],
+    ids=["loc", "rem"],
+)
+def test_syst_loc_rem_repeated(scpi_board, command, remote):
+    """Sends the command below twice: the second does nothing, with no sound, and the
+    Instrument stays as it was.
+
+    | Case | Command | State |
+    |---|---|---|
+    | loc | SYSTem:LOCal | local operation |
+    | rem | SYSTem:REMote | remote operation |
+    """
+    s = scpi_board()
+    s.ok(command)
+    wait_remote(remote)
+    time.sleep(0.3)  # any sound of the first
+    n = buzzer_count()
+    s.ok(command)
+    assert is_remote(s) == remote
+    assert remote_beeps(n) == []
+    wait_remote(remote)
+
+
+def test_syst_rwlock_refused(scpi_board):
+    """Sends SYST:RWL and SYSTem:RWLock, which the Instrument doesn't have: each gives
+    error -113 (undefined header), and it stays in remote operation."""
+    s = scpi_board()
     s.write("SYST:RWL")
     s.expect_error(-113)
     s.write("SYSTem:RWLock")
@@ -530,59 +575,78 @@ def test_new_session_cancels(scpi_board, uart):
         again.finish()
 
 
-def test_key_down_across_change(scpi_board, uart):
-    """Holds keys while remote operation starts and stops: a key already down when it
-    starts or stops is ignored until released (Next does nothing on release, Local held
-    across a start, or across a stop and a start, doesn't count), and a new press
-    afterwards acts as normal."""
+def test_next_held_across_start(scpi_board):
+    """Presses Next in local operation and holds it while SYST:REM starts remote
+    operation, then releases it: the release does nothing, and the LCD stays on the same
+    page."""
+    s = scpi_board()
+    local_operation(s)
+    wait_remote(False)
+    hold_keys(1 << 0)  # it may act now
+    time.sleep(0.3)
+    before = read_state()
+    s.ok("SYST:REM")
+    wait_remote()
+    hold_keys(0)
+    time.sleep(0.3)
+    assert no_key_acted(read_state(), before)
+
+
+def test_next_held_across_stop(scpi_board):
+    """Presses Next in remote operation, where it is refused, and holds it while
+    SYST:LOC starts local operation: releasing it does nothing, and a new press of Next
+    then moves one page on."""
+    s = scpi_board()
+    before = wait_remote()
+    hold_keys(1 << 0)
+    local_operation(s)
+    wait_remote(False)
+    hold_keys(0)
+    time.sleep(0.3)
+    assert no_key_acted(read_state(), before)
+    press(4)  # an Application page: the first press may only wake the legend
+    press(1)
+    assert read_state().page_index == (before.page_index + 1) % before.page_count
+
+
+def test_local_held_from_before_start(scpi_board, uart):
+    """Presses Soft Key 4 in local operation and holds it for 3.5 s after SYST:REM
+    starts remote operation: it doesn't count as holding Local (no progress shown, still
+    remote); released and held again for 3 s, it ends the session."""
     s = scpi_board()
     local_operation(s)
     wait_remote(False)
     uart.clear()
-    hold_keys(1 << 0)  # Next, down in local operation (it may act now)...
-    time.sleep(0.3)
-    before = read_state()
-    s.ok("SYST:REM")  # ...while remote operation starts
-    wait_remote()
-    hold_keys(0)
-    time.sleep(0.3)
-    st = read_state()
-    assert (st.page_index, st.page_changes, st.actions) == (
-        before.page_index,
-        before.page_changes,
-        before.actions,
-    )
-    local_operation(s)
-    wait_remote(False)
-    hold_keys(1 << 3)  # Soft Key 4, in local operation
+    hold_keys(1 << 3)
     s.ok("SYST:REM")
     time.sleep(3.5)
     st = read_state()
     assert remote_legend(st) and st.hold_progress == 0
     hold_keys(0)
     assert is_remote(s)
-    hold_keys(1 << 3)  # Local, held in remote operation for 4 s in all...
+    assert "Session released" not in uart.text
+    hold_local()
+    uart.wait_for(r"Session released: USB \(Local\)", 2)
+    s.close()  # ignored until DTR cycles
+
+
+def test_local_held_across_stop_and_start(scpi_board, uart):
+    """Holds Local for 4 s in remote operation, sending SYST:LOC then SYST:REM after
+    1.5 s: the hold doesn't count, as neither part is 3 s long in one spell of remote
+    operation; released and held again for 3 s, it ends the session."""
+    s = scpi_board()
+    wait_remote()
+    uart.clear()
+    hold_keys(1 << 3)
     time.sleep(1.5)
-    s.write("SYST:LOC;:SYST:REM")  # ...across a stop and a start at 1.5 s
+    s.write("SYST:LOC;:SYST:REM")
     time.sleep(2.5)
     hold_keys(0)
     st = read_state()
     assert remote_legend(st) and "local" not in st.actions
     assert is_remote(s)
     assert "Session released" not in uart.text
-    page, changes, actions = st.page_index, st.page_changes, st.actions
-    hold_keys(1 << 0)  # Next, refused in remote operation...
-    local_operation(s)  # ...and still down when it stops
-    wait_remote(False)
-    hold_keys(0)
-    st = read_state()
-    assert (st.page_index, st.page_changes, st.actions) == (page, changes, actions)
-    press(4)  # an Application page: the first press may only wake the legend
-    press(1)
-    assert read_state().page_index == (page + 1) % st.page_count
-    s.ok("SYST:REM")
-    wait_remote()
-    hold_local()  # a fresh hold of Local acts
+    hold_local()
     uart.wait_for(r"Session released: USB \(Local\)", 2)
     s.close()  # ignored until DTR cycles
 

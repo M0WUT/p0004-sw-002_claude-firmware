@@ -21,7 +21,7 @@ from functools import partial
 
 import pytest
 
-from conftest import TEST_ENV, log_dir, openocd
+from conftest import TEST_ENV, Scpi, log_dir, openocd
 from lcd import (
     APP_PAGE,
     FATAL,
@@ -217,30 +217,51 @@ def test_silent_by_default(lcd):
     assert read_buzzer()[0] == 0
 
 
-@pytest.mark.sound
-def test_key_blip(lcd):
-    """Presses Soft Keys, reading the Buzzer log over SWD: each press that does
-    something plays one 30 ms blip, a press on a blank legend cell plays nothing, a 2 s
-    hold blips once (at the press), and the press that wakes an Application page's
-    legend blips. With keyBeep OFF no key sounds."""
+@pytest.fixture
+def quiet_lcd(lcd) -> Scpi:
+    """The first page, past the startup Morse."""
     s = lcd(env=TEST_ENV)
-    time.sleep(0.5)  # past the startup Morse
-    # A page that fits: Soft Keys 2 and 3 are blank
+    time.sleep(0.5)
+    return s
+
+
+@pytest.mark.sound
+def test_key_blip(quiet_lcd):
+    """Presses Edit, then Back, on the LCD's Display page, reading the Buzzer log over
+    SWD: each press plays one 30 ms blip."""
+    goto_page("Display")
+    count, _ = read_buzzer()
+    presses([4, 4])  # Edit, Back
+    assert_lengths(beeps_since(count), KEY_MS, 2)
+
+
+@pytest.mark.sound
+def test_key_blip_blank_cell(quiet_lcd):
+    """Presses Soft Keys 2 and 3 on the LCD's Display page, where the legend has nothing
+    for them: the Buzzer makes no sound."""
     st = goto_page("Display")
+    # A page that fits: Soft Keys 2 and 3 are blank
     assert st.legend[1] == "" and st.legend[2] == "", st.legend
     count, _ = read_buzzer()
     presses([2, 3])
     assert beeps_since(count) == [], "a blank cell made a sound"
-    presses([4, 4])  # Edit, Back
-    assert_lengths(beeps_since(count), KEY_MS, 2)
-    # A hold: the text editor's Del, held 2 s for Back
+
+
+@pytest.mark.sound
+def test_key_blip_hold(quiet_lcd):
+    """Holds Del for 2.5 s in Name's editor on the LCD, which goes Back at 2 s: one
+    30 ms blip plays, at the press, and none when the hold acts."""
     open_editor("Name")
     count, _ = read_buzzer()
     hold_sampling(4, 2500, [2600])
     assert read_state().mode == SELECT
     assert_lengths(beeps_since(count), KEY_MS, 1)
-    # Waking an Application page's legend
-    press(4)  # Back to browsing
+
+
+@pytest.mark.sound
+def test_key_blip_waking_legend(quiet_lcd):
+    """Waits for the Soft Key Legend to hide on an Application page, then presses a key:
+    the press that brings the legend back plays one 30 ms blip."""
     goto_page("Test page A")
     wait_state(lambda st: not st.legend_visible, 7, "the legend hiding")
     count, _ = read_buzzer()
@@ -248,12 +269,18 @@ def test_key_blip(lcd):
     st = read_state()
     assert st.page_kind == APP_PAGE and st.legend_visible
     assert_lengths(beeps_since(count), KEY_MS, 1)
-    # Off
-    s.set_parameter(UI, "keyBeep", "OFF")
+
+
+@pytest.mark.sound
+def test_key_blip_off(quiet_lcd):
+    """Sets keyBeep OFF and presses Next twice, which changes the LCD's page each time:
+    the Buzzer makes no sound."""
+    quiet_lcd.set_parameter(UI, "keyBeep", "OFF")
+    before = read_state()
     count, _ = read_buzzer()
     presses([1, 1])
+    assert read_state().page_index == (before.page_index + 2) % before.page_count
     assert beeps_since(count) == []
-    s.set_parameter(UI, "keyBeep", "ON")
 
 
 @pytest.mark.sound

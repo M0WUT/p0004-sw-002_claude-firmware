@@ -288,26 +288,30 @@ def test_hold_key4_reinitialises(scpi_board, scpi_attach, uart):
 # ------------------------------------------------------------- Factory Reset
 
 
-def test_factory_reset_keys_at_power_on(scpi_board, scpi_attach, uart):
-    """Stores values, holds Soft Keys 1 and 4 at reset for 3 s (cancelled, values kept),
-    then for 5 s with no Application registered: the Factory Reset sets everything to
-    defaults, removes the blocks of Services no longer registered, and restarts."""
+def test_factory_reset_cancelled(scpi_board, scpi_attach, uart):
+    """Stores values, then holds Soft Keys 1 and 4 at reset for only 3 s: the UART says
+    to keep holding for 5 s, then that the Factory Reset is cancelled, and the board
+    starts with its stored values."""
     set_values(scpi_board)
-
     uart.clear()
     reset_with(SCENARIOS["normal"], keys=KEY1 | KEY4)
     uart.wait_for(r"keep holding for 5 s to Factory Reset$", 3)
     time.sleep(3)
     hold_keys(0)
     uart.wait_for(r"Factory Reset cancelled \(keys released\)$", 2)
-    s = scpi_attach()
-    assert count(s) == "20"
-    s.finish()
+    assert count(scpi_attach()) == "20"
 
-    # Factory Reset with no Application registered: afterwards only Core's own
-    # Services (CORE, NETWORK, WEB, DISPLAY, UI, THERMAL, POWER, STORAGE, USB_HOST,
-    # USB_DEVICE, SCPI, HOME_ASSISTANT, OSS_LICENCES) have blocks, so the
-    # Application's and TEST_AUX's blocks were reclaimed.
+
+def test_factory_reset_keys_at_power_on(scpi_board, uart):
+    """Stores values, then holds Soft Keys 1 and 4 at reset for 5 s with no Application
+    registered: the Factory Reset sets everything to defaults, removes the blocks of
+    Services no longer registered, and restarts."""
+    set_values(scpi_board)
+
+    # With no Application registered, afterwards only Core's own Services (CORE,
+    # NETWORK, WEB, DISPLAY, UI, THERMAL, POWER, STORAGE, USB_HOST, USB_DEVICE, SCPI,
+    # HOME_ASSISTANT, OSS_LICENCES) have blocks, so the Application's and TEST_AUX's
+    # blocks were reclaimed.
     uart.clear()
     reset_with(SCENARIOS["no_app"], keys=KEY1 | KEY4)
     uart.wait_for(r"Factory Reset done; restarting$", 8)

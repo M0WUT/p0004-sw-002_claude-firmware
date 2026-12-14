@@ -165,38 +165,52 @@ def test_scan_once_and_quick(scpi, uart):
     assert len(uart.lines_matching(SCAN_RE)) == 1
 
 
+def ask(request, text: str):
+    """Has the person at the bench do something."""
+    capture = request.config.pluginmanager.getplugin("capturemanager")
+    with capture.global_and_fixture_disabled():
+        input(f"\n{text}, then press Enter: ")
+
+
 @pytest.mark.manual
 @pytest.mark.parametrize("connector", ["CN7", "CN8"])
-def test_manual_user_bus(connector, request, scpi_board, uart):
-    """A person plugs an I2C device into the connector below, then shorts its SDA to
-    GND, the board restarting each time: the device is listed on that connector only;
-    with the short, the board still boots, with the scan under 100 ms, and reports "bus
-    stuck".
+def test_manual_device_listed(connector, request, scpi_board):
+    """A person plugs an I2C device into the connector below and the board restarts: the
+    device's address is listed on that connector, and the other has none.
 
     | Case | Connector | Status Value |
     |---|---|---|
     | CN7 | CN7, the I2C1 bus | i2cCn7 |
     | CN8 | CN8, the I2C2 bus | i2cCn8 |
     """
-
-    def ask(text: str):
-        capture = request.config.pluginmanager.getplugin("capturemanager")
-        with capture.global_and_fixture_disabled():
-            input(f"\n{text}, then press Enter: ")
-
     ids = {"CN7": "i2cCn7", "CN8": "i2cCn8"}
     other = "CN8" if connector == "CN7" else "CN7"
-    ask(f"Plug an I2C device into {connector} only")
+    ask(request, f"Plug an I2C device into {connector} only")
     s = scpi_board()
     found = s.status("CORE", ids[connector])
     assert re.fullmatch(r'"0x[0-9A-F]{2}(,0x[0-9A-F]{2})*"', found), found
     assert s.status("CORE", ids[other]) == '"none"'
-    s.finish()
-    ask(f"Unplug it and short {connector}'s SDA to GND")
+    ask(request, f"Unplug it from {connector}")
+
+
+@pytest.mark.manual
+@pytest.mark.parametrize("connector", ["CN7", "CN8"])
+def test_manual_bus_stuck(connector, request, scpi_board, uart):
+    """A person shorts SDA to GND on the connector below and the board restarts: it
+    still boots, with the I2C scan under 100 ms, and reports "bus stuck" for that
+    connector.
+
+    | Case | Connector |
+    |---|---|
+    | CN7 | CN7, the I2C1 bus |
+    | CN8 | CN8, the I2C2 bus |
+    """
+    scpi_board().finish()
+    ask(request, f"Short {connector}'s SDA to GND")
     uart.clear()
     reset_with(0)
     uart.wait_for(BOOT_RE, 5)
     m = uart.wait_for(SCAN_RE, 5)
     assert m.group(2 if connector == "CN7" else 3) == "bus stuck"
     assert int(m.group(4)) < 100
-    ask("Remove the short")
+    ask(request, "Remove the short")

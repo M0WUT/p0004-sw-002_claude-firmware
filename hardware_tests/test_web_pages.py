@@ -378,9 +378,9 @@ def test_edit_refused(page):
 
 
 def test_secret_row(page):
-    """Uses the test Application's secret and the web password in /config: each shows
-    only Set or Not set, in a password field that is emptied once saved; an empty Update
-    clears the secret, but not the web password, which asks for a new one."""
+    """Clears the test Application's secret in /config with an empty Update, then sets
+    it: the row shows only Not set, then Set, and the secret itself is never shown (a
+    password field, empty at first and once saved)."""
     page.open_config(APP_TAB)
     row = page.row("password")
     assert page.text(row + " .current") == "Set"
@@ -394,8 +394,14 @@ def test_secret_row(page):
     page.wait_text(row + " .current", "^Set$")
     assert page.one(row + " input").get_property("value") == ""
     assert "typed-secret" not in page.d.page_source
-    page.choose(WEB_TAB)
-    page.update("password")  # the web password isn't cleared by an empty field
+
+
+def test_web_password_not_cleared(page):
+    """Presses Update on the web password in /config with its field empty: unlike other
+    secrets it isn't cleared; the row asks for the new password, and the old one stays
+    set."""
+    page.open_config(WEB_TAB)
+    page.update("password")
     page.wait_text(page.row("password") + " .note", "Type the new password")
     assert page.web.usb.status("WEB", "passwordSet") == "1"
 

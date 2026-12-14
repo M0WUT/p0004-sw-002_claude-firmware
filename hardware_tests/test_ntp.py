@@ -324,18 +324,29 @@ def test_tasks_unaffected_by_clock(net, server):
     assert not re.search("missed its check-in|GTE boot|idle", net.uart.text)
 
 
-def test_ntp_dns(net, server):
-    """If the bench offers DNS, gives the NTP server by name: the name is looked up and
-    the board syncs; a name that doesn't exist gives the NTP Warning (203)."""
+def require_dns():
     if bench_dns() == "0.0.0.0":
         pytest.skip("the bench offers no DNS server")
+
+
+def test_ntp_dns(net, server):
+    """If the bench offers DNS, turns NTP on with the test server given by name: the
+    name is looked up and the board syncs."""
+    require_dns()
     server_port = server.name.split(":")[1]
     net.set("ntpServer", f'"{DNS_NAME}:{server_port}"')
     net.set("useNtp", "ON")
     net.uart.wait_for(SYNC_RE, 5)
+
+
+def test_ntp_dns_unknown_name(net):
+    """If the bench offers DNS, turns NTP on with a server name that doesn't exist
+    (nowhere.gte.test): the sync fails with the NTP Warning (203)."""
+    require_dns()
     net.set("ntpServer", '"nowhere.gte.test"')
+    net.set("useNtp", "ON")
     net.uart.wait_for(r"203\s+NTP sync failed", 5)
-    net.usb.errors()
+    assert {e[0] for e in net.usb.errors()} == {NTP_FAILED}
     net.set("useNtp", "OFF")
 
 

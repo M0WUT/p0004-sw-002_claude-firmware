@@ -157,16 +157,23 @@ def test_dhcp_same_address_after_reset(scpi_board, uart):
     assert "DHCPACK" in [e[0] for e in dhcp_events(again.started, again.mac)]
 
 
-def test_static_address(net_eeprom, uart):
-    """With the real EEPROM, sets a static address and turns DHCP off: nothing changes
-    until a restart (the leased address still answers pings); after it the board uses
-    the static address, answering pings there and not at the old one, and makes no DHCP
-    request. Turning DHCP back on returns to the leased address."""
-    net, leased = net_eeprom, net_eeprom.ip
+def set_static(net: Net) -> str:
+    """Sets a static address and turns DHCP off, for the next restart. Returns the
+    address."""
     static_ip = host().static_ip
     net.set("staticIp", f'"{static_ip}"')
     net.set("staticSubnetMask", f'"{host().netmask}"')
     net.set("useDhcp", "OFF")
+    return static_ip
+
+
+def test_static_address(net_eeprom, uart):
+    """With the real EEPROM, sets a static address and turns DHCP off: nothing changes
+    until a restart (the leased address still answers pings); after it the board uses
+    the static address, answering pings there and not at the old one, and makes no DHCP
+    request."""
+    net, leased = net_eeprom, net_eeprom.ip
+    static_ip = set_static(net)
     assert net.usb.query("SYST:GTE:RES:REQ?") == "1"
     assert pings(leased) == 1, "Reset mode: nothing changes until the restart"
     reboot(net)
@@ -175,6 +182,14 @@ def test_static_address(net_eeprom, uart):
     wait_for("ping", lambda: pings(static_ip), 5)
     assert pings(leased) == 0
     assert dhcp_events(net.started, net.mac) == []
+
+
+def test_dhcp_back_on(net_eeprom):
+    """With the real EEPROM, restarts the board on a static address, then turns DHCP
+    back on and restarts again: it returns to the address it was leased before."""
+    net, leased = net_eeprom, net_eeprom.ip
+    static_ip = set_static(net)
+    assert reboot(net).ip == static_ip
     net.set("useDhcp", "ON")
     assert reboot(net).ip == leased
 

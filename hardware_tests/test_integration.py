@@ -41,13 +41,14 @@ from storage_common import (
 from test_application_logging import when
 from test_i2c import EEPROM, data
 from test_log_folders import fill, limit_of, reboot
-from test_ntp import Server
+from test_ntp import Server, server
 from test_storage_pc import Busy, both
 from test_web_server import Load
+from time_common import clock_error
 from web_common import assert_healthy, web
 
 # fixtures
-__all__ = ["both", "erasable", "logging", "storage", "web"]
+__all__ = ["both", "erasable", "logging", "server", "storage", "web"]
 pytestmark = [pytest.mark.hardware, pytest.mark.integration1]
 
 
@@ -152,64 +153,87 @@ def test_cleanup_responsive(logging, uart):
     check_tasks(uart)
 
 
+def sync(s, server: Server):
+    """Turns NTP on and waits for the server to be asked. While Application Logging
+    runs, the correction is held back."""
+    s.set_parameter("NETWORK", "ntpServer", f'"{server.name}"')
+    seen = len(server.requests)
+    s.set_parameter("NETWORK", "useNtp", "ON")
+    wait_for("a sync", lambda: len(server.requests) > seen, 10)
+
+
+def start_with_clock_set(logs, server: Server):
+    """Starts Application Logging to the SD card with the clock right and NTP off, then
+    puts the server's time 1 day ahead."""
+    s = logs.s
+    wait_for(
+        "an address",
+        lambda: s.status("NETWORK", "ipAddress").strip('"') != "0.0.0.0",
+        30,
+    )
+    sync(s, server)
+    time.sleep(1)
+    s.set_parameter("NETWORK", "useNtp", "OFF")
+    server.offset = 86400.0
+    logs.data_to(SD)
+    logs.start()
+
+
 @needs_network
-def test_clock_held(logging, uart):
-    """Turns NTP on, with a test time server 1 day off, during Application Logging: the
-    rows' times have no jump, and the correction is applied when logging stops, on *RST,
-    and when the last Volume is lost, each time within 30 s of the server's time."""
+@pytest.mark.parametrize("command", ["TEST:DATA:STOP", "*RST"], ids=["stop", "rst"])
+def test_clock_held(server, logging, command):
+    """Syncs to a test time server 1 day ahead during Application Logging, then stops
+    Application Logging as below: the rows' times have no jump, and once it has stopped
+    the clock is corrected to within 30 s of the server's time.
+
+    | Case | Stopped by |
+    |---|---|
+    | stop | the test Application |
+    | rst | *RST |
+    """
     logs, v = logging(SD)
     s = logs.s
-    server = Server()
-    try:
-        wait_for(
-            "an address",
-            lambda: s.status("NETWORK", "ipAddress").strip('"') != "0.0.0.0",
-            30,
-        )
-        logs.data_to(SD)
-        for i, how in enumerate(("TEST:DATA:STOP", "*RST")):
-            server.offset = i * 86400.0
-            s.set_parameter("NETWORK", "useNtp", "OFF")
-            logs.start()
-            s.ok('TEST:DATA:ROW 1,1.0,ON,"before"')
-            s.set_parameter("NETWORK", "ntpServer", f'"{server.name}"')
-            seen = len(server.requests)
-            s.set_parameter("NETWORK", "useNtp", "ON")
-            wait_for("a sync", lambda: len(server.requests) > seen, 10)
-            time.sleep(1)
-            s.ok('TEST:DATA:ROW 2,1.0,ON,"after"')
-            s.write(how)
-            wait_for("stopped", lambda: not logs.running(), 5)
-            (data,) = fetch(v, f"{logs.wait_folder(SD)}/data_{2 * i + 1:03d}.csv")
-            before, after = (when(r[0]) for r in data.rows)
-            assert 0 < (after - before).total_seconds() < 30
-            logs.start()
-            s.ok('TEST:DATA:ROW 3,1.0,ON,"corrected"')
-            logs.stop()
-            logs.s.ok("*OPC")
-            (log,) = fetch(v, f"{logs.wait_folder(SD)}/log.csv")
-            last = when(log.rows[-1][0]).timestamp()
-            target = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
-            expected = target.timestamp() + server.offset
-            assert abs(last - expected) < 30
-            s.ok("*CLS")
-        server.offset = 5 * 86400.0
-        s.set_parameter("NETWORK", "useNtp", "OFF")
-        logs.start()
-        seen = len(server.requests)
-        s.set_parameter("NETWORK", "useNtp", "ON")
-        wait_for("a sync", lambda: len(server.requests) > seen, 10)
-        uart.wait_for("correction held back", 3)
-        uart.clear()
-        v.detect(False)
-        uart.wait_for("Held clock correction applied", 5)
-        wait_until("off", lambda: not logs.running(), 5)
-        assert [code for code, _ in s.errors()] == [lost_code(SD)]
-        v.detect(True)
-        v.ready()
-    finally:
-        s.set_parameter("NETWORK", "useNtp", "OFF")
-        server.close()
+    start_with_clock_set(logs, server)
+    s.ok('TEST:DATA:ROW 1,1.0,ON,"before"')
+    sync(s, server)
+    time.sleep(1)
+    s.ok('TEST:DATA:ROW 2,1.0,ON,"after"')
+    s.write(command)
+    wait_for("stopped", lambda: not logs.running(), 5)
+    (rows,) = fetch(v, f"{logs.wait_folder(SD)}/data_001.csv")
+    before, after = (when(r[0]) for r in rows.rows)
+    assert 0 < (after - before).total_seconds() < 30
+    logs.start()
+    s.ok('TEST:DATA:ROW 3,1.0,ON,"corrected"')
+    logs.stop()
+    s.ok("*OPC")
+    (log,) = fetch(v, f"{logs.wait_folder(SD)}/log.csv")
+    last = when(log.rows[-1][0]).replace(tzinfo=datetime.timezone.utc).timestamp()
+    assert abs(last - (time.time() + server.offset)) < 30
+    s.set_parameter("NETWORK", "useNtp", "OFF")
+    s.ok("*CLS")
+
+
+@needs_network
+def test_clock_held_volume_lost(server, logging, uart):
+    """Syncs to a test time server 1 day ahead during Application Logging to the SD
+    card, then removes the card: Application Logging stops, and the correction held back
+    until then is applied, to within 1 s of the server's time."""
+    logs, v = logging(SD)
+    s = logs.s
+    start_with_clock_set(logs, server)
+    uart.clear()
+    sync(s, server)
+    uart.wait_for("correction held back", 3)
+    uart.clear()
+    v.detect(False)
+    uart.wait_for("Held clock correction applied", 5)
+    wait_until("off", lambda: not logs.running(), 5)
+    assert [code for code, _ in s.errors()] == [lost_code(SD)]
+    assert abs(clock_error(s, uart) - server.offset) < 1
+    s.set_parameter("NETWORK", "useNtp", "OFF")
+    v.detect(True)
+    v.ready()
 
 
 def test_services_run_during_format(erasable, uart):

@@ -196,11 +196,34 @@ def test_heap_lowest_follows_storage_jobs(storage):
 
 
 @each_volume
-def test_file_api_refused(storage, spec):
-    """Makes bad requests to the Volume below through the test Application: bad and
-    over-long names, missing files, a 12th open file, a second writer, PC Access on and
-    the Volume absent each give their own error, and nothing is left open (what was
-    written before PC Access is kept).
+def test_file_names_refused(storage, spec):
+    """Asks the test Application for files on the Volume below by names that can't work:
+    a "?" or a drive number gives "Bad name", 256 characters "Name too long", and a
+    missing file or folder "Not found".
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+
+    One test, not one per name: each name is a single request, and the message says
+    which failed (issue #83).
+    """
+    v = storage(spec)
+    assert v.create("T-?.bin", 1).error == "Bad name"
+    assert v.create("1:/T-x.bin", 1).error == "Bad name"
+    assert v.create("@256", 1).error == "Name too long"
+    assert v.create("T-no-such-dir/x.bin", 1).error == "Not found"
+    assert v.read("T-missing.bin").error == "Not found"
+    assert v.remove("T-missing.bin") == "Not found"
+    assert v.s.errors() == []
+
+
+@each_volume
+def test_open_file_limit(storage, spec):
+    """Opens 11 files at once on the Volume below through the test Application, then a
+    12th: the 11 open, and the 12th is refused with "Too many open files" until they are
+    closed.
 
     | Case | Volume |
     |---|---|
@@ -208,23 +231,48 @@ def test_file_api_refused(storage, spec):
     | usb | the USB stick |
     """
     v = storage(spec)
-    s = v.s
-    assert v.create("T-?.bin", 1).error == "Bad name"
-    assert v.create("1:/T-x.bin", 1).error == "Bad name"
-    assert v.create("@256", 1).error == "Name too long"
-    assert v.create("T-no-such-dir/x.bin", 1).error == "Not found"
-    assert v.read("T-missing.bin").error == "Not found"
-    assert v.remove("T-missing.bin") == "Not found"
-    # 11 files open, the 12th refused; one writer per file; an open file stays
     for i in range(11):
         assert v.call("HOLD", f"T-{i}.txt") == "OK"
     assert v.call("HOLD", "T-11.txt") == "Too many open files"
-    assert v.remove("T-0.txt") == "Refused"
     assert v.call("HOLD:CLOS") == "OK"
+    assert v.call("HOLD", "T-11.txt") == "OK"
+    assert v.call("HOLD:CLOS") == "OK"
+    assert v.s.errors() == []
+
+
+@each_volume
+def test_open_file_protected(storage, spec):
+    """Opens T-0.txt for writing on the Volume below through the test Application, then
+    tries to remove it and to open it again as t-0.TXT and //T-0.txt: each is refused,
+    as a file has one writer at a time.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
+    v = storage(spec)
     assert v.call("HOLD", "T-0.txt") == "OK"
+    assert v.remove("T-0.txt") == "Refused"
     assert v.call("HOLD", "t-0.TXT") == "Refused"
     assert v.call("HOLD", "//T-0.txt") == "Refused"
-    # PC Access closes it, keeping what was written
+    assert v.call("HOLD:CLOS") == "OK"
+    assert v.s.errors() == []
+
+
+@each_volume
+def test_pc_access_closes_files(storage, spec):
+    """Turns PC Access on for the Volume below while the test Application has a file
+    open: writing to it and creating another give "PC Access is on"; with PC Access off
+    again the file is closed, and has what was written before.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
+    v = storage(spec)
+    assert v.call("HOLD", "T-0.txt") == "OK"
     assert v.call("HOLD:WRIT") == "OK"
     v.give()
     assert v.call("HOLD:WRIT") == "PC Access is on"
@@ -233,13 +281,26 @@ def test_file_api_refused(storage, spec):
     assert v.call("HOLD:WRIT") == "Closed"
     v.call("HOLD:CLOS")
     assert v.listing()["T-0.txt"] == 5
-    # absent
+    assert v.s.errors() == []
+
+
+@each_volume
+def test_create_while_absent(storage, spec):
+    """Removes the Volume below, then creates a file on it through the test Application:
+    it is refused with "Absent", and the error queue stays empty.
+
+    | Case | Volume |
+    |---|---|
+    | sd | the SD card |
+    | usb | the USB stick |
+    """
+    v = storage(spec)
     v.detect(False)
     v.wait_state("Absent")
     assert v.create("T-x.bin", 1).error == "Absent"
     v.detect(True)
     v.ready()
-    assert s.errors() == []
+    assert v.s.errors() == []
 
 
 def test_longest_name(storage):
@@ -334,11 +395,8 @@ def test_removal_during_write(storage, spec, uart):
     assert not v.s.warnings_active() and v.s.errors() == []
 
 
-def test_vbus_fault(scpi_diag, uart):
-    """Forces the USB power switch's fault pin low over SWD: Warning 1001 is raised, and
-    again if cleared from the LCD while the fault is there; cutting VBUS clears it,
-    turning VBUS back on brings it back, and releasing the pin clears it."""
-    s = scpi_diag
+def force_vbus_fault(s, uart):
+    """Holds the USB power switch's fault pin low, and waits for its Warning."""
     bit = 1 << VBUS_FAULT_PIN
     mode = 3 << (2 * VBUS_FAULT_PIN)
     output = 1 << (2 * VBUS_FAULT_PIN)
@@ -348,20 +406,49 @@ def test_vbus_fault(scpi_diag, uart):
     )
     uart.wait_for(r"\[USB_HOST\].*WARNING\t1001\t", 3)
     assert s.warnings_active()
-    assert s.status("USB_HOST", "vbusFault") == "1"
     assert [e[0] for e in s.errors()] == [1001]
+
+
+def release_vbus_fault():
+    openocd(f"init; mmw {GPIOD_MODER:#x} 0 {3 << (2 * VBUS_FAULT_PIN):#x}; shutdown")
+
+
+def test_vbus_fault(scpi_diag, uart):
+    """Forces the USB power switch's fault pin low over SWD, then releases it: Warning
+    1001 is raised and the Status Value vbusFault reads 1 while the pin is low, and the
+    Warning clears once it is released."""
+    s = scpi_diag
+    force_vbus_fault(s, uart)
+    assert s.status("USB_HOST", "vbusFault") == "1"
+    release_vbus_fault()
+    wait_until("Warning 1001 clears", lambda: not s.warnings_active(), 3)
+    assert s.errors() == []
+
+
+def test_vbus_fault_raised_again(scpi_diag, uart):
+    """Forces the USB power switch's fault pin low over SWD and clears Warning 1001 from
+    the LCD's Warnings page: it is raised again within 3 s, as the fault is still
+    there."""
+    s = scpi_diag
+    force_vbus_fault(s, uart)
     wait_page()
     local_operation(s)
     goto_page("Warnings")
     presses([4, 3])  # Edit, Clear
     wait_until("raised again", lambda: 1001 in [e[0] for e in s.errors()], 3)
+
+
+def test_vbus_fault_with_vbus_off(scpi_diag, uart):
+    """Forces the USB power switch's fault pin low over SWD, then turns the USB stick's
+    5 V supply (VBUS) off and on: Warning 1001 clears with it off, and returns with it
+    on."""
+    s = scpi_diag
+    force_vbus_fault(s, uart)
     s.write("DIAG:USBH:VBUS 0")
     wait_until("Warning 1001 clears", lambda: not s.warnings_active(), 3)
     s.write("DIAG:USBH:VBUS 1")
     wait_until("Warning 1001 returns", s.warnings_active, 3)
-    openocd(f"init; mmw {GPIOD_MODER:#x} 0 {mode:#x}; shutdown")
-    wait_until("Warning 1001 clears", lambda: not s.warnings_active(), 3)
-    assert {e[0] for e in s.errors()} <= {1001}
+    assert [e[0] for e in s.errors()] == [1001]
 
 
 def test_boot_without_media(scpi_board, uart):

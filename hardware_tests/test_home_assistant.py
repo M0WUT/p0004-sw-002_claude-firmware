@@ -19,7 +19,7 @@ from dataclasses import dataclass
 import pytest
 
 from conftest import APP, SERVICE_NAMES, TEST_ENV, TEST_PRODUCT, TEST_VERSION, reopen
-from mqtt_common import ACCEPTED, NOT_AUTHORISED, Broker
+from mqtt_common import ACCEPTED, NOT_AUTHORISED, Broker, Session
 from net_common import (
     DNS_NAME,
     Net,
@@ -694,33 +694,51 @@ def test_link_loss(ha):
         assert e.topic in topics
 
 
-def test_live_settings(ha):
-    """Changes the discovery prefix, then the username, then the broker port, with no
-    restart: each time "offline" is published, the old connection ends cleanly, and the
-    board connects again with the new setting (everything rediscovered under the new
-    prefix)."""
+def assert_ended_cleanly(ha: Ha, session: Session):
+    """The board ended this connection itself: it published "offline", then sent MQTT's
+    DISCONNECT."""
+    ha.broker.wait("the disconnect", lambda: session.closed_at, 5)
+    assert session.disconnected
+    offline = ha.broker.published(f"{ha.device}/availability")
+    assert any(
+        m.payload == b"offline" and m.connection == session.number for m in offline
+    )
+
+
+def test_discovery_prefix_change(ha):
+    """Changes the discovery prefix to gte-test while connected: with no restart, the
+    board publishes "offline", ends the connection cleanly, connects again and
+    rediscovers every entity under the new prefix."""
     ha.enable()
     first = ha.connected()
     ha.set("discoveryPrefix", '"gte-test"')
-    second = ha.connected(after=first.number)
-    assert first.disconnected
-    offline = ha.broker.published(f"{ha.device}/availability", since=0)
-    assert any(
-        m.payload == b"offline" and m.connection == first.number for m in offline
-    )
-    assert len(ha.entities("gte-test")) == len(ha.entities())
-    # New credentials do the same.
+    ha.connected(after=first.number)
+    assert_ended_cleanly(ha, first)
+    assert len(ha.entities("gte-test")) == len(ha.entities()) > 0
+
+
+def test_username_change(ha):
+    """Changes the MQTT username while connected: with no restart, the board publishes
+    "offline", ends the connection cleanly, and connects again with the new username."""
+    ha.enable()
+    first = ha.connected()
     ha.set("username", '"another-user"')
-    third = ha.connected(after=second.number)
-    assert second.disconnected
-    assert third.connect.username == "another-user"
-    # And a new port: a broker of its own.
+    second = ha.connected(after=first.number)
+    assert_ended_cleanly(ha, first)
+    assert second.connect.username == "another-user"
+
+
+def test_broker_port_change(ha):
+    """Changes the broker port to a second broker's while connected: with no restart,
+    the board publishes "offline", ends the old connection cleanly, and connects to the
+    second broker."""
+    ha.enable()
+    first = ha.connected()
     other = Broker(host().ip)
     try:
         ha.set("brokerPort", str(other.port))
         other.wait_connected(CONNECT_TIMEOUT)
-        ha.broker.wait("the disconnect", lambda: third.closed_at, 5)
-        assert third.disconnected
+        assert_ended_cleanly(ha, first)
     finally:
         other.close()
 

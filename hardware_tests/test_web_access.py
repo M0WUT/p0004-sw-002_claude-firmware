@@ -90,26 +90,43 @@ def test_no_password_refuses_everything(web_new):
     try_protected(web_new.http, web_new.usb)
 
 
-def test_set_first_password(web_new):
-    """Sets the first web password: empty, 7 characters, 32 characters and characters
-    outside the editable list are refused (400); a good one is set, logs that client in,
-    and works for later logins; a second "first password" from another client is refused
-    (409).
+@pytest.mark.parametrize(
+    "body, error",
+    [
+        ({}, "password: the new password"),
+        ({"password": None}, "password: the new password"),
+        ({"password": ""}, "password: the new password"),
+        ({"password": "1234567"}, "At least 8 characters (or none, to clear it)"),
+        ({"password": "x" * 32}, "Longer than 31 characters"),
+        ({"password": "éééé"}, "Only A-Z a-z 0-9"),  # 8 bytes
+    ],
+    ids=["missing", "null", "empty", "short", "long", "characters"],
+)
+def test_first_password_refused(web_new, body, error):
+    """Sends the first web password below: it is refused (400) with a message saying
+    why, and no password is set.
+
+    | Case | Password | The message starts |
+    |---|---|---|
+    | missing | none in the request | password: the new password |
+    | null | null | password: the new password |
+    | empty | empty | password: the new password |
+    | short | 7 characters | At least 8 characters (or none, to clear it) |
+    | long | 32 characters | Longer than 31 characters |
+    | characters | éééé, outside the editable list | Only A-Z a-z 0-9 |
 
     The editable character list is from issue #51."""
+    r = web_new.http.post("/api/password", body)
+    assert r.status == 400
+    assert r.error.startswith(error), r.error
+    assert web_new.http.read("/api/login")["passwordSet"] is False
+
+
+def test_set_first_password(web_new):
+    """Sets the first web password, 12345678: it is accepted and logs that client in, so
+    /config opens, and another client can log in with it."""
     c = web_new.http
-    for body in ({}, {"password": ""}, {"password": None}):
-        assert c.post("/api/password", body).status == 400, body
-    r = c.post("/api/password", {"password": "1234567"})
-    assert r.status == 400
-    assert r.error == "At least 8 characters (or none, to clear it)"
-    r = c.post("/api/password", {"password": "\u00e9\u00e9\u00e9\u00e9"})  # 8 bytes
-    assert r.status == 400
-    assert r.error.startswith("Only A-Z a-z 0-9"), r.error
-    assert c.post("/api/password", {"password": "x" * 32}).status == 400
-    assert c.read("/api/login")["passwordSet"] is False
-    r = c.set_password("12345678")
-    assert r.status == 200
+    assert c.set_password("12345678").status == 200
     assert c.read("/api/login") == {
         "instrument": "GTE Test",
         "passwordSet": True,
@@ -117,6 +134,14 @@ def test_set_first_password(web_new):
         "minLength": 8,
     }
     assert c.get("/config").status == 200
+    assert web_new.client().login("12345678").status == 200
+
+
+def test_second_first_password_refused(web_new):
+    """Sets the first web password, then sends another "first password" from another
+    client: it is refused (409), logging in with it fails (401), and the first still
+    works."""
+    assert web_new.http.set_password("12345678").status == 200
     r = web_new.client().post("/api/password", {"password": "someone else's"})
     assert r.status == 409
     assert web_new.client().login("someone else's").status == 401
