@@ -93,6 +93,7 @@ class LogFiles {
   };
   struct Writer {
     size_t index = 0;
+    void *task = nullptr;
     Volume *volume = nullptr;
     OpenFile files[kKinds];
     char *chunk = nullptr;

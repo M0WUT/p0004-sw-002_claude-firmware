@@ -277,7 +277,8 @@ def test_status_values(scpi):
         '"version","built","environment","lcdBoard","ioBoard","ioBoardRevision",'
         '"ioBoardSerial","ioBoardFirmware","instrumentBoard",'
         '"instrumentBoardRevision","instrumentBoardSerial","i2cInternal","i2cCn7",'
-        '"i2cCn8","heapFree","heapLowest","activeWarnings"'
+        '"i2cCn8","heapFree","heapLowest","activeWarnings","timeSource",'
+        '"lastTimeSet","primaryOffset"'
     )
     assert scpi.query('SYST:GTE:STAT:CAT? "UI"') == '""'
     scpi.write(f'SYST:GTE:STAT? {APP},"nope"')
@@ -330,7 +331,8 @@ def test_labels_per_service(scpi, tree):
         assert len(quoted(reply)) == len(quoted(ids)), service
     assert scpi.query("SYST:GTE:UI:STAT:LAB?") == '""'
     want = {
-        "PAR": "Log level,Count,Gain,Enabled,Name,Mode,Password,Channels,Address",
+        "PAR": "Log level,Count,Gain,Enabled,Name,Mode,Password,Channels,Address,"
+        "Colour",
         "STAT": "Data used,Temperature,Ready,Label,Counter,Storm A,Storm B",
     }
     got = quoted(scpi.query(f"SYST:GTE:APPL:{tree}:LAB?"))

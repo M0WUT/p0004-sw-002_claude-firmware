@@ -74,7 +74,7 @@ def test_w5500_detected(net, uart):
 
 def lease_seconds(uart) -> float:
     """Firmware time from boot to its address."""
-    m = re.search(r"1970-01-01T00:(\d\d):([\d.]+)\t" + ADDRESS_RE, uart.text)
+    m = re.search(r"1970-01-01T00:(\d\d):([\d.]+)\+00:00\t" + ADDRESS_RE, uart.text)
     assert m
     return int(m.group(1)) * 60 + float(m.group(2))
 
@@ -294,7 +294,8 @@ def test_no_lease(scpi_board, uart):
     """Boots with the PC off the bench network, so DHCP goes unanswered: USB SCPI works
     at once and always answers within 100 ms, one "No DHCP lease" Warning (202) is
     raised and not repeated, and the address is 0.0.0.0. With the PC back, a lease
-    clears the Warning, and pings and TCP work, with no missed watchdog check-in."""
+    clears the Warning, and a ping is answered within 3 s and TCP works, with no missed
+    watchdog check-in."""
     with host_network_down():
         usb: Scpi = scpi_board(unlock=True)
         usb.check_queue_at_end = False
@@ -318,7 +319,9 @@ def test_no_lease(scpi_board, uart):
     net.ip = wait_address(uart, 30)
     uart.wait_for(r"202\s+Warning cleared", 2)
     assert usb.query("STAT:QUES:COND?") == "0"
-    assert pings(net.ip) == 1
+    # Not always the first: Prometheus scrapes this address, so the PC may already be
+    # waiting for an ARP reply from before the lease, and asks again only each second.
+    wait_for("ping", lambda: pings(net.ip), 3)
     assert "missed its check-in" not in uart.text
     net.free_session()
     tcp = net.tcp()  # SCPI over TCP starts listening with the lease

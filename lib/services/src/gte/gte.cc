@@ -124,9 +124,14 @@ ApplicationService::OperationHandle ApplicationService::BeginOperation(
 
 void Restart(const char *source, const char *why) {
   g_log.Log(source, LogLevel::kInfo, 0, why);
+  // Once only: a late task doesn't cut the restart short, but if the restart
+  // itself hangs the watchdog still resets.
+  Watchdog::Feed();
   storage_service().Shutdown();
   network().Shutdown();
-  Serial.flush();
+  // With a timeout: without one, flush() never returns if another task logs
+  // meanwhile, as it waits for the buffer to drain to exactly where it ended.
+  Serial.flush(100);
   delay(20);
   NVIC_SystemReset();
   for (;;) {

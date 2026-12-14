@@ -514,8 +514,9 @@ def test_watchdog_miss_recovers(scpi_board, uart):
 @pytest.mark.watchdog_miss
 def test_watchdog_miss_open_at_restart(scpi_board, uart):
     """Has a test task keep the CPU for 6 s, making tasks late, and restarts the board
-    (SYST:REB) before the watchdog would: the next boot says the reset was software and
-    which tasks were late, and raises no "Recovered from a watchdog reset" Warning.
+    (SYST:REB) before the watchdog would: it restarts within 1.5 s though the CPU is
+    still taken, and the next boot says the reset was software and which tasks were
+    late, and raises no "Recovered from a watchdog reset" Warning.
 
     This is issue #60's signature."""
     s = scpi_board(env=TEST_ENV)
@@ -523,6 +524,8 @@ def test_watchdog_miss_open_at_restart(scpi_board, uart):
     s.ok("TEST:HOG 6000")
     uart.wait_for(MISS_RE.format("OSS_LICENCES"), 4)
     s.write("SYST:REB")
+    uart.wait_for("SYSTem:REBoot: restarting", 1)
+    uart.wait_for(BOOT_RE, 1.5)
     s = reopen(uart, s)
     try:
         uart.wait_for(r"^GTE reset reason=software$", 1)

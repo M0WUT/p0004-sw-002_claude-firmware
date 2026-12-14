@@ -52,6 +52,7 @@ TEST_APP_CONFIG = {
     "Password",
     "Channels",
     "Address",
+    "Colour",
 }
 TEST_APP_STATUS = {
     "Data used",
@@ -117,6 +118,7 @@ def test_service_page_rows(lcd):
         "Password",
         "Channels",
         "Address",
+        "Colour",
         "Data used",
         "Temperature",
         "Ready",

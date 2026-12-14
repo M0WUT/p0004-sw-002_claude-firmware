@@ -170,7 +170,7 @@ def test_file_limit_follows_capacity(logging):
 
 @each_volume
 def test_split_data(logging, uart, spec):
-    """On a small filesystem on the Volume below, logs 10,000 rows at 400 a second:
+    """On a small filesystem on the Volume below, logs 10,000 rows at 200 a second:
     data_001.csv goes on as data_001_2.csv, _3 and so on, each with the same header, and
     no row is lost, repeated or split between files.
 
@@ -183,9 +183,15 @@ def test_split_data(logging, uart, spec):
     small_volume(v)
     logs.data_to(spec)
     logs.start(8)
+    logs.s.ok("DIAG:LOG:RES")
     count = 10000
-    logs.rate(400, count)
+    # Twice the rate the ring is sized for (100 a second, log_files.cc): it rides out a
+    # Volume that stops for 1.5 s. At 400 a second a stick once stopped for too long.
+    logs.rate(200, count)
     assert logs.wait_rate(120) == (count, 0)
+    held, stalls = logs.s.query("DIAG:LOG:RING?"), logs.s.query("DIAG:LOG:STAL?")
+    lost = logs.s.status("STORAGE", "rowsLost")
+    assert lost == "0", f"rings {held}; longest gaps between writes (ms) {stalls}"
     logs.stop()
     assert logs.s.status("STORAGE", "rowsLost") == "0"
     folder = logs.wait_folder(spec)
@@ -319,12 +325,12 @@ def test_cleanup_on_data_and_split(logging):
     logs.debug_to()  # nothing written before the next boot
     where = v.give()
     shutil.rmtree(gte_folder(where))
-    for n in (1, 2, 3, 4):
+    for n in (1, 2, 3, 4, 5):  # enough for the rows (840 kB) and the Debug log
         make_folder(where, n, limit * 9 // 10)
     v.take()
     logs, v = reboot(logging, v)
     folder = logs.wait_folder(SD)
-    assert folder == "GTE/0005"
+    assert folder == "GTE/0006"
     where = v.give()
     fill(where, "other.bin", limit // 2)
     v.take()
@@ -335,7 +341,7 @@ def test_cleanup_on_data_and_split(logging):
     logs.stop()
     wait_until("room made", lambda: "0002" not in v.listing("GTE"), 10)
     left = set(v.listing("GTE"))
-    assert "0001" not in left and "0005" in left
+    assert "0001" not in left and "0006" in left
     files = sorted(n for n in names(v, folder) if n.startswith("data"))
     assert len(files) > 1
     parts = fetch(v, *(f"{folder}/{n}" for n in files))

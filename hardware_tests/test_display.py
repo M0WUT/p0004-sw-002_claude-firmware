@@ -252,8 +252,10 @@ def test_colours(lcd):
     assert snap.count(ORANGE, 0, 0, 200, 20) > 20, "title not orange"
     assert snap.count(ORANGE, 0, 150, 80, 170) > 10, "legend not orange"
     assert st.rows[0].startswith("Log level\t"), st.rows  # a Config Parameter
-    assert st.rows[2].startswith("Version\t"), st.rows  # a Status Value
-    for i in (0, 2):
+    labels = [r.split("\t")[0] for r in st.rows]
+    version = labels.index("Version")  # a Status Value
+    assert version < st.visible_rows, st.rows
+    for i in (0, version):
         y0 = 22 + 18 * i
         assert snap.count(WHITE, 0, y0, 320, y0 + 18) > 20, f"row {i} not white"
         assert snap.count(ORANGE, 0, y0, 320, y0 + 18) == 0, f"row {i} has orange"

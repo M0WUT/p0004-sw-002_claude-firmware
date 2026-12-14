@@ -111,19 +111,25 @@ NetworkService &network() {
 
 class NetworkService::Mutex {
  public:
-  explicit Mutex(NetworkService *s) : handle_(nullptr) {
+  explicit Mutex(NetworkService *s, TickType_t timeout = portMAX_DELAY)
+      : handle_(nullptr) {
     if (xTaskGetSchedulerState() != taskSCHEDULER_RUNNING) return;
-    handle_ = static_cast<SemaphoreHandle_t>(s->w5500_mutex_);
-    xSemaphoreTakeRecursive(handle_, portMAX_DELAY);
+    const SemaphoreHandle_t h = static_cast<SemaphoreHandle_t>(s->w5500_mutex_);
+    if (xSemaphoreTakeRecursive(h, timeout) == pdTRUE)
+      handle_ = h;
+    else
+      timed_out_ = true;
   }
   ~Mutex() {
     if (handle_) xSemaphoreGiveRecursive(handle_);
   }
   Mutex(const Mutex &) = delete;
   Mutex &operator=(const Mutex &) = delete;
+  bool timed_out() const { return timed_out_; }
 
  private:
   SemaphoreHandle_t handle_;
+  bool timed_out_ = false;
 };
 
 void NetworkService::SetMac(const uint8_t mac[6]) {
@@ -557,7 +563,10 @@ void NetworkService::Identity(char *ip, size_t ip_size, char *hostname,
 
 void NetworkService::Shutdown() {
   if (!ready_) return;
-  Mutex mutex(this);
+  // Closing the connections is a courtesy: a restart doesn't wait long for it,
+  // as whoever has the W5500 may be a task that isn't getting the CPU.
+  Mutex mutex(this, pdMS_TO_TICKS(500));
+  if (mutex.timed_out()) return;
   bool any = false;
   for (uint8_t s = kFirstTcpSocket; s < W5500::kSockets; s++) {
     const W5500::SocketState state = w5500_.State(s);

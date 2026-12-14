@@ -300,6 +300,7 @@ void LogFiles::StartTasks() {
     const char *name = w.index ? "logUsb" : "logSd";
     TaskHandle_t task = nullptr;
     xTaskCreate(Task, name, 2048, &w, 1, &task);
+    w.task = task;
     watchdog().RegisterTask(name, kTaskDeadlineMs, task);
   }
 }
@@ -799,6 +800,14 @@ void LogFiles::Unrelease(size_t volume) {
 
 void LogFiles::Shutdown() {
   if (xTaskGetSchedulerState() != taskSCHEDULER_RUNNING) return;
+  // The restart waits for the writers, so they run at its priority: something
+  // else keeping the CPU from theirs would hold it up until the watchdog reset.
+  const UBaseType_t priority = uxTaskPriorityGet(nullptr);
+  for (const Writer &w : writers_) {
+    const TaskHandle_t task = static_cast<TaskHandle_t>(w.task);
+    if (task && uxTaskPriorityGet(task) < priority)
+      vTaskPrioritySet(task, priority);
+  }
   Stop();
   shutdown_ = true;
   const uint32_t start = millis();
