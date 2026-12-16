@@ -198,7 +198,7 @@ def run_matrix(f: Fuzz, open_session, lines: list[str]):
     s.close()
 
 
-@pytest.mark.scpi2
+@pytest.mark.scpi1
 def test_usb_every_command(scpi, fuzz: Fuzz):
     """Sends every SCPI command of Core's that isn't DIAGnostic over USB in every form:
     long, short, lower case, as a query and as a setting, with no argument, with each of
@@ -211,7 +211,7 @@ def test_usb_every_command(scpi, fuzz: Fuzz):
     run_matrix(fuzz, lambda: Scpi(path), matrix())
 
 
-@pytest.mark.scpi2
+@pytest.mark.scpi1
 @needs_network
 def test_tcp_every_command(locked_net, fuzz: Fuzz):
     """Sends every SCPI command of Core's that isn't DIAGnostic over TCP, in every form
@@ -229,7 +229,7 @@ DIAG_LEFT_OUT = re.compile(
 )
 
 
-@pytest.mark.scpi2
+@pytest.mark.scpi1
 def test_usb_every_diagnostic_command(scpi, fuzz: Fuzz):
     """Unlocks the DIAGnostic commands and sends each one that doesn't stop, hang or cut
     off the board over USB in every form and with every kind of argument, as

@@ -42,7 +42,7 @@ pytestmark = pytest.mark.hardware
 BIG = 'SYST:GTE:CAT?;SYST:GTE:PAR:CAT? "CORE";SYST:GTE:STAT:CAT? "NETWORK"'
 
 
-@pytest.mark.scpi2
+@pytest.mark.scpi1
 def test_usb_replies_unread(scpi, fuzz: Fuzz):
     """Sends 20 bursts of up to 2,000 queries with long replies over USB, reading none
     of them for 5 to 20 s, then reads what came: the board never restarts or logs an
@@ -83,7 +83,7 @@ def locked_net(scpi_board, uart) -> Net:
     return net
 
 
-@pytest.mark.scpi2
+@pytest.mark.scpi1
 @needs_network
 def test_tcp_replies_unread(locked_net, fuzz: Fuzz):
     """Sends 20 bursts of up to 2,000 queries with long replies on TCP 5025, reading
@@ -120,7 +120,7 @@ def test_tcp_replies_unread(locked_net, fuzz: Fuzz):
     still_there(fuzz, ip)
 
 
-@pytest.mark.scpi2
+@pytest.mark.scpi1
 @needs_network
 def test_session_fought_over(scpi_board, uart, fuzz: Fuzz):
     """Fights over the one SCPI session for 500 rounds: USB and two TCP clients each

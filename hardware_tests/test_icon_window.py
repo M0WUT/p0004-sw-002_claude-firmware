@@ -59,7 +59,7 @@ from test_navigation import wait_real_key
 from test_storage_pc import set_configuration
 
 __all__ = ["erasable", "logging", "storage"]
-pytestmark = [pytest.mark.hardware, pytest.mark.ui2]
+pytestmark = [pytest.mark.hardware, pytest.mark.ui1]
 
 ICON_S = 0.5  # an icon follows its state within this
 ICON_COLOURS = (WHITE, RED, GREEN, AMBER)

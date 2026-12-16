@@ -55,7 +55,7 @@ from storage_common import USB, erasable, storage
 from test_thermal import WARNING, go_critical, reading
 
 __all__ = ["erasable", "storage"]
-pytestmark = [pytest.mark.hardware, pytest.mark.ui2]
+pytestmark = [pytest.mark.hardware, pytest.mark.ui1]
 
 LOCAL_LEGEND = ["", "", "", "Local"]
 LOCAL_HOLDS = ["", "", "", "hold 3 s"]

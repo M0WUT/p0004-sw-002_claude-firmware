@@ -39,6 +39,7 @@ import html
 import inspect
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -55,6 +56,7 @@ META: dict = {}
 _results: dict = {}
 _info: dict = {}  # node id: what the report shows of the test, from report_info()
 _start = [0.0]
+_waited = [0.0]  # rigs.waited_s already taken off a test's time
 
 
 def _git(root: Path, *args: str) -> str:
@@ -82,6 +84,18 @@ def git_state(root: Path) -> dict:
     }
 
 
+def hms(seconds: float) -> str:
+    """seconds as "1 h 02 min 03 s", leaving out hours, then minutes, while zero."""
+    m, s = divmod(round(seconds), 60)
+    h, m = divmod(m, 60)
+    return f"{h} h {m:02} min {s:02} s" if h else f"{m} min {s:02} s" if m else f"{s} s"
+
+
+def usage(used: int, total: int) -> str:
+    """A Flash or RAM use for the summary: "123,456 / 524,288 B (23.5 %)"."""
+    return f"{used:,} / {total:,} B ({100 * used / total:.1f} %)"
+
+
 def _header(
     root: Path, result: str, duration: float | None, meta: dict | None = None
 ) -> list[str]:
@@ -97,8 +111,10 @@ def _header(
         ("Board serial (STM32 UID)", meta.get("board_serial", "unknown")),
         ("IO Board", meta.get("io_board", "unknown")),
         ("Instrument Board", meta.get("instrument_board", "unknown")),
-        ("Run", now + (f", {duration:.1f} s" if duration is not None else "")),
+        ("Run", now),
     ]
+    if duration is not None:
+        rows.append(("Total test time (not waiting for a rig)", hms(duration)))
     rows += [(k, v) for k, v in meta.get("extra", {}).items()]
     lines = ['<table id="summary">']
     lines += [tr([(escape(k), "th"), escape(str(v))]) for k, v in rows]
@@ -357,6 +373,7 @@ def pytest_sessionstart(session):
     _start[0] = time.time()
     _results.clear()
     _info.clear()
+    _waited[0] = 0.0
 
 
 def pytest_itemcollected(item):
@@ -377,9 +394,18 @@ def pytest_collection_finish(session):
     pytest.exit("docstrings OK", returncode=pytest.ExitCode.OK)
 
 
+def rig_wait() -> float:
+    """How long this run has waited for its rig (rigs.py), 0 if it takes none."""
+    rigs = sys.modules.get("rigs")
+    return rigs.waited_s if rigs else 0.0
+
+
 def pytest_runtest_logreport(report):
     r = _results.setdefault(report.nodeid, {"outcome": None, "duration": 0.0})
-    r["duration"] += report.duration
+    # A test that takes the rig waits for it in its setup: the wait isn't its time
+    waited = rig_wait() - _waited[0]
+    _waited[0] += waited
+    r["duration"] += max(report.duration - waited, 0.0)
     if report.when == "call" or report.outcome != "passed":
         if hasattr(report, "wasxfail"):
             outcome = "xfailed" if report.outcome == "skipped" else "xpassed"
@@ -398,7 +424,9 @@ def pytest_sessionfinish(session, exitstatus):
     root = Path(str(session.config.rootpath))
     top = _git(root, "rev-parse", "--show-toplevel")
     lines = _header(
-        Path(top) if top else root, summary(_results), time.time() - _start[0]
+        Path(top) if top else root,
+        summary(_results),
+        time.time() - _start[0] - rig_wait(),
     )
     lines += results_table(_results, _info)
     Path(out).mkdir(parents=True, exist_ok=True)

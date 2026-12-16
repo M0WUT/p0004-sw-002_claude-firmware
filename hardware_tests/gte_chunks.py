@@ -4,6 +4,9 @@
 Every test has exactly one chunk mark, pytest.mark.<name><number>: the Service it most
 exercises (core1, web1, ...), basic for what everything rests on, or integration for
 what is about several Services at once. Collecting a test with none, or two, fails.
+A new test goes in its Service's last chunk while that chunk stays under TARGET_MIN
+(45 min, its time in the last full run plus the new tests'); only past that does it
+start the next number.
 
     pytest hardware_tests --gte-chunk web1      runs that chunk and saves its result
     pytest hardware_tests --gte-merge           joins the results into REPORT.html and
@@ -55,7 +58,7 @@ NAMES = (
     "oss_licences",
 )
 CHUNK_RE = re.compile(rf"(?:{'|'.join(NAMES)})[1-9]")
-TARGET_MIN = 45  # for a chunk when it is made
+TARGET_MIN = 45  # for a chunk as tests are added to it (see the docstring)
 LIMIT_MIN = 58  # split it; a full wait for a rig and then a run must be under 2 h
 COMPLETE, CUT_SHORT, CODE_CHANGED = "complete", "cut short", "the code changed"
 

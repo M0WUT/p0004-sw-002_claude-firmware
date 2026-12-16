@@ -480,7 +480,7 @@ def damage(rng: random.Random, dev: str):
         os.close(fd)
 
 
-@pytest.mark.storage4
+@pytest.mark.storage3
 def test_damaged_filesystems(erasable, fuzz: Fuzz):
     """Gives an SD card that may be erased to the PC 30 times, spoils a few sectors of
     its filesystem each time (boot sector, FATs, directories, data; random bytes,

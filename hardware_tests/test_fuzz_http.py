@@ -252,7 +252,7 @@ ECHOED = {
 }
 
 
-@pytest.mark.web2
+@pytest.mark.web1
 def test_web_limits(web, fuzz: Fuzz):
     """Sends about 80 requests at each of the web server's limits and one byte past
     them (request line, head, body, the echo's buffer), and of every malformed shape
@@ -277,7 +277,7 @@ def test_web_limits(web, fuzz: Fuzz):
         fuzz.fail(f"{len(wrong)} wrong replies:\n" + "\n".join(wrong))
 
 
-@pytest.mark.web2
+@pytest.mark.web1
 def test_web_one_request_per_connection(web, fuzz: Fuzz):
     """Sends 200 connections with two to five requests in one go (pipelined), and with
     junk after a whole request: each gets exactly one reply, to its first request, and
@@ -314,7 +314,7 @@ def legit(ip: str, deadline: float) -> float:
     return float("inf")
 
 
-@pytest.mark.web2
+@pytest.mark.web1
 def test_web_slow_senders(web, fuzz: Fuzz):
     """Keeps six connections sending a request a byte every half second, never
     finishing, for 60 s, opening a new one as each is closed: the board closes each
@@ -363,7 +363,7 @@ def test_web_slow_senders(web, fuzz: Fuzz):
     still_there(fuzz, web.ip, web.usb)
 
 
-@pytest.mark.web2
+@pytest.mark.web1
 def test_web_unread_replies(web, fuzz: Fuzz):
     """Opens connections that ask for the biggest file and never read it, six at a time
     for 60 s: a plain GET is still answered within 13 s (the 10 s a reply may stall,
@@ -406,7 +406,7 @@ def test_web_unread_replies(web, fuzz: Fuzz):
     memory.check(web.usb)
 
 
-@pytest.mark.web2
+@pytest.mark.web1
 def test_web_connection_flood(web, fuzz: Fuzz):
     """Opens 100 connections as fast as it can, 20 times over, each sending half a
     request, and leaves them all open for a moment: the board turns away what it has
@@ -469,7 +469,7 @@ def forged_cookies(real: str) -> list[tuple[str, str, set[int]]]:
     return out
 
 
-@pytest.mark.web2
+@pytest.mark.web1
 def test_web_forged_cookies(web, fuzz: Fuzz):
     """Asks for a protected page with the session cookie changed in over 50 near-miss
     ways (each digit in turn, cut short, quoted, spaced, renamed): only the real cookie
@@ -526,7 +526,7 @@ def every_request() -> list[tuple[str, bytes, bool]]:
     return out
 
 
-@pytest.mark.web2
+@pytest.mark.web1
 def test_web_every_route(web, fuzz: Fuzz):
     """Sends every route the sources register, except those that restart, erase or log
     out, with every method (GET, HEAD, POST, PUT, DELETE, OPTIONS, PATCH, TRACE, get),

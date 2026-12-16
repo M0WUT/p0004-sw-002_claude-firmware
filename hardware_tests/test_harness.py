@@ -21,8 +21,9 @@ from pathlib import Path
 import pytest
 
 import gte_chunks
+import gte_report
 import rigs
-from conftest import HERE, REPO, watchdog_misses
+from conftest import HERE, OTHER_RAM_TOTAL, RAM_LAYOUT, REPO, ram_slots, watchdog_misses
 from net_common import take_down
 
 pytestmark = pytest.mark.basic1
@@ -174,9 +175,9 @@ def report_tests(page: str) -> dict:
 
 def test_report_contents(repo):
     """Runs a dummy suite in a throwaway repo with --gte-report: REPORT.html records the
-    code and board tested, and one row per test function with its result, time and
-    docstring's first paragraph (as literal text), a parametrized test's cases in a
-    table within it.
+    code and board tested and the total test time, and one row per test function with
+    its result, time and docstring's first paragraph (as literal text), a parametrized
+    test's cases in a table within it.
 
     report.xml lists every case.
 
@@ -213,6 +214,8 @@ def test_report_contents(repo):
     assert s["Firmware version"] == "TESTVER"
     assert s["Board serial (STM32 UID)"] == "TESTSERIAL"
     assert s["IO Board"] == s["Instrument Board"] == "not fitted"
+    assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", s["Run"])
+    assert re.fullmatch(r"\d+ s", s["Total test time (not waiting for a rig)"])
     rows = report_tests(md)
     assert list(rows) == ["test_pass", "test_fail", "test_skip", "test_xfail"] + [
         "test_cases"
@@ -249,6 +252,17 @@ def test_report_contents(repo):
         "test_skip",
         "test_xfail",
     ]
+
+
+def test_report_numbers():
+    """Formats made-up times and memory use for the report's summary: 3723 s reads
+    "1 h 02 min 03 s", 61 s "1 min 01 s", 59.6 s "1 min 00 s", and 131,072 of 524,288 B
+    "131,072 / 524,288 B (25.0 %)"."""
+    assert gte_report.hms(3723) == "1 h 02 min 03 s"
+    assert gte_report.hms(61) == "1 min 01 s"
+    assert gte_report.hms(59.6) == "1 min 00 s"
+    assert gte_report.hms(4.2) == "4 s"
+    assert gte_report.usage(131072, 524288) == "131,072 / 524,288 B (25.0 %)"
 
 
 def test_hook_never_blocks(repo):
@@ -358,6 +372,31 @@ def sysfs(tmp_path) -> Path:
 MISS = "00:00:08.697\t[Watchdog]        \tERROR\t\tWEB missed its check-in: 2038 ms"
 LAST = "00:00:01.125\t[CORE]            \tINFO\t\tLast reset: watchdog, Service WEB"
 BOOT = "GTE boot env=p0004-pcb-001_v1-test version=1 built=2026-01-01T00:00:00Z"
+
+
+def test_ram_slots_read():
+    """Reads the firmware's RAM layout outside AXI SRAM (ram_layout.h) as the report
+    does: every slot is found, each where the firmware puts it (the UI state at DTCM
+    offset 0x1C000, the LVGL pool after the web clients), and none runs past its region.
+
+    The report's "Other RAM reserved" line is the total of these slots (issue #77)."""
+    text = RAM_LAYOUT.read_text()
+    slots = ram_slots(text)
+    assert len(slots) == text.count("constexpr Slot k")
+    assert slots["kUiState"] == ("kDtcm", 0x1C000, 0x1000)
+    assert slots["kLvglPool"] == ("kD2Sram2", 22 * 1024, 96 * 1024)
+    size = {
+        "kDtcm": 128,
+        "kD2Sram1": 128,
+        "kD2Sram2": 128,
+        "kD2Sram3": 32,
+        "kD3Sram4": 64,
+    }
+    assert sum(size.values()) * 1024 == OTHER_RAM_TOTAL
+    for region, off, n in slots.values():
+        assert off + n <= size[region] * 1024
+    with pytest.raises(AssertionError):
+        ram_slots("constexpr Slot kNew = First(Region::kDtcm, sizeof(Foo));")
 
 
 def test_watchdog_miss_split():
@@ -537,6 +576,26 @@ def test_rig_waits(rig_suite):
         r = rig_suite("-k", "marked", GTE_BENCH_WAIT_S="30")
     assert r.returncode == 0, r.stdout + r.stderr
     assert time.time() - start > 2.5
+
+
+def test_rig_wait_not_in_test_time(rig_suite, tmp_path):
+    """Runs a dummy hardware test with --gte-report while the rig is held for 3 s more:
+    the report's time for the test leaves out the wait for the rig."""
+    out = tmp_path / "out"
+    with claimed(rig_suite.lock):
+        threading.Timer(3, rig_suite.lock.unlink, kwargs={"missing_ok": True}).start()
+        r = rig_suite(
+            "-p",
+            "gte_report",
+            f"--gte-report={out}",
+            "-k",
+            "marked",
+            GTE_BENCH_WAIT_S="30",
+            PYTHONPATH=str(HERE),
+        )
+    assert r.returncode == 0, r.stdout + r.stderr
+    time_s = report_tests((out / "REPORT.html").read_text())["test_marked"]["time"]
+    assert float(time_s.removesuffix(" s")) < 2
 
 
 def test_rig_wait_fits():

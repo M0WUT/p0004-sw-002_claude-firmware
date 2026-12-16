@@ -212,6 +212,45 @@ class Firmware:
     ram_total: int
 
 
+RAM_LAYOUT = REPO / "lib/helpers/src/gte/ram_layout.h"
+_SLOT = re.compile(r"constexpr Slot (k\w+) = (First|After|Fixed)\((.*)\);")
+_ARITH = re.compile(r"[0-9a-fA-FxX*+\- ()]+")
+
+
+def ram_slots(text: str) -> dict[str, tuple[str, int, int]]:
+    """Each slot in ram_layout.h (issue #77): name -> (region, offset, size), worked out
+    as the header's First/After/Fixed do. Raises on a Slot it can't read, so the report
+    never leaves one out."""
+    slots: dict[str, tuple[str, int, int]] = {}
+    lines = [s for s in text.splitlines() if re.match(r"\s*constexpr Slot k", s)]
+    for line in lines:
+        m = _SLOT.match(line.strip())
+        assert m, f"ram_layout.h: can't read {line.strip()!r}"
+        name, form, args = (
+            m.group(1),
+            m.group(2),
+            [a.strip() for a in m.group(3).split(",")],
+        )
+        assert all(
+            _ARITH.fullmatch(a) for a in args[1:]
+        ), f"ram_layout.h: {line.strip()!r}"
+        nums = [eval(a, {"__builtins__": {}}) for a in args[1:]]  # arithmetic only
+        if form == "First":
+            assert args[0].startswith("Region::"), f"ram_layout.h: {line.strip()!r}"
+            slots[name] = (args[0].removeprefix("Region::"), 0, nums[0])
+        else:
+            region, off, size = slots[args[0]]
+            if form == "After":  # aligned to the 32-byte D-cache line
+                slots[name] = (region, (off + size + 31) // 32 * 32, nums[0])
+            else:
+                slots[name] = (region, nums[0], nums[1])
+    return slots
+
+
+# DTCM, D2 SRAM1-3, D3 SRAM4: the RAM outside AXI SRAM that ram_layout.h lays out
+OTHER_RAM_TOTAL = (128 + 128 + 128 + 32 + 64) * 1024
+
+
 def build(env: str) -> Firmware:
     """Build env, and keep this run's own copy of the ELF: another rig's run may build
     in the same checkout."""
@@ -289,11 +328,15 @@ def firmware() -> Firmware:
     """The Core firmware for this LCD Board (no Application), built once per session."""
     fw = build_cached(ENV)
     meta()["firmware_version"] = fw.version
-    used = (
-        f"{fw.flash_used:,} / {fw.flash_total:,} B, "
-        f"{fw.ram_used:,} / {fw.ram_total:,} B"
-    )
-    meta().setdefault("extra", {})["Flash / RAM used"] = used
+    # PlatformIO's RAM figure is AXI SRAM's static data only: the linker doesn't see
+    # the other regions, whose slots come from ram_layout.h (issue #77)
+    import gte_report
+
+    other = sum(size for _, _, size in ram_slots(RAM_LAYOUT.read_text()).values())
+    extra = meta().setdefault("extra", {})
+    extra["Flash used"] = gte_report.usage(fw.flash_used, fw.flash_total)
+    extra["AXI SRAM used (static)"] = gte_report.usage(fw.ram_used, fw.ram_total)
+    extra["Other RAM reserved"] = gte_report.usage(other, OTHER_RAM_TOTAL)
     return fw
 
 

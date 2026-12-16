@@ -11,7 +11,7 @@ from test_navigation import lcd
 from time_common import gnss, utc
 
 __all__ = ["lcd"]
-pytestmark = [pytest.mark.hardware, pytest.mark.ui2]
+pytestmark = [pytest.mark.hardware, pytest.mark.ui1]
 
 
 def test_warnings_page_primary_clock(lcd):
