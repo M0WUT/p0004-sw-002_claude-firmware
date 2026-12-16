@@ -15,7 +15,6 @@ namespace {
 
 constexpr uint8_t kRhport = GTE_USB_DEVICE_RHPORT;
 constexpr uint32_t kDisconnectMs = 1500;
-constexpr uint32_t kWriteTimeoutMs = 1000;
 
 UsbDeviceService *g_service = nullptr;
 
@@ -96,16 +95,9 @@ size_t UsbDeviceService::CdcRead(uint8_t *buf, size_t size) {
 }
 
 size_t UsbDeviceService::CdcWrite(const uint8_t *buf, size_t size) {
-  size_t done = 0;
-  const uint32_t start = millis();
-  while (done < size && CdcSessionOpen()) {
-    done += tud_cdc_write(buf + done, size - done);
-    if (done < size) {
-      tud_cdc_write_flush();
-      if (millis() - start > kWriteTimeoutMs) break;
-      vTaskDelay(1);
-    }
-  }
+  if (!CdcSessionOpen()) return 0;
+  const size_t done = tud_cdc_write(buf, size);
+  if (done < size) tud_cdc_write_flush();  // a full FIFO: send what it holds
   return done;
 }
 
@@ -120,6 +112,9 @@ void UsbDeviceService::CdcDiscardInput() {
 }  // namespace gte
 
 // ------------------------------------------------------- TinyUSB callbacks
+
+// CFG_TUSB_DEBUG_BREAKPOINT (tusb_config.h): carry on, never halt.
+extern "C" void GteTusbBreakpoint(void) {}
 
 extern "C" void OTG_HS_IRQHandler(void) {
   tusb_int_handler(GTE_USB_DEVICE_RHPORT, true);

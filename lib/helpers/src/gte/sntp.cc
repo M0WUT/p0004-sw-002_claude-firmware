@@ -40,6 +40,8 @@ SntpResult ParseSntpReply(const uint8_t *buf, size_t size, uint64_t cookie,
   const uint64_t received = Read64(buf + 32), sent = Read64(buf + 40);
   if ((buf[0] >> 6) == 3 || buf[1] > 15 || !sent) return SntpResult::kIgnore;
   const int64_t t2 = ToEpochMs(received), t3 = ToEpochMs(sent);
+  // 1900 to 1970 in the era before 2036: no clock of ours goes back so far.
+  if (t3 < 0) return SntpResult::kIgnore;
   int64_t delay = static_cast<int64_t>(round_trip_ms) - (t3 - t2);
   if (!received || t3 < t2 || delay < 0) delay = 0;
   *epoch_ms = static_cast<uint64_t>(t3 + delay / 2);

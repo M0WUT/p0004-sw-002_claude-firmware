@@ -57,6 +57,24 @@ A plain `hardware_tests/.venv/bin/pytest hardware_tests -v` still runs every tes
 
 From the SCPI build on, tests drive the firmware over SCPI on the LCD Board's USB device port, so the bench also needs a USB cable from the IO Board connector (D+/D-/GND) to this PC.
 
+### Fuzz tests
+
+The fuzz tests send the board random, damaged and wrong input on everything it reads from USB and Ethernet, and load it in ways a careless or hostile client might. Real commands with one thing wrong must give the right error and change nothing; after anything else, the board must still be running and answering, without an error logged or memory lost ([hardware_tests/fuzz_common.py](hardware_tests/fuzz_common.py)).
+
+- [hardware_tests/test_fuzz_usb.py](hardware_tests/test_fuzz_usb.py): SCPI over USB, control requests, mass storage commands, reads and writes, damaged filesystems, bus resets and the port opened and closed with every setting.
+- [hardware_tests/test_fuzz_scpi.py](hardware_tests/test_fuzz_scpi.py): every SCPI command Core registers, in every spelling, with every kind of wrong argument, over USB and TCP, and the DIAGnostic commands unlocked.
+- [hardware_tests/test_fuzz_ethernet.py](hardware_tests/test_fuzz_ethernet.py): SCPI over TCP, the web server, datagrams, NTP and MQTT replies.
+- [hardware_tests/test_fuzz_http.py](hardware_tests/test_fuzz_http.py): the web server's limits, every route with every method, slow senders, unread replies and connection floods.
+- [hardware_tests/test_fuzz_stress.py](hardware_tests/test_fuzz_stress.py): replies left unread on USB and TCP, the SCPI session fought over, and everything at once.
+
+Not fuzzed: DHCP and DNS replies (dnsmasq holds their ports on this PC), malformed Ethernet, IP and TCP frames (the W5500 handles those in its own hardware, and sending them needs CAP_NET_RAW), and the USB host port (it needs a device that can pretend to be a hostile USB stick).
+
+They are part of the suite, with the same input every time. By hand, `--gte-fuzz-seed=N` gives other input, `--gte-fuzz-cases=N` more or less of it, `--gte-fuzz-cases=A-B` only those cases, to repeat a failure (with the seed and case number it shows), and `--gte-fuzz-scale=K` K times as many cases in every test. For a long run:
+
+```sh
+hardware_tests/.venv/bin/pytest hardware_tests -k fuzz --gte-fuzz-seed=2 --gte-fuzz-scale=10
+```
+
 No IO Board or Instrument Board exists yet, so tests that need one are expected to fail (xfail). Once the bench has them, `--require-io-board` and `--require-instrument-board` make those tests count.
 
 The storage tests need a microSD card and a USB stick fitted. They only add and remove their own files (`T-*`), except that the firmware itself writes a boot folder (`GTE/NNNN`) at every start and deletes the oldest when there's too little room, and except the Format tests and a few others, which **erase** a medium if its root holds a file named `GTE-TEST-MEDIA` and skip if it doesn't. Every storage and logging test also Formats such a medium back to its whole size first if a test that was cut short left it as a small (8 MB) filesystem. Raw access to the two drives, and mounting them with no desktop session, needs the udev and polkit rules in [docs/machine-setup.md](docs/machine-setup.md).

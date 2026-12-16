@@ -15,6 +15,7 @@ from functools import partial
 import pytest
 
 from conftest import (
+    BOOT_RE,
     PROMPT_RE,
     RESTART_BLOCK_ADDR,
     SCENARIOS,
@@ -216,8 +217,8 @@ def test_startup_screen(run_scenario):
         "the startup screen",
     )
     assert st.status_text == "Starting Test Application service..."
-    m = uart.wait_for(r"^GTE boot env=\S+ version=(\S+)", 1)
-    assert st.version == f"{m.group(1)}       {build_cached(TEST_RAM_ENV).timestamp}"
+    m = uart.wait_for(BOOT_RE, 1)
+    assert st.version == f"{m.group(2)}       {build_cached(TEST_RAM_ENV).timestamp}"
     snap = snapshot("startup_screen")
     assert_no_icons(st, snap)
     assert snap.count(WHITE, 7, 10, 106, 125) > 1000, "no white M0WUT logo top left"

@@ -13,6 +13,7 @@
 
 #include "gte/display_service.h"
 #include "gte/editable_chars.h"
+#include "gte/ipv4.h"
 
 namespace gte {
 
@@ -228,20 +229,12 @@ bool ParseConfigValue(const ConfigParam &p, const char *text, ConfigValue *out,
       *kind = ConfigError::kNotAllowed;
       snprintf(error, error_size, "Not one of the allowed values");
       return false;
-    case ParamType::kIpAddress: {
-      unsigned a, b, c, d;
-      char extra;
-      if (sscanf(text, "%u.%u.%u.%u%c", &a, &b, &c, &d, &extra) != 4 ||
-          a > 255 || b > 255 || c > 255 || d > 255) {
+    case ParamType::kIpAddress:
+      if (!ParseIpv4(text, out->ip)) {
         snprintf(error, error_size, "Not an IPv4 address");
         return false;
       }
-      out->ip[0] = a;
-      out->ip[1] = b;
-      out->ip[2] = c;
-      out->ip[3] = d;
       return true;
-    }
     case ParamType::kColour: {
       bool hex = text[0] == '#' && strlen(text) == 7;
       for (int i = 1; hex && i < 7; i++)

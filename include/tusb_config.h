@@ -6,6 +6,12 @@
 #define CFG_TUSB_MCU OPT_MCU_STM32H7
 #define CFG_TUSB_OS OPT_OS_FREERTOS
 #define CFG_TUSB_DEBUG 0
+// TinyUSB halts the core (BKPT) on a failed check or a request it doesn't know
+// whenever DHCSR says a debugger is attached; that bit stays set after the
+// STLINK has flashed the board, until it is powered off, so a PC sending an
+// odd request stopped the whole board on the bench. Refusing the request is
+// enough: this does nothing (usb_device_service.cc).
+#define CFG_TUSB_DEBUG_BREAKPOINT GteTusbBreakpoint
 // STM32duino FreeRTOS 10.3.2 is kernel V10.3.1, which predates pdTICKS_TO_MS.
 #ifndef pdTICKS_TO_MS
 #define pdTICKS_TO_MS(t) \

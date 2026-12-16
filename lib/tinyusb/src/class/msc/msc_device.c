@@ -390,6 +390,13 @@ uint16_t mscd_open(uint8_t rhport, tusb_desc_interface_t const * itf_desc, uint1
 }
 
 static void proc_bot_reset(mscd_interface_t* p_msc) {
+  // GTE (fuzz tests): end whatever transfer either endpoint still has. Clearing a halt that isn't
+  // there only marks the endpoint free, leaving the transfer in the hardware, so after a reset with
+  // a reply unread the next reply was sent mixed with it. The host clears both halts next (Reset
+  // Recovery, BOT 5.3.4), which queues the next CBW. A read still running is dropped when it ends.
+  usbd_edpt_stall(p_msc->rhport, p_msc->ep_in);
+  usbd_edpt_stall(p_msc->rhport, p_msc->ep_out);
+  p_msc->pending_io  = false;
   p_msc->stage       = MSC_STAGE_CMD;
   p_msc->total_len   = 0;
   p_msc->xferred_len = 0;

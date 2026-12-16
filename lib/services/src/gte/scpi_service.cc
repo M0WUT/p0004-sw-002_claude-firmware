@@ -256,13 +256,34 @@ bool ScpiService::Allowed(uint8_t flags) {
 
 namespace {
 
-// Responses go straight to the CDC port.
+// Responses go straight to the CDC port. A PC that doesn't read holds the SCPI
+// task here, checking in with the watchdog, for as long as it keeps the port
+// open: nothing is lost, and the input waits behind it. Closing the port, or
+// the Local key, ends the wait and drops the rest of the reply.
 class CdcOutput : public Print {
  public:
-  size_t write(uint8_t c) override { return usb_device().CdcWrite(&c, 1); }
+  CdcOutput(int watchdog_id, const volatile bool *local_requested)
+      : watchdog_id_(watchdog_id), local_requested_(local_requested) {}
+  size_t write(uint8_t c) override { return write(&c, 1); }
   size_t write(const uint8_t *buf, size_t n) override {
-    return usb_device().CdcWrite(buf, n);
+    size_t done = 0;
+    while (done < n && !dead_) {
+      done += usb_device().CdcWrite(buf + done, n - done);
+      if (done == n) break;
+      if (!usb_device().CdcSessionOpen() || *local_requested_) {
+        dead_ = true;
+        break;
+      }
+      watchdog().Checkin(watchdog_id_);
+      vTaskDelay(1);
+    }
+    return n;
   }
+
+ private:
+  int watchdog_id_;
+  const volatile bool *local_requested_;
+  bool dead_ = false;
 };
 
 // Responses gathered into whole segments. A client that takes nothing for
@@ -328,7 +349,7 @@ void ScpiService::RunLine(bool resume) {
       parser_.Execute(line_, &out, this);
     out.Send();
   } else {
-    CdcOutput out;
+    CdcOutput out(watchdog_id, &local_requested_);
     if (resume)
       parser_.Resume(reply, &out, this);
     else

@@ -185,9 +185,13 @@ def test_icons_over_popup_and_dialog(scpi_board):
     goto_page("Storage")
     before = read_state().icons
     s.warn(1)
-    st = wait_state(lambda x: x.popup_code == 1401, 2, "the popup")
+    # The icons are redrawn every 200 ms, the popup as soon as it comes: both, then.
+    st = wait_state(
+        lambda x: x.popup_code == 1401 and x.icons[WARNINGS_ICON].shown,
+        2,
+        "the popup and the Warnings icon",
+    )
     snap = snapshot("icons_over_popup")
-    assert st.icons[WARNINGS_ICON].shown
     assert [i for n, i in enumerate(st.icons) if n != WARNINGS_ICON] == [
         i for n, i in enumerate(before) if n != WARNINGS_ICON
     ]

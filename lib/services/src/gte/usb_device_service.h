@@ -31,7 +31,7 @@ class UsbDeviceService : public BaseService {
   // configured the device and holds DTR high.
   bool CdcSessionOpen();
   size_t CdcRead(uint8_t *buf, size_t size);
-  // Blocks while the PC is slow to read; gives up if the session closes.
+  // Takes what fits in the FIFO now, none once the session has closed.
   size_t CdcWrite(const uint8_t *buf, size_t size);
   void CdcFlush();
   void CdcDiscardInput();

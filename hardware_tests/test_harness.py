@@ -357,7 +357,7 @@ def sysfs(tmp_path) -> Path:
 
 MISS = "00:00:08.697\t[Watchdog]        \tERROR\t\tWEB missed its check-in: 2038 ms"
 LAST = "00:00:01.125\t[CORE]            \tINFO\t\tLast reset: watchdog, Service WEB"
-BOOT = "GTE boot env=p0004-pcb-001_v1-test version=1"
+BOOT = "GTE boot env=p0004-pcb-001_v1-test version=1 built=2026-01-01T00:00:00Z"
 
 
 def test_watchdog_miss_split():

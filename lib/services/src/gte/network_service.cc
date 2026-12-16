@@ -13,6 +13,7 @@
 #include "gte/core_errors.h"
 #include "gte/dns.h"
 #include "gte/gte.h"
+#include "gte/ipv4.h"
 #include "gte/logging_helper.h"
 #include "gte/sntp.h"
 #include "gte/time_helper.h"
@@ -66,17 +67,6 @@ bool IsHostname(const char *s) {
   if (!n || s[0] == '-' || s[n - 1] == '-') return false;
   for (; *s; s++)
     if (!isalnum(static_cast<unsigned char>(*s)) && *s != '-') return false;
-  return true;
-}
-
-bool ParseIp(const char *text, uint8_t ip[4]) {
-  unsigned a, b, c, d;
-  char extra;
-  if (sscanf(text, "%u.%u.%u.%u%c", &a, &b, &c, &d, &extra) != 4 || a > 255 ||
-      b > 255 || c > 255 || d > 255)
-    return false;
-  const unsigned v[4] = {a, b, c, d};
-  for (int i = 0; i < 4; i++) ip[i] = static_cast<uint8_t>(v[i]);
   return true;
 }
 
@@ -452,7 +442,7 @@ NetworkService::LookupResult NetworkService::StartLookup(uint8_t socket,
                                                          Lookup *lookup,
                                                          uint8_t ip[4]) {
   Mutex mutex(this);
-  if (ParseIp(name, ip)) return LookupResult::kFound;
+  if (ParseIpv4(name, ip)) return LookupResult::kFound;
   lookup->why = "";
   if (!up_) {
     lookup->why = "no network";

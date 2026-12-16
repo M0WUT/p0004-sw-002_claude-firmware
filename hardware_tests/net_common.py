@@ -325,5 +325,5 @@ def wait_address(uart, timeout: float = LEASE_TIMEOUT) -> str:
 
 def start_net(scpi_board, uart, **kw) -> Net:
     started = time.time()
-    usb = scpi_board(unlock=True, **kw)
+    usb = scpi_board(**{"unlock": True, **kw})
     return Net(uart, usb, wait_address(uart, ENUM_TIMEOUT), started)

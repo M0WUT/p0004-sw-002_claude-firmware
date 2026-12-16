@@ -87,6 +87,26 @@ def pytest_addoption(parser):
         action="store_true",
         help="do not flash; test what is already on the board",
     )
+    parser.addoption(
+        "--gte-fuzz-seed",
+        type=int,
+        default=1,
+        metavar="N",
+        help="the fuzz tests' inputs (fuzz_common.py): another number, other inputs",
+    )
+    parser.addoption(
+        "--gte-fuzz-cases",
+        default="",
+        metavar="N|A-B",
+        help="how many inputs each fuzz test tries, or only those numbered A to B",
+    )
+    parser.addoption(
+        "--gte-fuzz-scale",
+        type=int,
+        default=1,
+        metavar="K",
+        help="K times as many inputs in each fuzz test as it tries by itself",
+    )
 
 
 def pytest_configure(config):
@@ -646,7 +666,8 @@ def pytest_sessionfinish(session, exitstatus):
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
-BOOT_RE = r"^GTE boot env=(\S+) version=(\S+)"
+# " built=": only a whole line, not one still arriving with half its version
+BOOT_RE = r"^GTE boot env=(\S+) version=(\S+) built="
 
 
 @pytest.fixture

@@ -140,9 +140,14 @@ def whole_suite_only(config):
         ("--last-failed", "lf"),
         ("--stepwise", "stepwise"),
         ("--collect-only", "collectonly"),
+        ("--gte-fuzz-cases", "gte_fuzz_cases"),
     ):
         if config.getoption(option, None):
             raise pytest.UsageError(f"--gte-chunk and --gte-merge don't take {name}")
+    if config.getoption("gte_fuzz_scale", 1) != 1:
+        raise pytest.UsageError(
+            "--gte-chunk and --gte-merge don't take --gte-fuzz-scale"
+        )
     base = Path(str(config.invocation_params.dir))
     if [(base / a).resolve() for a in config.args] != [HERE]:
         raise pytest.UsageError(
