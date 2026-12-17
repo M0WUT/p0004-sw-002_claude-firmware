@@ -1,0 +1,14 @@
+set confirm off
+set pagination off
+break gte::NetworkService::Tick
+continue
+continue
+bt 3
+next
+next
+info breakpoints
+x/2xw 0x08000000
+x/1xw 0x52002018
+delete
+monitor reset run
+quit

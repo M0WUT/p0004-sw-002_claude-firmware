@@ -22,7 +22,6 @@ namespace gte {
 
 namespace {
 
-constexpr uint8_t kNtpSocket = 1;
 constexpr uint32_t kLinkPollMs = 100;
 constexpr uint32_t kNoLeaseMs = 15000;      // link up this long without a lease
 constexpr uint32_t kReplyTimeoutMs = 2000;  // for a DNS or NTP reply
@@ -263,7 +262,22 @@ void NetworkService::CloseTcp() {
 
 // --------------------------------------------------------------- NTP
 
+bool NetworkService::BorrowNtpSocket() {
+  Mutex mutex(this);
+  if (ntp_state_ != NtpState::kIdle || ntp_socket_lent_) return false;
+  ntp_socket_lent_ = true;
+  return true;
+}
+
+void NetworkService::ReturnNtpSocket() {
+  Mutex mutex(this);
+  if (!ntp_socket_lent_) return;  // NTP may be using it
+  w5500_.Close(kNtpSocket);
+  ntp_socket_lent_ = false;
+}
+
 void NetworkService::PollNtp(uint32_t now) {
+  if (ntp_socket_lent_) return;
   Lock();
   const bool use = config_.use_ntp;
   const bool server_changed = strcmp(config_.ntp_server, active_.ntp_server);

@@ -74,6 +74,12 @@ class NetworkService : public BaseService {
                            uint8_t ip[4]);
   LookupResult PollLookup(uint8_t socket, Lookup *lookup, uint8_t ip[4]);
 
+  // PROTOTYPE (issue #93): borrow NTP's socket for a download. False while NTP
+  // is using it; NTP waits until it is returned.
+  static constexpr uint8_t kNtpSocket = 1;
+  bool BorrowNtpSocket();
+  void ReturnNtpSocket();
+
   // A link and an address: also the LCD's Ethernet icon (issue #71).
   bool Online();
   // The time is current (the LCD's NTP icon, issue #71): synced since boot,
@@ -156,6 +162,7 @@ class NetworkService : public BaseService {
   uint32_t no_lease_since_ms_ = 0;
 
   NtpState ntp_state_ = NtpState::kIdle;
+  bool ntp_socket_lent_ = false;
   bool ntp_due_ = true;          // sync as soon as there is an address
   bool gnss_in_charge_ = false;  // at the last poll
   bool ntp_ok_ = false;          // the last sync
