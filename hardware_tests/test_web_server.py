@@ -10,6 +10,7 @@ import pytest
 
 from conftest import DIAG_KEY, ENV, REPO, reset_board
 from net_common import needs_network, wait_for
+from test_network import host_network_down
 from web_common import (
     Http,
     answers,
@@ -353,14 +354,18 @@ def test_link_down_up(web):
     assert_healthy(web.uart)
 
 
-def test_boot_without_network(no_scraping, scpi_board, uart):
-    """Boots and reads the WEB Service before there is any address: SCPI answers, no
-    request has been counted, there is no Warning, and the server is listening on port
-    80 for up to 3 clients."""
-    s = scpi_board()
-    assert s.status("WEB", "requests") == "0"
-    assert not s.warnings_active()
-    uart.wait_for(r"\[WEB\].*HTTP on port 80, up to 3 clients", 2)
+def test_boot_without_network(scpi_board, uart):
+    """Boots with the PC off the bench network, so the board has no address, and reads
+    the WEB Service: SCPI answers, no request has been counted, there is no Warning,
+    and the server is listening on port 80 for up to 3 clients.
+
+    With the PC on the network, the board has an address within a second or two of
+    booting, and a Prometheus scraping it counts as a request."""
+    with host_network_down():
+        s = scpi_board()
+        assert s.status("WEB", "requests") == "0"
+        assert not s.warnings_active()
+        uart.wait_for(r"\[WEB\].*HTTP on port 80, up to 3 clients", 2)
 
 
 def test_fatal_stops_responding(web):
@@ -379,13 +384,22 @@ def test_fatal_stops_responding(web):
     wait_for("the web server", lambda: answers(web.http), 30)
 
 
-def test_rejected_route_count(no_scraping, web):
-    """Sends one good request and one to a path that doesn't exist: WEB's requests
-    Status Value goes up by 2, counting both."""
+def test_rejected_route_count(web):
+    """Sends 10 good requests and 10 to a path that doesn't exist: WEB's requests
+    Status Value goes up by at least 20 and less than 30, so both kinds are counted,
+    once each.
+
+    Another client, such as a Prometheus scraping /metrics every 15 s, may send
+    requests of its own meanwhile, and those are counted too. They can only add, so
+    the test allows up to 9 of them: one rejected request left uncounted would need 11
+    others to reach 20, and each counted twice would reach 30 with none."""
+    sent = 10
     before = int(web.usb.status("WEB", "requests"))
-    web.http.get("/api/summary")
-    web.http.get("/nope")
-    assert int(web.usb.status("WEB", "requests")) == before + 2
+    for _ in range(sent):
+        assert web.http.get("/api/summary").status == 200
+        assert web.http.get("/nope").status == 404
+    counted = int(web.usb.status("WEB", "requests")) - before
+    assert 2 * sent <= counted < 3 * sent
 
 
 def test_diag_locked(scpi_board):

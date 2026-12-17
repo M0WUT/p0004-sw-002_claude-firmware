@@ -371,34 +371,6 @@ def bench_network(rig):
     net_common.bring_up()
 
 
-MONITORING = ["docker", "compose", "-f", str(REPO / "monitoring" / "compose.yaml")]
-
-
-@pytest.fixture
-def no_scraping():
-    """Stops the bench Prometheus (docs/monitoring.md) for the test, and starts it again
-    afterwards, for a test that counts the web server's requests: a scrape is a request
-    too. Does nothing if it isn't running, or there is no Docker."""
-    if not shutil.which("docker"):
-        yield
-        return
-    running = subprocess.run(
-        [*MONITORING, "ps", "--status", "running", "-q", "prometheus"],
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    if not running:
-        yield
-        return
-    subprocess.run([*MONITORING, "stop", "prometheus"], check=True, capture_output=True)
-    try:
-        yield
-    finally:
-        subprocess.run(
-            [*MONITORING, "start", "prometheus"], check=True, capture_output=True
-        )
-
-
 @pytest.fixture(scope="session")
 def home_assistant_server(rig):
     """A real Home Assistant and an MQTT broker in Docker (ha_server.py), started once
