@@ -35,8 +35,8 @@ const char *ServiceName(ServiceId id);
 // SYSTem:GTE:OSSlicences:STATus:LABel?. The upper-case start is the short form,
 // so it must differ from every other keyword's (see scpi_parser.h). Every
 // Instrument's Application is "APPLication", which is also the root of every
-// SCPI command the Application registers (USER_MANUAL.md, "The APPLication
-// root").
+// SCPI command the Application registers (APPLICATION_SOFTWARE_GUIDE.md,
+// "The APPLication root").
 const char *ServiceKeyword(ServiceId id);
 
 }  // namespace gte
