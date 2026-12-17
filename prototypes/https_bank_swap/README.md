@@ -7,8 +7,9 @@ and the map, [#92](https://github.com/M0WUT/p0004-sw-002_claude-firmware/issues/
 **Question:** on LCD Board v1, can GTE download a GitHub release over HTTPS, and swap
 flash banks, at a cost we can accept?
 
-**Answer: yes on size, the download and the bank swap. The heap margin is still to be
-agreed with Dan, and a 900 KB image on a slow link (250 ms) would take about 2 min.**
+**Answer: yes.** Agreed with Dan on 2026-12-17: at least 64 KB of heap must stay free
+during a download (108 KB did), and about 2 min for a 900 KB image on a 250 ms link is
+acceptable.
 Measured on 2026-12-17, on the bench LCD Board (UID 44001F000751343031333736), with GTE
 Core e55a7b2.
 
