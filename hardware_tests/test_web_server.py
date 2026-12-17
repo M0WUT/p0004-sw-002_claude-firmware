@@ -353,7 +353,7 @@ def test_link_down_up(web):
     assert_healthy(web.uart)
 
 
-def test_boot_without_network(scpi_board, uart):
+def test_boot_without_network(no_scraping, scpi_board, uart):
     """Boots and reads the WEB Service before there is any address: SCPI answers, no
     request has been counted, there is no Warning, and the server is listening on port
     80 for up to 3 clients."""
@@ -379,7 +379,7 @@ def test_fatal_stops_responding(web):
     wait_for("the web server", lambda: answers(web.http), 30)
 
 
-def test_rejected_route_count(web):
+def test_rejected_route_count(no_scraping, web):
     """Sends one good request and one to a path that doesn't exist: WEB's requests
     Status Value goes up by 2, counting both."""
     before = int(web.usb.status("WEB", "requests"))

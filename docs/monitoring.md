@@ -63,7 +63,10 @@ GTE by adding its address to a file there.
 
 The hardware tests leave Prometheus scraping: a scrape holds one of the web server's
 three connections for a few milliseconds, and the tests' clients retry a refused
-connection.
+connection. A test that counts the web server's requests stops Prometheus while it runs
+(the `no_scraping` fixture in
+[hardware_tests/conftest.py](../hardware_tests/conftest.py)), since a scrape is a
+request too.
 
 ## The dashboard
 

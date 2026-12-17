@@ -95,6 +95,9 @@ var GTE = (() => {
 .gte-bar a{color:#fff}
 .gte-bar .gte-name{font-weight:bold;font-size:1.2rem;margin-right:auto;
  overflow-wrap:anywhere}
+.gte-bar .gte-links{display:flex;flex-wrap:wrap;justify-content:flex-end;
+ gap:8px 20px;align-items:center;margin-left:auto}
+.gte-bar .gte-links a{white-space:nowrap}
 .gte-bar .gte-warnings.gte-active{background:#e1970c;color:#000;
  padding:4px 10px;border-radius:4px;font-weight:bold}
 .gte-banner{background:#e1970c;color:#000;padding:8px 16px;
@@ -179,9 +182,11 @@ var GTE = (() => {
         {class: "gte-banner gte-operations", id: "gte-operations", hidden: true},
         operationList, abort);
     document.head.append(el("style", {}, STYLE));
+    // Warnings and Settings are one item, so they wrap together, below the name,
+    // when the bar is too narrow for all three (issue #91).
+    const links = el("span", {class: "gte-links"}, warnings, settings);
     document.body.prepend(
-        el("header", {class: "gte-bar"}, name, warnings, settings), lost, operations,
-        restart);
+        el("header", {class: "gte-bar"}, name, links), lost, operations, restart);
     poll(async () => {
       let s;
       try {

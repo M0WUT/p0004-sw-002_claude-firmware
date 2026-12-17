@@ -174,6 +174,24 @@ class Browser:
     def update(self, name: str):
         self.click(self.row(name) + " button.update")
 
+    @contextlib.contextmanager
+    def framed(self, width: int, height: int):
+        """The open page again, in a frame of this size, for the duration."""
+        self.d.execute_script(
+            "const [width, height] = arguments;"
+            "const f = document.createElement('iframe'); f.id = 'framed';"
+            "f.style.width = width + 'px'; f.style.height = height + 'px';"
+            "f.style.border = '0'; f.src = location.href;"
+            "document.body.replaceChildren(f)",
+            width,
+            height,
+        )
+        self.d.switch_to.frame(self.one("#framed"))
+        try:
+            yield
+        finally:
+            self.d.switch_to.default_content()
+
 
 @pytest.fixture
 def page(web, firefox) -> Browser:
@@ -229,14 +247,7 @@ def test_narrow_screen(page):
     """Shows every tab of /config in a 400 px wide frame: no page scrolls sideways."""
     page.d.set_window_size(500, 800)
     page.open_config()
-    page.d.execute_script(
-        "const f = document.createElement('iframe'); f.id = 'narrow';"
-        "f.style.width = '400px'; f.style.height = '800px'; f.src = location.href;"
-        "document.body.replaceChildren(f)"
-    )
-    frame = page.one("#narrow")
-    page.d.switch_to.frame(frame)
-    try:
+    with page.framed(400, 800):
         wait_for("the tabs", lambda: page.all(".tab"), 15)
         for t in [t.get_attribute("data-key") or "" for t in page.all(".tab")]:
             page.choose(t)
@@ -246,8 +257,6 @@ def test_narrow_screen(page):
                 "return [e.scrollWidth, e.clientWidth]"
             )
             assert wide <= room, (t, wide, room)
-    finally:
-        page.d.switch_to.default_content()
 
 
 # --------------------------------------------------------------- configuration
@@ -574,6 +583,50 @@ def test_top_bar(page, path):
     page.click("#gte-warnings")
     wait_for("Warnings", lambda: page.active_tab() == "warnings", 10)
     page.web.usb.write("TEST:WARN:CLE 1")
+
+
+@pytest.mark.parametrize(
+    "width, beside", [(1200, True), (250, False)], ids=["wide", "narrow"]
+)
+def test_top_bar_layout(page, width, beside):
+    """Shows /config in a frame of the width below: Warnings and Settings stay together
+    on one line at the right of the top bar, beside the name if all fit, otherwise on
+    the line below it, with the name kept on one line.
+
+    | Case | Width | Expected |
+    |---|---|---|
+    | wide | 1200 px | the name, Warnings and Settings on one line |
+    | narrow | 250 px | the name on its own line, Warnings and Settings below it |
+
+    The layout is from issue #91."""
+    page.d.set_window_size(1300, 900)
+    page.open("/config")
+    with page.framed(width, 400):
+        page.wait_text("#gte-name", f"^{TEST_PRODUCT}$", 15)
+        page.wait_text("#gte-warnings", "^0 Warnings$")
+        layout = page.d.execute_script(
+            "const box = (css) => {"
+            " const r = document.querySelector(css).getBoundingClientRect();"
+            " return {top: r.top, bottom: r.bottom, right: r.right,"
+            " height: r.height}; };"
+            "const style = (css) => getComputedStyle(document.querySelector(css));"
+            "return {name: box('#gte-name'), warnings: box('#gte-warnings'),"
+            " settings: box('#gte-settings'), bar: box('.gte-bar'),"
+            " padding: parseFloat(style('.gte-bar').paddingRight),"
+            " font: parseFloat(style('#gte-name').fontSize)}"
+        )
+    name, warnings, settings = layout["name"], layout["warnings"], layout["settings"]
+    assert abs(warnings["top"] - settings["top"]) < 1, layout
+    assert warnings["right"] < settings["right"], layout
+    assert (
+        abs(layout["bar"]["right"] - layout["padding"] - settings["right"]) < 1
+    ), layout
+    assert name["height"] < 2 * layout["font"], layout  # one line
+    middle = (warnings["top"] + warnings["bottom"]) / 2
+    if beside:
+        assert name["top"] < middle < name["bottom"], layout
+    else:
+        assert warnings["top"] >= name["bottom"], layout
 
 
 def test_banner_reboot(page, uart):
