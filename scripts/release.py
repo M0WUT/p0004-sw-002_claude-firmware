@@ -12,10 +12,13 @@ refuses, before building anything, unless:
 - the working tree is clean;
 - hardware_tests/REPORT.html is the pre-commit hook's report of exactly HEAD's code,
   and the tests were run. Failed tests are listed, and need the version typed to go on;
-- the tag has no GitHub Release yet.
-It then builds each env named release or release_<name> in platformio.ini, one per
-LCD Board, and checks each image's details: the tag's version, one Instrument for all,
-the env's LCD Board, the right length and CRC-32, and no more than one flash bank.
+- origin is on GitHub, and the tag has no Release there yet. gh is always pointed at
+  origin's repo, where the tag was checked, never at gh's own default.
+- platformio.ini's envs named release or release_<name> are each for another LCD Board,
+  and all set the same GTE_INSTRUMENT.
+It then builds each of them and checks each image's details: the tag's version, the
+env's GTE_INSTRUMENT and its board's LCD Board, the right length and CRC-32, and no
+more than one flash bank.
 
 Each LCD Board gets three files, named <instrument>_<version>_<lcd board> in lower case
 with spaces as "-": the .bin (an Update image, also for STLINK and DFU), a .json
@@ -147,15 +150,35 @@ def failed_tests(repo: Path) -> list[str]:
     return failed
 
 
-def gh(repo: Path, *args: str) -> subprocess.CompletedProcess:
+# A GitHub remote URL, each way git allows: https://, ssh:// or scp-like git@host:
+GITHUB_URL = re.compile(
+    r"(?:https://|ssh://git@|git@)(?P<host>[^/:]*github[^/:]*)[:/]"
+    r"(?P<owner>[^/]+)/(?P<name>[^/]+?)(?:\.git)?/?"
+)
+
+
+def github_repo(repo: Path) -> str:
+    """origin's GitHub repo, as HOST/OWNER/REPO: where the tag was checked, and so
+    where gh publishes, whatever gh's own default repo is."""
+    url = git(repo, "config", "--get", "remote.origin.url", check=False)
+    m = GITHUB_URL.fullmatch(url)
+    if not m:
+        raise Refused(f"origin is not a GitHub repo ({url or 'no origin'})")
+    return f"{m['host']}/{m['owner']}/{m['name']}"
+
+
+def gh(repo: Path, github: str, *args: str) -> subprocess.CompletedProcess:
+    """gh on origin's GitHub repo (github_repo())."""
     try:
-        return subprocess.run(["gh", *args], cwd=repo, capture_output=True, text=True)
+        return subprocess.run(
+            ["gh", *args, "-R", github], cwd=repo, capture_output=True, text=True
+        )
     except FileNotFoundError as e:
         raise Refused("gh, GitHub's command-line tool, isn't installed") from e
 
 
-def check_no_release(repo: Path, tag: str) -> None:
-    r = gh(repo, "release", "view", tag, "--json", "tagName,isDraft")
+def check_no_release(repo: Path, github: str, tag: str) -> None:
+    r = gh(repo, github, "release", "view", tag, "--json", "tagName,isDraft")
     if r.returncode == 0:
         if json.loads(r.stdout).get("isDraft"):
             raise Refused(
@@ -165,14 +188,6 @@ def check_no_release(repo: Path, tag: str) -> None:
         raise Refused(f"{tag} already has a Release on GitHub")
     if "not found" not in r.stderr:
         raise Refused(f"gh release view {tag} failed: {r.stderr.strip()}")
-
-
-def repo_url(repo: Path) -> str:
-    """The GitHub repo gh publishes to."""
-    r = gh(repo, "repo", "view", "--json", "url", "-q", ".url")
-    if r.returncode != 0 or not r.stdout.strip():
-        raise Refused(f"gh repo view failed: {r.stderr.strip()}")
-    return r.stdout.strip()
 
 
 def read_ini(repo: Path) -> configparser.ConfigParser:
@@ -194,10 +209,45 @@ def option(ini: configparser.ConfigParser, section: str, name: str) -> str | Non
     return None
 
 
-def release_envs(repo: Path, core: Path) -> dict[str, str]:
-    """Each env to release, and the LCD Board its board's variant names."""
+def expand(ini: configparser.ConfigParser, section: str, text: str) -> str:
+    """text with its ${section.option} references filled in, as PlatformIO does;
+    ${this.option} is section's own. Others (${sysenv.X}, say) become empty."""
+
+    def value(m: re.Match) -> str:
+        where = section if m[1] == "this" else m[1]
+        found = option(ini, where, m[2]) if ini.has_section(where) else None
+        return expand(ini, where, found) if found else ""
+
+    return re.sub(r"\$\{(\w+)\.(\w+)\}", value, text)
+
+
+@dataclass
+class ReleaseEnv:
+    """An env to release: what its settings say the image must name."""
+
+    name: str
+    lcd_board: str  # GTE_LCD_BOARD in its board's variant header
+    instrument: str  # GTE_INSTRUMENT in its build_flags
+
+
+def lcd_board(core: Path, board: str) -> str:
+    """The LCD Board that board's variant header names."""
+    try:
+        build = json.loads((core / f"boards/{board}.json").read_text())["build"]
+        header = core / "variants" / build["variant"] / build["arduino"]["variant_h"]
+        m = re.search(r'#define GTE_LCD_BOARD "([^"]+)"', header.read_text())
+    except (OSError, KeyError, ValueError) as e:
+        raise Refused(f"can't find board {board}'s LCD Board: {e}") from e
+    if not m:
+        raise Refused(f"{header} doesn't define GTE_LCD_BOARD")
+    return m[1]
+
+
+def release_envs(repo: Path, core: Path) -> list[ReleaseEnv]:
+    """Each env to release: release and release_<name>, one per LCD Board, all of one
+    Instrument."""
     ini = read_ini(repo)
-    envs = {}
+    envs = []
     for section in ini.sections():
         env = section.removeprefix("env:")
         if not (section.startswith("env:") and RELEASE_ENV.fullmatch(env)):
@@ -205,22 +255,19 @@ def release_envs(repo: Path, core: Path) -> dict[str, str]:
         board = option(ini, section, "board")
         if not board:
             raise Refused(f"env {env} has no board")
-        try:
-            build = json.loads((core / f"boards/{board}.json").read_text())["build"]
-            header = (
-                core / "variants" / build["variant"] / build["arduino"]["variant_h"]
-            )
-            m = re.search(r'#define GTE_LCD_BOARD "([^"]+)"', header.read_text())
-        except (OSError, KeyError, ValueError) as e:
-            raise Refused(f"can't find board {board}'s LCD Board: {e}") from e
+        flags = expand(ini, section, option(ini, section, "build_flags") or "")
+        m = re.search(r'GTE_INSTRUMENT=\\?"([^"\\]+)\\?"', flags)
         if not m:
-            raise Refused(f"{header} doesn't define GTE_LCD_BOARD")
-        envs[env] = m.group(1)
+            raise Refused(f"env {env}'s build_flags don't set GTE_INSTRUMENT")
+        envs.append(ReleaseEnv(env, lcd_board(core, board), m[1]))
     if not envs:
         raise Refused("platformio.ini has no env named release or release_<name>")
-    boards = list(envs.values())
+    boards = [e.lcd_board for e in envs]
     if len(set(boards)) != len(boards):
-        raise Refused(f"two release envs are for the same LCD Board: {envs}")
+        raise Refused(f"two release envs are for the same LCD Board: {boards}")
+    instruments = sorted({e.instrument for e in envs})
+    if len(instruments) > 1:
+        raise Refused(f"the release envs name more than one Instrument: {instruments}")
     return envs
 
 
@@ -261,15 +308,20 @@ def build(repo: Path, env: str) -> Image:
     return Image(env, data, read_info(data), m.group(1) if m else "unknown")
 
 
-def check_image(image: Image, tag: str, lcd_board: str) -> None:
+def check_image(image: Image, tag: str, release: ReleaseEnv) -> None:
     info, env = image.info, image.env
     if info.magic != MAGIC:
         raise Refused(f"{env}: the image has no image details")
     if info.version != tag:
         raise Refused(f"{env}: the image's version is {info.version}, not {tag}")
-    if info.lcd_board != lcd_board:
+    if info.lcd_board != release.lcd_board:
         raise Refused(
-            f"{env}: the image's LCD Board is {info.lcd_board}, not {lcd_board}"
+            f"{env}: the image's LCD Board is {info.lcd_board}, not {release.lcd_board}"
+        )
+    if info.instrument != release.instrument:
+        raise Refused(
+            f"{env}: the image's Instrument is {info.instrument}, not"
+            f" {release.instrument}"
         )
     if len(image.data) > MAX_SIZE:
         raise Refused(
@@ -335,8 +387,8 @@ def main() -> int:
     core = core_dir(repo)
     is_core = core == repo.resolve()  # Core itself: a Release of its test Application
     rows = check_report(repo, core, is_core)
-    check_no_release(repo, tag)
-    url = repo_url(repo)
+    github = github_repo(repo)
+    check_no_release(repo, github, tag)
     envs = release_envs(repo, core)
 
     failed = failed_tests(repo)
@@ -346,16 +398,15 @@ def main() -> int:
         if not confirm(f"Type {tag} to release it anyway: ", tag):
             raise Refused("the failed tests were not accepted")
 
-    images = [build(repo, env) for env in envs]
-    for image in images:
-        check_image(image, tag, envs[image.env])
-    instruments = sorted({i.info.instrument for i in images})
-    if len(instruments) > 1:
-        raise Refused(f"the images name more than one Instrument: {instruments}")
+    images = []
+    for env in envs:
+        images.append(build(repo, env.name))
+        check_image(images[-1], tag, env)
 
     with tempfile.TemporaryDirectory(prefix="gte-release-") as tmp:
         out = Path(tmp)
         files = [f for image in images for f in write_files(image, out)]
+        url = f"https://{github}"
         text = notes(url, tag, is_core, images, rows["Result"], failed)
         (out / "notes.md").write_text(text)
         print(f"\nRelease {tag}, to be published on GitHub with these files:")
@@ -366,6 +417,7 @@ def main() -> int:
             raise Refused("publishing was not confirmed")
         r = gh(
             repo,
+            github,
             "release",
             "create",
             tag,

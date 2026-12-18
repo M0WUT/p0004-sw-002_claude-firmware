@@ -28,6 +28,9 @@ pytestmark = pytest.mark.basic1
 SCRIPT = REPO / "scripts/release.py"
 TAG = "v1.2.3"
 REPORT = "hardware_tests/REPORT.html"
+# origin's URL: git reaches it as the local bare repo (url.<path>.insteadOf)
+GITHUB = "https://github.com/owner/repo"
+GH_REPO = ["-R", "github.com/owner/repo"]  # what every gh call is given
 
 # Two LCD Boards of the throwaway repo's own, and the names their variants give
 BOARDS = {"lcd_a": "LCD A v1", "lcd_b": "LCD B v2"}
@@ -40,7 +43,7 @@ boards_dir = boards
 dir = .
 
 [base]
-build_flags = -D X
+build_flags = -D X '-D GTE_INSTRUMENT="GTE Test"'
 
 [env:release]
 board = lcd_a
@@ -116,8 +119,6 @@ if args[:2] == ["release", "view"]:
         print("release not found", file=sys.stderr)
         sys.exit(1)
     print(json.dumps({"tagName": args[2], "isDraft": exists == "draft"}))
-elif args[:2] == ["repo", "view"]:
-    print("https://github.com/owner/repo")
 elif args[:2] == ["release", "create"]:
     out = Path(os.environ["FAKE_GH_OUT"])
     out.mkdir(exist_ok=True)
@@ -177,6 +178,18 @@ class Repo:
         self.out = top / "published"
         self.pio_log = top / "pio.log"
         self.gh_log = top / "gh.log"
+
+    def init_git(self) -> None:
+        """A new git repo, with a bare repo as origin, reached as GITHUB."""
+        git(self.top, "init", "-q", "--bare", str(self.origin))
+        git(self.path, "init", "-q", "-b", "main")
+        git(self.path, "remote", "add", "origin", GITHUB)
+        self.set_origin(GITHUB)
+
+    def set_origin(self, url: str) -> None:
+        """Make origin url, which git reaches as the local bare repo."""
+        git(self.path, "remote", "set-url", "origin", url)
+        git(self.path, "config", f"url.{self.origin}.insteadOf", url)
 
     def commit(self, msg: str, **env) -> None:
         """Commit everything, through the pre-commit hook."""
@@ -248,10 +261,8 @@ def make_repo(top: Path, tests: str = PASSING) -> Repo:
     (p / "docs").mkdir()
     (p / "docs/notes.md").write_text("notes\n")
     (p / ".gitignore").write_text(".pio/\n__pycache__/\nhardware_tests/logs/\n")
-    git(r.top, "init", "-q", "--bare", str(r.origin))
-    git(p, "init", "-q", "-b", "main")
+    r.init_git()
     git(p, "config", "core.hooksPath", ".githooks")
-    git(p, "remote", "add", "origin", str(r.origin))
     r.commit("first")
     (p / "docs/notes.md").write_text("release notes\n")
     r.commit("ready to release")
@@ -419,7 +430,7 @@ def test_refuses_existing_release(repo, exists, reason):
     "change, reason",
     [
         ({"release": {"version": "v9.9.9"}}, "v9.9.9, not v1.2.3"),
-        ({"release_b": {"instrument": "Other"}}, "more than one Instrument"),
+        ({"release_b": {"instrument": "Other"}}, "Instrument is Other, not GTE Test"),
         ({"release": {"lcd_board": "LCD B v2"}}, "LCD B v2, not LCD A v1"),
         ({"release": {"bad_crc": True}}, "CRC-32"),
         ({"release": {"size": 1024 * 1024 + 256}}, "over one flash bank"),
@@ -433,7 +444,7 @@ def test_refuses_wrong_image_details(repo, change, reason):
     | Case | The image built |
     |---|---|
     | version | release's says v9.9.9, not the tag |
-    | instrument | release_b's names another Instrument than release's |
+    | instrument | release_b's names Other, not its GTE_INSTRUMENT, GTE Test |
     | lcd-board | release's names its LCD Board as LCD B v2, not its board's LCD A v1 |
     | crc | release's last byte changed after its CRC-32 was stamped |
     | size | release's is 1 MB and 256 B, over one flash bank |
@@ -558,7 +569,7 @@ def test_release_notes(tmp_path):
     (create,) = r.created()
     notes = create["notes"]
     assert notes.splitlines()[0].startswith("This is a release of GTE Core's test")
-    report = f"https://github.com/owner/repo/blob/{TAG}/hardware_tests/REPORT.html"
+    report = f"{GITHUB}/blob/{TAG}/hardware_tests/REPORT.html"
     assert report in notes
     assert "test_bad" in notes and "test_broken" in notes
     assert "test_one" not in notes
@@ -578,9 +589,7 @@ def test_real_build(tmp_path):
     fetched = REPO / ".pio/libdeps/debug_eeprom"
     if fetched.is_dir():
         shutil.copytree(fetched, p / ".pio/libdeps/release", symlinks=True)
-    git(r.top, "init", "-q", "--bare", str(r.origin))
-    git(p, "init", "-q", "-b", "main")
-    git(p, "remote", "add", "origin", str(r.origin))
+    r.init_git()
     git(p, "add", "-A")
     git(p, "commit", "-qm", "first")
     (p / "docs/notes.md").write_text("released\n")
@@ -601,3 +610,69 @@ def test_real_build(tmp_path):
         "GTE Test",
         "P0004-PCB-001 v1",
     )
+
+
+RELEASE_B = "[env:release_b]\n"
+
+
+@pytest.mark.parametrize(
+    "old, new, reason",
+    [
+        (
+            RELEASE_B,
+            RELEASE_B + """build_flags = -D X '-D GTE_INSTRUMENT="Other"'\n""",
+            "more than one Instrument",
+        ),
+        (RELEASE_B, RELEASE_B + "build_flags = -D X\n", "don't set GTE_INSTRUMENT"),
+        ("board = lcd_b", "board = lcd_a", "same LCD Board"),
+    ],
+    ids=["two-instruments", "no-instrument", "same-board"],
+)
+def test_refuses_release_env_settings(repo, old, new, reason):
+    """Runs the release script where release_b's settings in platformio.ini don't fit
+    release's: it refuses, saying why, and builds and publishes nothing.
+
+    | Case | release_b |
+    |---|---|
+    | two-instruments | its GTE_INSTRUMENT is Other, release's GTE Test |
+    | no-instrument | its build_flags don't set GTE_INSTRUMENT |
+    | same-board | its board is release's, lcd_a |
+    """
+    ini = repo.path / "platformio.ini"
+    ini.write_text(ini.read_text().replace(old, new))
+    repo.commit("release_b changed")
+    retag(repo)
+    refused(repo, repo.run(), reason)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/owner/repo.git",
+        "git@github.com:owner/repo.git",
+        "ssh://git@github.com/owner/repo",
+    ],
+    ids=["https", "scp", "ssh"],
+)
+def test_publishes_to_origin(repo, url):
+    """Releases a repo whose origin is on GitHub, written each way git allows: every gh
+    call names origin's repo, github.com/owner/repo, rather than gh's own default.
+
+    | Case | origin's URL |
+    |---|---|
+    | https | https://github.com/owner/repo.git |
+    | scp | git@github.com:owner/repo.git |
+    | ssh | ssh://git@github.com/owner/repo |
+    """
+    repo.set_origin(url)
+    r = repo.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = repo.gh_calls()
+    assert calls and all(c["args"][-2:] == GH_REPO for c in calls), calls
+
+
+def test_refuses_origin_not_on_github(repo):
+    """Runs the release script in a repo whose origin is a folder, not a GitHub repo:
+    it refuses, saying so, and builds and publishes nothing."""
+    git(repo.path, "remote", "set-url", "origin", str(repo.origin))
+    refused(repo, repo.run(), "origin is not a GitHub repo")
