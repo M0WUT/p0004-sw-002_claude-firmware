@@ -279,11 +279,20 @@ def test_defaults(scpi_board):
 
 def test_parameter_defaults(net):
     """Changes the hostname, then resets NETWORK's Config Parameters to their defaults:
-    the hostname goes back to the one made from the MAC."""
+    the hostname goes back to the one made from the MAC.
+
+    An Instrument's defaults have NTP on, so it is turned off again afterwards, as the
+    bench has no internet."""
     host = net.par("hostname")
     net.set("hostname", '"other"')
-    net.usb.ok('SYST:GTE:PAR:DEF "NETWORK"')
-    assert net.par("hostname") == host
+    net.usb.write('SYST:GTE:PAR:DEF "NETWORK"')
+    try:
+        assert net.par("hostname") == host
+    finally:
+        net.usb.write('SYST:GTE:PAR "NETWORK","useNtp",OFF')
+        time.sleep(0.5)
+        left = [e[0] for e in net.usb.errors()]
+    assert set(left) <= {203}, left
 
 
 def test_link_down_up(net, uart):

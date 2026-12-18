@@ -1318,6 +1318,7 @@ def test_doc_check_passes(repo):
     assert r.returncode == 0, r.stdout + r.stderr
 
 
+@pytest.mark.test_app  # Core's checkout as the repo under test
 def test_every_test_documented():
     """Runs the docstring check on the real suite: every test's first paragraph stands
     alone, and every parametrized test has a table of exactly its cases."""
