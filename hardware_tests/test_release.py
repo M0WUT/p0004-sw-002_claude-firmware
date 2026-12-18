@@ -575,6 +575,7 @@ def test_release_notes(tmp_path):
     assert "test_one" not in notes
 
 
+@pytest.mark.test_app  # Core's checkout as the repo under test
 def test_real_build(tmp_path):
     """Releases a copy of this Core, tagged v1.0.0, building its release env for real:
     the published .bin's details say v1.0.0, the GTE Test Instrument and LCD Board

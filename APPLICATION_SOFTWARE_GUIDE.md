@@ -267,8 +267,8 @@ silent unless a test is marked `sound`. As `release` is shipping firmware, the f
 switch NTP off after the "fresh" start: the bench has no internet.
 
 If one of Core's tests fails on an Instrument only because it depends on the test
-Instrument (its name, its pages, its own defaults), that is a fault in Core: mark the
-test `test_app` there.
+Instrument (its name, its pages, its own defaults) or on Core's own checkout being the
+repo under test, that is a fault in Core: mark the test `test_app` there.
 
 ### Writing an Instrument's own tests
 

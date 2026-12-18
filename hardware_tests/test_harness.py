@@ -898,6 +898,7 @@ def pytest_collection_finish(session):
 """
 
 
+@pytest.mark.test_app  # Core's checkout as the repo under test
 def test_chunks_cover_everything(tmp_path):
     """Lists the real suite's chunk marks: every test is in exactly one chunk, and each
     name's chunks are numbered from 1 with no gaps."""
@@ -1643,6 +1644,7 @@ def report_functions(page: str, core: bool) -> set[tuple[str, str]]:
     return found
 
 
+@pytest.mark.test_app  # Core's checkout as the repo under test
 def test_instrument_repo_hook(instrument):
     """Commits a change in a throwaway Instrument repo, its hook run from core/: its
     report, committed in its own hardware_tests/, has its own test and every Core test

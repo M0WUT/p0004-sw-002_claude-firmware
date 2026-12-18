@@ -80,7 +80,7 @@ def test_boot_line(flashed, uart):
     reset_board()
     m = uart.wait_for(BOOT_RE, 5)
     assert time.time() - t0 < 5
-    assert m.group(1) == TEST_ENV
+    assert m.group(1) == flashed.env
     assert m.group(2) == flashed.version
     assert m.group(3) == flashed.core_version
 
