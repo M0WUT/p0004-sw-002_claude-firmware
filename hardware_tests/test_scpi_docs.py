@@ -83,6 +83,7 @@ def registered(s) -> set[str]:
     return set(headers)
 
 
+@pytest.mark.test_app
 def test_application_commands_documented(scpi_diag):
     """With the test Application running, lists every SCPI command registered
     (DIAG:COMM:CAT?): they are exactly the commands documented in Core's and the

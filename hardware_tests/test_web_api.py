@@ -183,6 +183,7 @@ def test_not_utf8(web):
     assert [w["supplementary"] for w in got] == ["a�b�"]
 
 
+@pytest.mark.test_app
 def test_secret_never_returned(web):
     """Sets the test Application's secret and the web password through the web API, then
     reads every API page and the UART log: no secret appears anywhere, only whether one
@@ -329,6 +330,7 @@ def test_versions_on_update_image(scpi_board, uart):
 # --------------------------------------------------------------------- writing
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "name, value, scpi, reply",
     [
@@ -475,6 +477,7 @@ def test_config_refused(web, name, value, reason):
     assert {n: par(web, n) for n in names} == before
 
 
+@pytest.mark.test_app
 def test_config_bad_requests(web):
     """Sends malformed requests to set a Config Parameter through the web API: an
     unknown Service or parameter gives 404, a request missing the Service, the parameter
@@ -491,6 +494,7 @@ def test_config_bad_requests(web):
     assert par(web, "count") == "10"
 
 
+@pytest.mark.test_app
 def test_config_reset_mode(web, uart):
     """Sets a Reset-mode Config Parameter (channels) through the web API: it is saved
     but not applied. The reply says "Applied after restart", no side effect runs, and
@@ -585,6 +589,7 @@ def test_warning_time_in_primary_clock(web):
     assert timedelta(0) <= listed - logged < timedelta(milliseconds=50), w
 
 
+@pytest.mark.test_app
 def test_warnings_clear(web):
     """Raises three Warnings and clears them through the web API: one at a time, the
     same one again (no change), malformed requests (400, no change), then all at once,

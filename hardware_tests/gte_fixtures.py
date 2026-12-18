@@ -392,10 +392,12 @@ def put_on_board(request, fw: Firmware) -> Firmware:
     """Program fw unless it's already the image on the board (or --no-flash); record the
     board serial."""
     if not request.config.getoption("--no-flash") and _on_board.get("env") != fw.env:
-        # The silent word first: the new image boots straight after (issue #82).
+        # The silent and offline words first: the new image boots straight after
+        # (issues #82, #103).
         word = SILENT if _silent[0] else 0
         out = openocd(
-            f"init; mww {SILENT_ADDR:#x} {word:#x}; program {fw.elf} verify reset exit",
+            f"init; mww {SILENT_ADDR:#x} {word:#x}; mww {OFFLINE_ADDR:#x} {OFFLINE:#x};"
+            f" program {fw.elf} verify reset exit",
             timeout=180,
         )
         assert "Verified OK" in out, f"flash failed:\n{out[-3000:]}"
@@ -516,6 +518,8 @@ SCENARIO_ADDR = 0x2001FFF0
 RESTART_BLOCK_ADDR = 0x2001FFEC
 SILENT_ADDR = 0x2001FFE8
 SILENT = 0x45495551  # "QUIE": the test Application silences the Buzzer at boot
+OFFLINE_ADDR = 0x2001FFFC
+OFFLINE = 0x4C46464F  # "OFFL": every build starts with NTP off (issue #103)
 # Boot scenarios of the test Application: what must be decided before SCPI exists.
 # Everything else is driven over SCPI (TEST and SYST:GTE).
 SCENARIOS = {
@@ -584,10 +588,10 @@ def reset_with(
     scenario: int | None = None, keys: int = 0, config_action: str | None = None
 ) -> None:
     """Reset with the core held while the scenario word, the Soft Key override,
-    a config action and the silent word are set up over SWD. All of them are written
-    every time, as they outlive a reset. Core reads the silent word and the "fresh"
-    config action (gte.cc); the scenarios and the other config actions are the test
-    Application's."""
+    a config action, the silent word and the offline word are set up over SWD. All of
+    them are written every time, as they outlive a reset. Core reads the silent and
+    offline words and the "fresh" config action (gte.cc); the scenarios and the other
+    config actions are the test Application's."""
     if scenario not in (None, SCENARIOS["normal"]):
         uses_test_app(f"boot scenario {scenario}")
     if config_action not in (None, "fresh"):
@@ -602,6 +606,7 @@ def reset_with(
         f"mww {CONFIG_ACTION_ADDR:#x} {action:#x}",
         f"mww {RESTART_BLOCK_ADDR:#x} 0",
         f"mww {SILENT_ADDR:#x} {SILENT if _silent[0] else 0:#x}",
+        f"mww {OFFLINE_ADDR:#x} {OFFLINE:#x}",
         "resume",
         "shutdown",
     ]
@@ -903,6 +908,14 @@ TEST_APP_SCPI = re.compile(
 )
 
 
+def check_test_app_scpi(line: str) -> None:
+    """uses_test_app() for a SCPI line that only the test Application understands,
+    sent on any port (USB or TCP)."""
+    m = TEST_APP_SCPI.search(line)
+    if m:
+        uses_test_app(f"SCPI {m.group(1)!r}")
+
+
 class ScpiError(AssertionError):
     pass
 
@@ -932,9 +945,7 @@ class Scpi:
         self.port.reset_input_buffer()
 
     def write(self, line: str, end: str = "\n"):
-        m = TEST_APP_SCPI.search(line)
-        if m:
-            uses_test_app(f"SCPI {m.group(1)!r}")
+        check_test_app_scpi(line)
         self.port.write((line + end).encode())
         self.port.flush()
 
@@ -1074,13 +1085,6 @@ def scpi_board(request, uart):
         s = open_scpi(uart, product)
         s.firmware = fw
         sessions.append(s)
-        if env == MINIMAL_ENV or INSTRUMENT:
-            # The bench has no internet: shipping firmware would hold an NTP Warning.
-            # (The test Application builds start with NTP off; an Instrument's
-            # release env is shipping firmware.)
-            if s.query('SYST:GTE:PAR? "NETWORK","useNtp"') == "1":
-                s.write('SYST:GTE:PAR "NETWORK","useNtp",OFF')
-                time.sleep(0.2)
         if "io_board" not in meta():
             meta()["io_board"] = s.status("CORE", "ioBoard").strip('"')
             board = s.status("CORE", "instrumentBoard").strip('"')

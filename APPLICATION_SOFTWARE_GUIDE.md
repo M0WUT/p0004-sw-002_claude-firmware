@@ -263,8 +263,8 @@ commit runs the suite, docs-only ones too, unless `GTE_SKIP_TESTS=1` is set.
 Every reset starts the firmware as Core's tests expect, whatever the Instrument: Core
 reads the words pytest writes over SWD. Each test can start from defaults (the "fresh"
 config action: an empty config table, no last-reset record), and the Buzzer stays
-silent unless a test is marked `sound`. As `release` is shipping firmware, the fixtures
-switch NTP off after the "fresh" start: the bench has no internet.
+silent unless a test is marked `sound`. As the bench has no internet, every build starts
+with NTP off there (the offline word, issue #103); `release` ships with it on.
 
 If one of Core's tests fails on an Instrument only because it depends on the test
 Instrument (its name, its pages, its own defaults) or on Core's own checkout being the

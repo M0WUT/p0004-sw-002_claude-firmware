@@ -322,6 +322,7 @@ def quoted(reply: str) -> list[str]:
     return re.findall(r'"([^"]*)"', reply)
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize("tree", ["STAT", "PAR"])
 def test_labels_per_service(scpi, tree):
     """Asks each Service for its labels as below by its long and short keyword
@@ -351,6 +352,7 @@ def test_labels_per_service(scpi, tree):
     assert ",".join(got) == want[tree]
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize("tree", ["STAT", "PAR"])
 def test_labels_all(scpi, tree):
     """Asks for every Service's labels as below at once (SYST:GTE:...:LAB?): the list is

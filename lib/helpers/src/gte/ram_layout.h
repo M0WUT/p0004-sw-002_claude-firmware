@@ -98,6 +98,10 @@ constexpr Slot kSoftKeyOverride = Fixed(kBenchSilent, 0x1FFF4, 4);
 // Core's, so an Instrument's tests start from defaults too; the test
 // Application's own actions follow it (issue #100).
 constexpr Slot kBenchConfigAction = Fixed(kSoftKeyOverride, 0x1FFF8, 4);
+// The bench's offline word (gte.cc), written by pytest: every build reads it,
+// so an Instrument's shipping firmware starts with NTP off on the bench, which
+// has no internet (issue #103).
+constexpr Slot kBenchOffline = Fixed(kBenchConfigAction, 0x1FFFC, 4);
 
 // ------------------------------------------------------------ D2 SRAM1
 // The log rings and each Volume's write chunk (log_files.cc).

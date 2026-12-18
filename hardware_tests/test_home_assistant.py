@@ -418,6 +418,7 @@ def test_broker_hostname(ha):
 # ---------------------------------------------------------------- discovery
 
 
+@pytest.mark.test_app
 def test_discovery_complete(ha):
     """Connects and reads the retained discovery messages: there is one per Status Value
     and non-secret Config Parameter of every Service but OSS_LICENCES, and nothing else;
@@ -539,6 +540,7 @@ def test_colour_entity(ha):
     ha.wait_state(APP, "colour", "#3F51B5")
 
 
+@pytest.mark.test_app
 def test_states_match_scpi(ha):
     """With the temperature faked at 31.4 °C, connects and reads every entity's retained
     state: each is the value SCPI gives (temperatures in whole degrees, so 31, booleans

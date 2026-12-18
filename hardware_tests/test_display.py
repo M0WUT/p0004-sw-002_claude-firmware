@@ -186,6 +186,7 @@ def test_backlight_brightness_param(lcd):
     s.set_parameter("DISPLAY", "backlight", "100")
 
 
+@pytest.mark.test_app
 def test_frames_flushed_by_dma(lcd):
     """Presses Soft Key 1 twice to change page, reading the UI state over SWD: the new
     screen is sent by DMA, completed by its interrupt, with no transfer errors, and a

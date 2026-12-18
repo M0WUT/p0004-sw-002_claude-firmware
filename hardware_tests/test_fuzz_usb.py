@@ -81,6 +81,7 @@ def test_usb_mangled_commands(scpi, fuzz: Fuzz):
     run_lines(fuzz, scpi, lambda rng: mangled_line(rng, headers), 2000)
 
 
+@pytest.mark.test_app
 @pytest.mark.scpi1
 @pytest.mark.parametrize("kind", list(BAD_COMMANDS))
 def test_usb_bad_commands(scpi, fuzz: Fuzz, kind):

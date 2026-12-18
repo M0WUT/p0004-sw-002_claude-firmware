@@ -108,6 +108,7 @@ def test_data_nack(scpi):
     assert not scpi.warnings_active()
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "command, code, message",
     [

@@ -158,6 +158,7 @@ def test_tcp_mangled_commands(locked_net, fuzz: Fuzz):
     run_lines(fuzz, locked_net.ip, lambda rng: mangled_line(rng, headers), 2000)
 
 
+@pytest.mark.test_app
 @pytest.mark.scpi1
 @pytest.mark.parametrize("kind", list(BAD_COMMANDS))
 def test_tcp_bad_commands(locked_net, fuzz: Fuzz, kind):

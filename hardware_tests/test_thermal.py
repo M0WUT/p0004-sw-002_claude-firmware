@@ -219,6 +219,7 @@ def test_temperature_unit(lcd):
     assert param(s, "hysteresis") == "5.0"
 
 
+@pytest.mark.test_app
 def test_no_fans_without_io_board(scpi, uart):
     """With no IO Board fitted, reads THERMAL over SCPI and the UART: there are 0 fans,
     no fan Status Values or curve parameters, and the test Application's optional fan

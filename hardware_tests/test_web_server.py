@@ -49,6 +49,7 @@ def test_config_served(web):
     assert r.content == (REPO / "web/config.html").read_bytes()
 
 
+@pytest.mark.test_app
 def test_static_files(web):
     """Requests every file Core and the test Application serve: each is as it is in the
     repo, with its content type; uPlot is the pinned 1.6.32, and its licence file isn't
@@ -284,6 +285,7 @@ def heap_free(web) -> int:
     return int(m.group(1))
 
 
+@pytest.mark.test_app
 def test_soak(web):
     """Sends 1,000 requests: every reply is right, no heap is lost (free heap the same
     before and after), and no task misses its watchdog check-in.

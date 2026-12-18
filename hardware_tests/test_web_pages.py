@@ -229,6 +229,7 @@ def test_no_errors(page):
         assert page.errors() == [], path
 
 
+@pytest.mark.test_app
 def test_tabs(page):
     """Opens /config in Firefox: there is one tab per Service in ServiceId order, by
     display name, then Warnings, Files and System, and the chosen tab survives a reload.
@@ -474,6 +475,7 @@ def test_hostile_text(page):
 # --------------------------------------------------------------- Status Values
 
 
+@pytest.mark.test_app
 def test_only_visible_tab_polled(page):
     """Watches what /config requests over several seconds: only the visible tab's status
     and the summary, about once a second each; changing tab changes which; and nothing
@@ -868,6 +870,7 @@ def test_login_page(page):
     page.wait_path("/config")
 
 
+@pytest.mark.test_app
 def test_session_ends_on_page(page):
     """Changes the web password over SCPI while /config is open: the page goes to the
     login page."""
@@ -892,6 +895,7 @@ def test_device_gone(page):
     page.wait_text(page.status_row("counter") + " .current", "^77$", 5)
 
 
+@pytest.mark.test_app
 def test_device_fatal(page):
     """Causes a Fatal Error while /config is open: the page says it has lost contact."""
     page.open_config(APP_TAB)
@@ -902,6 +906,7 @@ def test_device_fatal(page):
     page.web.usb.close()
 
 
+@pytest.mark.test_app
 def test_recovers_after_restart(page, uart):
     """Restarts the board while /config is open: the page finds the Instrument again and
     asks for the password, which is lost as the config is in RAM."""
@@ -916,6 +921,7 @@ def test_recovers_after_restart(page, uart):
     page.wait_path("/login", 30)
 
 
+@pytest.mark.test_app
 def test_two_pages_at_once(page):
     """Opens /config and the Application's page in two tabs, and sends six requests at
     once from one: all get through, with no script error."""

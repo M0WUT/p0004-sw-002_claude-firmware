@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from gte_fixtures import APP, TEST_ENV, Scpi
+from gte_fixtures import APP, TEST_ENV, Scpi, product
 from net_common import host as host_network, needs_network
 from web_common import (
     PASSWORD,
@@ -129,7 +129,7 @@ def test_set_first_password(web_new):
     c = web_new.http
     assert c.set_password("12345678").status == 200
     assert c.read("/api/login") == {
-        "instrument": "GTE Test",
+        "instrument": product(),
         "passwordSet": True,
         "loggedIn": True,
         "minLength": 8,
@@ -183,6 +183,7 @@ def test_guarded(web):
     try_protected(web.client(), web.usb)
 
 
+@pytest.mark.test_app
 def test_allowed_when_logged_in(web):
     """Logged in, calls every protected route except restarts, Factory Reset and Format
     (tested elsewhere): each works, and /config is served."""
@@ -198,6 +199,7 @@ def test_allowed_when_logged_in(web):
     assert web.http.get("/config").status == 200
 
 
+@pytest.mark.test_app
 def test_still_open(web):
     """Not logged in, reads every open API route, the Application's page and every
     served file except /config: each is served."""
@@ -256,6 +258,7 @@ def test_forged_cookie(web):
     assert c.get("/config").status == 200
 
 
+@pytest.mark.test_app
 def test_session_idle(web):
     """With the session idle time set to 3 s, keeps using a login every 2 s, then only
     makes the requests a page makes by itself each second: using it keeps it alive, the

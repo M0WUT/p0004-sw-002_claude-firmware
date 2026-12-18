@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from gte_fixtures import MINIMAL_ENV, REPO, TEST_RAM_ENV, build_cached
+from gte_fixtures import MINIMAL_ENV, PROJECT, REPO, TEST_RAM_ENV, build_cached
 
 pytestmark = [pytest.mark.hardware, pytest.mark.oss_licences1]
 
@@ -104,7 +104,7 @@ def cmsis_core_version() -> str:
 
 def freertos_version() -> str:
     task_h = next(
-        (REPO / ".pio/libdeps").glob(
+        (PROJECT / ".pio/libdeps").glob(
             "*/STM32duino FreeRTOS/src/FreeRTOS/Source/include/task.h"
         )
     )
@@ -114,7 +114,7 @@ def freertos_version() -> str:
 
 
 def lvgl_version() -> str:
-    h = next((REPO / ".pio/libdeps").glob("*/lvgl/include/lvgl/lv_version.h"))
+    h = next((PROJECT / ".pio/libdeps").glob("*/lvgl/include/lvgl/lv_version.h"))
     parts = [str(define(h, f"LVGL_VERSION_{p}")) for p in ("MAJOR", "MINOR", "PATCH")]
     return ".".join(parts)
 
@@ -125,7 +125,7 @@ def tinyusb_version() -> str:
 
 def vrekrer_version() -> str:
     props = next(
-        (REPO / ".pio/libdeps").glob("*/Vrekrer SCPI parser/library.properties")
+        (PROJECT / ".pio/libdeps").glob("*/Vrekrer SCPI parser/library.properties")
     )
     m = re.search(r"^version=(\S+)$", read(props), re.M)
     assert m, "Vrekrer version not found"
@@ -134,7 +134,7 @@ def vrekrer_version() -> str:
 
 def stm32sd_version() -> str:
     props = next(
-        (REPO / ".pio/libdeps").glob("*/STM32duino STM32SD/library.properties")
+        (PROJECT / ".pio/libdeps").glob("*/STM32duino STM32SD/library.properties")
     )
     m = re.search(r"^version=(\S+)$", read(props), re.M)
     assert m, "STM32SD version not found"
@@ -142,7 +142,7 @@ def stm32sd_version() -> str:
 
 
 def fatfs_dir() -> Path:
-    return next((REPO / ".pio/libdeps").glob("*/FatFS"))
+    return next((PROJECT / ".pio/libdeps").glob("*/FatFS"))
 
 
 def fatfs_revision() -> str:
@@ -244,7 +244,7 @@ NOT_CODE = {"generated"}  # build-time outputs, not libraries
 
 def built_parts(env: str) -> set[str]:
     """The framework parts and libraries PlatformIO compiled for env."""
-    bdir = REPO / ".pio/build" / env
+    bdir = PROJECT / ".pio/build" / env
     parts = set()
     for d in bdir.iterdir():
         if not d.is_dir():
@@ -271,7 +271,9 @@ def oss_rows(s) -> dict[str, tuple[str, str]]:
 
 
 @pytest.mark.parametrize(
-    "env", [MINIMAL_ENV, TEST_RAM_ENV], ids=["minimal", "test-app"]
+    "env",
+    [pytest.param(MINIMAL_ENV, marks=pytest.mark.test_app), TEST_RAM_ENV],
+    ids=["minimal", "test-app"],
 )
 def test_service_registered(scpi_board, env):
     """Boots each firmware below and lists its Services over SCPI (SYST:GTE:CAT?):
@@ -359,24 +361,24 @@ def test_licence_values(scpi):
     assert "version 2.1 of the License, or (at your option) any later" in wire
     assert rows["wire"][1] == LGPL
     task_h = next(
-        (REPO / ".pio/libdeps").glob(
+        (PROJECT / ".pio/libdeps").glob(
             "*/STM32duino FreeRTOS/src/FreeRTOS/Source/include/task.h"
         )
     )
     assert "Permission is hereby granted, free of charge" in read(task_h)  # MIT
     assert rows["freertos"][1] == MIT
-    lvgl = next((REPO / ".pio/libdeps").glob("*/lvgl"))
+    lvgl = next((PROJECT / ".pio/libdeps").glob("*/lvgl"))
     assert json.loads(read(lvgl / "library.json"))["license"] == "MIT"
     assert rows["lvgl"][1] == MIT
     # STM32SD's SD class is GPL-3.0, so it must never be built (#47)
-    stm32sd = next((REPO / ".pio/libdeps").glob("*/STM32duino STM32SD"))
+    stm32sd = next((PROJECT / ".pio/libdeps").glob("*/STM32duino STM32SD"))
     assert "GNU General Public License" in read(stm32sd / "src/SD.cpp")
     for part in ("bsp_sd.c", "Sd2Card.cpp", "SdFatFs.cpp"):
         assert "Neither the name of STMicroelectronics" in read(stm32sd / "src" / part)
     built = [
         p.name.partition(".")[0]
         for env in (MINIMAL_ENV, TEST_RAM_ENV)
-        for p in (REPO / ".pio/build" / env).glob("lib*/STM32duino STM32SD/*.o")
+        for p in (PROJECT / ".pio/build" / env).glob("lib*/STM32duino STM32SD/*.o")
     ]
     assert set(built) == {"bsp_sd", "Sd2Card", "SdFatFs"}
     assert "FatFs module is an open source software" in read(fatfs_dir() / "src/ff.c")

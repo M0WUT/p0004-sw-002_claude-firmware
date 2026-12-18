@@ -266,6 +266,7 @@ def test_services_run_during_format(erasable, uart):
     check_tasks(uart)
 
 
+@pytest.mark.test_app
 def test_scpi_during_transfers(both):
     """Reads and writes both drives as a PC for 20 s while sending *IDN? over USB: every
     reply comes within 250 ms."""
@@ -307,6 +308,7 @@ def test_tcp_scpi_during_transfers(scpi_board, uart):
     assert slowest < 0.25
 
 
+@pytest.mark.test_app
 def test_lcd_during_transfers(both):
     """Reads and writes both drives as a PC while pressing a Soft Key five times: each
     press changes the LCD's page, and frames go on being flushed with no DMA error."""

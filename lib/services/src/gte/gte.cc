@@ -202,6 +202,9 @@ static volatile uint32_t *const kConfigActionWord =
 static volatile uint32_t *const kSilentWord =
     reinterpret_cast<volatile uint32_t *>(ram::kBenchSilent.address());
 constexpr uint32_t kSilent = 0x45495551;  // "QUIE"
+static volatile uint32_t *const kOfflineWord =
+    reinterpret_cast<volatile uint32_t *>(ram::kBenchOffline.address());
+constexpr uint32_t kOffline = 0x4C46464F;  // "OFFL"
 
 // A config action: 0x4346 ("CF") in the top half, the action below. 1, "fresh",
 // is Core's: an empty table, no last-reset record and no Update record, so
@@ -225,9 +228,19 @@ static void BenchConfigAction() {
 
 // Silent test runs (issue #82): while pytest has "QUIE" in the silent word,
 // every Buzzer parameter that isn't OFF is switched OFF (and saved) as soon as
-// the UI Service has loaded its config, before anything can sound. The word
-// outlives a reset, so a restart during a test stays silent too.
+// the UI Service has loaded its config, before anything can sound.
+// Offline test runs (issue #103): while pytest has "OFFL" in the offline word,
+// useNtp is switched OFF (and saved) as soon as the Network Service has loaded
+// its config, before it can try a sync: the bench has no internet, and a
+// failed sync would leave a Warning. A test may switch it on again.
+// Both words outlive a reset, so a restart during a test keeps them.
 void BenchConfigLoaded(BaseService *service) {
+  if (*kOfflineWord == kOffline && service == &network()) {
+    char now[8] = "";
+    service->CurrentText("useNtp", now, sizeof(now));
+    if (strcmp(now, "OFF") != 0) service->SetConfig("useNtp", "OFF");
+    return;
+  }
   if (*kSilentWord != kSilent || service != &ui()) return;
   for (const char *id :
        {"startupBeep", "keyBeep", "warningBeep", "errorBeep", "remoteBeep"}) {

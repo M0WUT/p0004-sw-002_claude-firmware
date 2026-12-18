@@ -201,6 +201,7 @@ def test_startup_morse_off(lcd):
     s.set_parameter(UI, "startupBeep", "ON")
 
 
+@pytest.mark.test_app
 def test_silent_by_default(lcd):
     """Starts a test without --gte-sound or the sound mark, reads the five Buzzer Config
     Parameters and the Buzzer log, then presses keys and raises a Warning: all five are
@@ -248,6 +249,7 @@ def test_key_blip_blank_cell(quiet_lcd):
     assert beeps_since(count) == [], "a blank cell made a sound"
 
 
+@pytest.mark.test_app
 @pytest.mark.sound
 def test_key_blip_hold(quiet_lcd):
     """Holds Del for 2.5 s in Name's editor on the LCD, which goes Back at 2 s: one
@@ -285,6 +287,7 @@ def test_key_blip_off(quiet_lcd):
     assert beeps_since(count) == []
 
 
+@pytest.mark.test_app
 @pytest.mark.sound
 def test_warning_blip(lcd):
     """Raises Warnings over SCPI, reading the Buzzer log over SWD: a new Warning plays

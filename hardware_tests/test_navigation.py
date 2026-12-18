@@ -377,6 +377,7 @@ def new_actions(before: list[str], after: list[str]) -> list[str]:
     raise AssertionError(f"action logs don't overlap: {before} then {after}")
 
 
+@pytest.mark.test_app
 def test_hold_fires_once(lcd):
     """On the Warnings page's selection list, holds "Clear all" (Soft Key 4) for 3 s:
     its progress rises and its cell is highlighted, at 2 s Back happens once, and the
@@ -417,6 +418,7 @@ def test_warning_popup(lcd):
     assert (st.title, st.rows) == (before.title, before.rows)
 
 
+@pytest.mark.test_app
 def test_warning_popups_queue(lcd):
     """Raises three Warnings at once: their popups show one after another, 2 s each, in
     the order raised."""
@@ -432,6 +434,7 @@ def test_warning_popups_queue(lcd):
             assert 0 <= next_shown - gone <= 100
 
 
+@pytest.mark.test_app
 def test_warning_update_no_popup(lcd):
     """Raises a Warning, then raises it again with new text: its row on the Warnings
     page is updated, and no second popup shows."""
@@ -445,6 +448,7 @@ def test_warning_update_no_popup(lcd):
     assert st.rows[0].startswith("1401 Test warning 1: updated\t"), st.rows
 
 
+@pytest.mark.test_app
 def test_warnings_page_list(lcd):
     """Opens the Warnings page with none active, then one, then eight: it says "No
     active warnings" with no Edit; then it lists each Warning's code, message, text and
@@ -464,6 +468,7 @@ def test_warnings_page_list(lcd):
     assert [r.split(" ")[0] for r in st.rows] == [str(1400 + i) for i in range(1, 9)]
 
 
+@pytest.mark.test_app
 def test_warnings_clear_one(lcd, uart):
     """Raises three Warnings and clears them one at a time from the Warnings page (Edit,
     then Clear): each clear removes the selected Warning (logged on the UART) and keeps
@@ -488,6 +493,7 @@ def test_warnings_clear_one(lcd, uart):
     assert led() == (False, False, False), "LED still on with no Warnings"
 
 
+@pytest.mark.test_app
 def test_warnings_clear_all(lcd, uart):
     """Raises three Warnings, holds "Clear all" for 2.5 s, then presses it briefly: the
     hold goes Back and clears nothing; the short press clears every Warning."""

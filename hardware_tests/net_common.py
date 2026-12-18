@@ -18,7 +18,14 @@ from functools import cache
 
 import pytest
 
-from gte_fixtures import ENUM_TIMEOUT, Scpi, ScpiError, UartCapture, take_rig
+from gte_fixtures import (
+    ENUM_TIMEOUT,
+    Scpi,
+    ScpiError,
+    UartCapture,
+    check_test_app_scpi,
+    take_rig,
+)
 
 DNS_NAME = "ntp.gte.test"  # answered by the bench DNS, if it has one
 SCPI_PORT = 5025
@@ -227,6 +234,7 @@ class TcpScpi(Scpi):
         self._buffer = b""
 
     def write(self, line: str, end: str = "\n"):
+        check_test_app_scpi(line)
         self.sock.sendall((line + end).encode())
 
     def read_line(self, timeout: float = 2) -> str:
