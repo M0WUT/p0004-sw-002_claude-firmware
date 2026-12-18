@@ -1,9 +1,9 @@
 """The Service framework (Build: Service framework, issue #42), driven through the test
 Application.
 
-The tests drive it over SCPI (see conftest.scpi_board). What the firmware logs, what it
-does during boot and what it does once a Fatal Error has stopped SCPI is read from the
-debug UART, and the LED from GPIO registers over SWD.
+The tests drive it over SCPI (see gte_fixtures.scpi_board). What the firmware logs,
+what it does during boot and what it does once a Fatal Error has stopped SCPI is read
+from the debug UART, and the LED from GPIO registers over SWD.
 """
 
 import re
@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from conftest import (
+from gte_fixtures import (
     BOOT_RE,
     TEST_ENV,
     TEST_RAM_ENV,
@@ -21,7 +21,7 @@ from conftest import (
 )
 from test_scpi_diag import check_stacks
 
-pytestmark = [pytest.mark.hardware, pytest.mark.basic1]
+pytestmark = [pytest.mark.hardware, pytest.mark.basic1, pytest.mark.test_app]
 
 LOG_RE = re.compile(
     r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d)\t\[([A-Za-z_]+)\]\s*\t"

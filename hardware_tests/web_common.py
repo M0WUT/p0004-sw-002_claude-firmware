@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from conftest import HERE, REPO
+from gte_fixtures import HERE, REPO, uses_test_app
 from net_common import Net, start_net, wait_for
 
 WEB_PORT = 80
@@ -126,6 +126,8 @@ class Http:
         )
 
     def service(self, name: str) -> dict:
+        if name in ("APPLICATION_TEST", "TEST_AUX"):
+            uses_test_app(f"the {name} Service")
         found = [s for s in self.read("/api/services")["services"] if s["name"] == name]
         assert len(found) == 1, (name, found)
         return found[0]

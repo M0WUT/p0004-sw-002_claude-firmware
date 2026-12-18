@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from conftest import (
+from gte_fixtures import (
     BOOT_RE,
     MINIMAL_ENV,
     TEST_ENV,
@@ -80,6 +80,7 @@ def test_core_status_values(scpi):
     assert 0 < lowest <= free < 512 * 1024
 
 
+@pytest.mark.test_app
 def test_heap_budget(scpi_board):
     """With a minimal Application, both Volumes mounted and the board idle, reads the
     free heap over SCPI: at least 160 KiB is free, kept for an Instrument's own work.

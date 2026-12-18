@@ -8,7 +8,7 @@ from functools import partial
 
 import pytest
 
-from conftest import APP, TEST_ENV, TEST_PRODUCT, app_version, board_uid
+from gte_fixtures import APP, TEST_ENV, product, app_version, board_uid
 from lcd import (
     goto_page,
     local_operation,
@@ -58,6 +58,7 @@ def lcd(scpi_board):
     return partial(open_lcd, scpi_board)
 
 
+@pytest.mark.test_app
 def test_ui_survives_update_storm(lcd, uart):
     """Has two test Application tasks change Status Values about 1,000 times a second
     for 20 s while Soft Keys scroll the LCD: there is no Fatal Error or reset, the LCD
@@ -93,7 +94,7 @@ def test_ui_survives_update_storm(lcd, uart):
 def test_cdc_soak(scpi):
     """Sends 2,000 queries back to back over USB, alternating *IDN? and SYST:ERR:COUN?:
     every reply is complete and right."""
-    idn = f"M0WUT,{TEST_PRODUCT},{board_uid()},{app_version()}"
+    idn = f"M0WUT,{product()},{board_uid()},{app_version()}"
     bad = []
     t0 = time.time()
     for i in range(2000):
@@ -105,6 +106,7 @@ def test_cdc_soak(scpi):
     print(f"2000 queries in {time.time() - t0:.1f} s")
 
 
+@pytest.mark.test_app
 def test_bus_shared_between_tasks(scpi_board):
     """For 20 s, reads the EEPROM and saves Config Parameters over SCPI while another
     task reads the TMP102 on the same I2C bus all the time: every value read is right,
@@ -123,6 +125,7 @@ def test_bus_shared_between_tasks(scpi_board):
     assert int(reads) > 5000 and n > 500, (reads, n)
 
 
+@pytest.mark.test_app
 def test_cleanup_responsive(logging, uart):
     """Boots with a small SD card filesystem that must delete an old log folder of 1,000
     files to make room, while Application Logging writes 15,000 rows at 200 a second: no
@@ -179,6 +182,7 @@ def start_with_clock_set(logs, server: Server):
     logs.start()
 
 
+@pytest.mark.test_app
 @needs_network
 @pytest.mark.parametrize("command", ["TEST:DATA:STOP", "*RST"], ids=["stop", "rst"])
 def test_clock_held(server, logging, command):
@@ -214,6 +218,7 @@ def test_clock_held(server, logging, command):
     s.ok("*CLS")
 
 
+@pytest.mark.test_app
 @needs_network
 def test_clock_held_volume_lost(server, logging, uart):
     """Syncs to a test time server 1 day ahead during Application Logging to the SD
@@ -236,6 +241,7 @@ def test_clock_held_volume_lost(server, logging, uart):
     v.ready()
 
 
+@pytest.mark.test_app
 def test_services_run_during_format(erasable, uart):
     """Formats the USB stick over SCPI while writing a file to the SD card: SCPI answers
     *IDN? within 250 ms throughout, the LCD goes on drawing, the SD card file is
@@ -349,6 +355,7 @@ def test_scpi_during_requests(web):
     assert_healthy(web.uart)
 
 
+@pytest.mark.test_app
 def test_log_written_during_requests(web):
     """With three web clients requesting as fast as they can for 30 s, sets a Config
     Parameter over SCPI all the time so lines are logged: the clients get their replies,

@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from conftest import (
+from gte_fixtures import (
     APP as APP_NAME,
     BOOT_RE,
     PROMPT_RE,
@@ -30,7 +30,7 @@ from conftest import (
     reset_with,
 )
 
-pytestmark = [pytest.mark.hardware, pytest.mark.core1]
+pytestmark = [pytest.mark.hardware, pytest.mark.core1, pytest.mark.test_app]
 
 CORE, NETWORK, DISPLAY, UI, USB_DEVICE, SCPI = 0, 1, 3, 4, 8, 10
 WEB, THERMAL, POWER, STORAGE, USB_HOST = 2, 5, 6, 7, 9

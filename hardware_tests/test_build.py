@@ -7,7 +7,6 @@ a copy of this checkout, as it stands (staged and unstaged changes included), ta
 v0.9.0 in its own git.
 """
 
-import os
 import re
 import shutil
 import subprocess
@@ -15,124 +14,23 @@ from pathlib import Path
 
 import pytest
 
-from conftest import PIO, REPO, TEST_ENV
+import instrument_repo
+from gte_fixtures import PIO, TEST_ENV
+from gte_project import INSTRUMENT as INSTRUMENT_REPO
+from gte_project import PROJECT
+from instrument_repo import CORE_TAG, ENV, INSTRUMENT, INSTRUMENT_TAG, clean_env
 from update_common import read_info
 
 pytestmark = pytest.mark.core1
-
-CORE_TAG = "v0.9.0"
-INSTRUMENT_TAG = "v3.2.1"
-INSTRUMENT = "GTE Example"
-ENV = "p0004-pcb-001_v1"
-
-# An Instrument repo's platformio.ini, as gte.ini describes it. The last two envs are
-# broken on purpose: one without the Instrument's version, one without its name.
-PLATFORMIO_INI = f"""\
-[platformio]
-boards_dir = core/boards
-lib_dir = core/lib
-extra_configs = core/gte.ini
-default_envs = {ENV}
-
-[core]
-dir = core
-
-[env:{ENV}]
-extends = gte
-board = p0004_pcb_001_v1
-build_src_filter = +<*> +<../core/src/>
-build_flags = ${{gte.build_flags}} '-D GTE_INSTRUMENT="{INSTRUMENT}"'
-extra_scripts =
-  ${{gte.extra_scripts}}
-  pre:core/scripts/instrument_version.py
-
-[env:no-version]
-extends = env:{ENV}
-extra_scripts = ${{gte.extra_scripts}}
-
-[env:no-name]
-extends = env:{ENV}
-build_flags = ${{gte.build_flags}}
-"""
-
-# The smallest Application an Instrument can have.
-APP_CC = """\
-#include "gte/application_service.h"
-#include "gte/gte.h"
-
-namespace {
-
-class ExampleApp : public gte::ApplicationService {
- public:
-  ExampleApp() : ApplicationService(gte::ServiceId::kApplicationExample) {}
-  const char *DisplayName() const override { return "Example"; }
-  const char *instrument_name() const override { return GTE_INSTRUMENT; }
-
- protected:
-  void Initialise() override {}
-};
-
-ExampleApp g_app;
-
-}  // namespace
-
-gte::ApplicationService *GteApplication() { return &g_app; }
-"""
-
-
-def clean_env() -> dict:
-    """This environment without the outer git's GIT_* variables (as conftest.build)."""
-    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-
-
-def git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(repo), "-c", "protocol.file.allow=always", *args],
-        check=True,
-        capture_output=True,
-        text=True,
-        env={
-            **clean_env(),
-            "GIT_AUTHOR_NAME": "t",
-            "GIT_AUTHOR_EMAIL": "t@example.com",
-            "GIT_COMMITTER_NAME": "t",
-            "GIT_COMMITTER_EMAIL": "t@example.com",
-        },
-    ).stdout
-
-
-def new_repo(path: Path, tag: str):
-    """Commit everything in path as a new repo's first commit, tagged."""
-    git(path, "init", "-q", "-b", "main")
-    git(path, "add", "-A")
-    git(path, "commit", "-q", "-m", "first")
-    git(path, "tag", tag)
 
 
 @pytest.fixture(scope="module")
 def instrument(tmp_path_factory) -> Path:
     """A throwaway Instrument repo, tagged v3.2.1, with Core (tagged v0.9.0) as its
     core/ submodule."""
-    top = tmp_path_factory.mktemp("instrument_build")
-    core = top / "core-origin"
-    files = git(REPO, "ls-files", "-co", "--exclude-standard", "-z").split("\0")
-    for name in filter(None, files):
-        src = REPO / name
-        if src.is_file():
-            (core / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, core / name)
-    new_repo(core, CORE_TAG)
-
-    inst = top / "instrument"
-    (inst / "src").mkdir(parents=True)
-    (inst / "platformio.ini").write_text(PLATFORMIO_INI)
-    (inst / "src/app.cc").write_text(APP_CC)
-    (inst / ".gitignore").write_text(".pio/\n")
-    git(inst, "init", "-q", "-b", "main")
-    git(inst, "submodule", "add", "-q", str(core), "core")
-    new_repo(inst, INSTRUMENT_TAG)
+    inst = instrument_repo.make(tmp_path_factory.mktemp("instrument_build"))
     # The libraries this checkout already fetched, so the build needs no internet
-    fetched = REPO / ".pio/libdeps" / TEST_ENV
+    fetched = PROJECT / ".pio/libdeps" / (ENV if INSTRUMENT_REPO else TEST_ENV)
     if fetched.is_dir():
         for env in (ENV, "no-version", "no-name"):
             shutil.copytree(fetched, inst / ".pio/libdeps" / env, symlinks=True)

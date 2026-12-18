@@ -7,7 +7,7 @@ import time
 import pytest
 
 import lcd
-from conftest import TEST_ENV
+from gte_fixtures import TEST_ENV
 from log_common import Logs
 from storage_common import SD, USB, storage
 from update_bench import (
@@ -30,7 +30,7 @@ from update_common import (
 )
 
 __all__ = ["banks", "bench", "storage"]
-pytestmark = [pytest.mark.hardware, pytest.mark.core1]
+pytestmark = [pytest.mark.hardware, pytest.mark.core1, pytest.mark.test_app]
 
 
 def test_good_update(bench):

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import APP, DIAG_KEY, SESSION_RE, TEST_ENV, Scpi, hold_keys
+from gte_fixtures import APP, DIAG_KEY, SESSION_RE, TEST_ENV, Scpi, hold_keys
 from lcd import (
     APP_PAGE,
     BROWSE,
@@ -372,6 +372,7 @@ def test_fatal_error_unresponsive(net_free):
         usb.close()
 
 
+@pytest.mark.test_app
 def test_errors_keep_session(scpi_board, uart):
     """Causes SCPI errors and raises a Warning in remote operation: the session stays
     open, the Instrument stays in remote operation, and the errors are queued."""
@@ -448,6 +449,7 @@ def assert_keys_refused(s: Scpi):
     assert s.errors() == []
 
 
+@pytest.mark.test_app
 @pytest.mark.sound
 def test_keys_refused(scpi_board):
     """In remote operation, presses every Soft Key on an Application page, a Service
@@ -516,6 +518,7 @@ def open_format_confirm(s: Scpi) -> None:
     assert read_state().dialog == CONFIRM
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "opener",
     [open_select, open_number_editor, open_refusal, open_restart, open_format_confirm],
@@ -552,6 +555,7 @@ def test_remote_cancels(scpi_board, opener):
         assert s.query("SYST:GTE:STOR:FORM? SD").split(",")[0] != "RUNNING"
 
 
+@pytest.mark.test_app
 def test_new_session_cancels(scpi_board, uart):
     """Leaves Gain's editor open in local operation, closes the session, then opens a
     new one: the new session's remote operation cancels the editor, back to browsing the
@@ -664,6 +668,7 @@ def test_fatal_restart_hold_in_remote(scpi_board, uart):
     uart.wait_for(r"^GTE reset reason=software", 5)
 
 
+@pytest.mark.test_app
 def test_format_overlay_blocks_local(scpi_board, erasable, uart):
     """In remote operation, starts a Format of the USB stick over SCPI and holds Local
     for 3.4 s: the progress overlay stays and the hold does nothing until the Format
@@ -789,6 +794,7 @@ def test_local_ignores_waiting_usb(net_free, uart):
         usb.close()
 
 
+@pytest.mark.test_app
 @needs_network
 def test_local_lets_command_finish(net_free, uart):
     """Holds Local while a TCP command line is running (a 2 s wait, then setting A): the

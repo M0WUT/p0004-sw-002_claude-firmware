@@ -3,10 +3,14 @@
 change.
 
 Enable once per clone:   git config core.hooksPath .githooks
+In an Instrument repo, with Core as its core/ submodule (issue #100):
+                         git config core.hooksPath core/.githooks
+It then runs Core's tests, without those marked test_app, and the Instrument's own, and
+the report goes in the Instrument's hardware_tests/ (gte_project.py).
 
 It never blocks a commit. Read hardware_tests/REPORT.html before pushing.
-- Only docs staged (nothing under the firmware or test paths): runs nothing, report
-untouched.
+Every change is tested, docs-only ones too, so the report at any commit is of exactly
+that code. Only a commit with nothing staged but the report itself runs nothing.
 - REPORT.html is a joined report (pytest hardware_tests --gte-merge, gte_chunks.py) of
 exactly what is staged: adds it and report.xml to this commit, and runs nothing.
 - GTE_SKIP_TESTS=1: runs nothing, report says "not run: skipped by GTE_SKIP_TESTS".
@@ -31,28 +35,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(
-    subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True
-    ).stdout.strip()
-)
-TESTS = ROOT / "hardware_tests"
-sys.path.insert(0, str(TESTS))
+# Core's test machinery is next to this hook, in Core's checkout
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hardware_tests"))
+import gte_project  # noqa: E402
 import gte_report  # noqa: E402
 
-# Paths whose changes can affect the firmware or the tests.
-RELEVANT = (
-    "src/",
-    "include/",
-    "lib/",
-    "boards/",
-    "variants/",
-    "scripts/",
-    "examples/",
-    "hardware_tests/",
-    ".githooks/",
-    "platformio.ini",
-)
+ROOT = gte_project.PROJECT  # the repo being committed to
+TESTS = gte_project.TESTS
+
 REPORT_FILES = [TESTS / gte_report.REPORT_NAME, TESTS / gte_report.XML_NAME]
 RIGS_BUSY = 75  # rigs.BUSY_EXIT (rigs.py needs pytest, which this may not have)
 
@@ -77,7 +67,7 @@ def main() -> int:
             f"hardware_tests/{gte_report.XML_NAME}",
         )
     ]
-    if not any(f.startswith(RELEVANT) for f in staged):
+    if not staged:
         return 0
 
     if gte_report.joined_report_matches(TESTS, ROOT):
@@ -115,14 +105,12 @@ def main() -> int:
             python,
             "-m",
             "pytest",
-            "hardware_tests",
+            *[str(d.relative_to(ROOT)) for d in gte_project.test_dirs()],
             "-p",
             "no:cacheprovider",
             "-q",
-            "--gte-report",
-            str(TESTS),
-            "--junitxml",
-            str(TESTS / gte_report.XML_NAME),
+            f"--gte-report={TESTS}",
+            f"--junitxml={TESTS / gte_report.XML_NAME}",
         ],
         cwd=ROOT,
     )

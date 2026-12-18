@@ -43,9 +43,12 @@ import sys
 import time
 from pathlib import Path
 
+import gte_project
+
 REPORT_NAME = "REPORT.html"
 XML_NAME = "report.xml"
 JOINED_ROW = "Joined from"  # the row that says a report is a joined one
+LEFT_OUT_ROW = "Core tests left out"  # in an Instrument repo (gte_project.py)
 # The report files themselves are excluded from the staged/unstaged checks.
 _EXCLUDE = [
     f":(exclude)hardware_tests/{REPORT_NAME}",
@@ -105,6 +108,7 @@ def _header(
     rows = [
         ("Result", result),
         ("Parent commit", g["parent"]),
+        ("GTE Core commit", gte_project.core_commit()),
         ("Staged changes", g["staged"]),
         ("Unstaged changes in working tree", g["unstaged"]),
         ("Firmware version", meta.get("firmware_version", "unknown")),

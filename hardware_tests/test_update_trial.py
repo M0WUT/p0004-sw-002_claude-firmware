@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from conftest import TEST_ENV, build_cached, openocd
+from gte_fixtures import TEST_ENV, build_cached, openocd
 from storage_common import USB, storage
 from update_bench import (
     OFFER_B,
@@ -26,7 +26,7 @@ from update_bench import (
 from update_common import UPDATE_ENV, UPDATE_V2_ENV, UPDATE_VERSION
 
 __all__ = ["banks", "bench", "storage"]
-pytestmark = [pytest.mark.hardware, pytest.mark.core2]
+pytestmark = [pytest.mark.hardware, pytest.mark.core2, pytest.mark.test_app]
 
 
 def install_b(bench, env: str = UPDATE_ENV):

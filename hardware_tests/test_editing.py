@@ -30,7 +30,7 @@ from functools import partial
 
 import pytest
 
-from conftest import APP, TEST_ENV
+from gte_fixtures import APP, TEST_ENV
 from lcd import (
     BOOLEAN_EDITOR,
     CHANNEL_COLOURS,
@@ -87,6 +87,7 @@ def back_text() -> None:
 # ---------------------------------------------------------------- the numbers
 
 
+@pytest.mark.test_app
 def test_integer_editor(lcd, uart):
     """Edits Count (0 to 100, step 5) on the LCD, pressing Soft Keys and reading the UI
     over SWD: the legend is UP DOWN Save Back; UP and DOWN step by 5 and wrap at the
@@ -123,6 +124,7 @@ def test_integer_editor(lcd, uart):
     assert s.parameter(APP, "count") == "85"
 
 
+@pytest.mark.test_app
 def test_number_auto_repeat(lcd):
     """Holds UP for 1.5 s in Count's editor: it steps once at the press, then about 10
     times a second from 0.5 s (9 to 13 steps in all)."""
@@ -137,6 +139,7 @@ def test_number_auto_repeat(lcd):
     assert s.parameter(APP, "count") == "0"
 
 
+@pytest.mark.test_app
 def test_float_editor(lcd):
     """Edits Gain on the LCD from 9.5, pressing UP, UP, DOWN: it reads 10.0, 0.0, 10.0
     (steps of 0.5, one decimal, wrapping at the ends), and Save stores 10.0."""
@@ -178,6 +181,7 @@ def test_float_editor_shown_units(lcd):
     assert {code for code, _ in s.errors()} <= {601}
 
 
+@pytest.mark.test_app
 def test_boolean_editor(lcd):
     """Edits Enabled on the LCD: UP and DOWN both toggle between ON and OFF, and Save
     stores it."""
@@ -196,6 +200,7 @@ def test_boolean_editor(lcd):
     assert s.parameter(APP, "enabled") == "1"
 
 
+@pytest.mark.test_app
 def test_enum_editor(lcd):
     """Edits Mode on the LCD: UP and DOWN step through OFF, SLOW and FAST, wrapping at
     the ends, and Save stores it."""
@@ -212,6 +217,7 @@ def test_enum_editor(lcd):
     assert s.parameter(APP, "mode") == "FAST"
 
 
+@pytest.mark.test_app
 def test_colour_editor(lcd):
     """Sets Colour to Channel Colour 4 (#E91E63) and edits it on the LCD: the editor
     opens on Colour 4, drawn as a pink swatch; UP and DOWN step through the eight
@@ -233,6 +239,7 @@ def test_colour_editor(lcd):
     assert s.parameter(APP, "colour") == '"#3F51B5"'
 
 
+@pytest.mark.test_app
 def test_colour_editor_custom(lcd):
     """Sets Colour to #123456, which isn't a Channel Colour, and opens its editor on the
     LCD: it shows "Custom" with a #123456 swatch, and Save keeps #123456; opened again,
@@ -260,6 +267,7 @@ def test_colour_editor_custom(lcd):
 # ------------------------------------------------------------------- the text
 
 
+@pytest.mark.test_app
 def test_text_editor_characters(lcd):
     """Edits Name on the LCD, pressing UP once for each character of the editable list:
     the highlighted character (an orange box) steps through the whole list exactly once,
@@ -294,6 +302,7 @@ def text_after(keys: list[int]) -> list[tuple[str, int]]:
     return seen
 
 
+@pytest.mark.test_app
 def test_text_editor_cursor(lcd):
     """Presses RIGHT three times in Name's editor, on "Ab": the cursor moves onto the b,
     then one past the end, then wraps to the start."""
@@ -304,6 +313,7 @@ def test_text_editor_cursor(lcd):
     back_text()
 
 
+@pytest.mark.test_app
 def test_text_editor_add(lcd):
     """Moves one past the end of "Ab" in Name's editor and presses UP, then RIGHT: UP
     adds a character, giving "AbA", and RIGHT moves past the new end."""
@@ -314,6 +324,7 @@ def test_text_editor_add(lcd):
     back_text()
 
 
+@pytest.mark.test_app
 def test_text_editor_delete(lcd):
     """Presses Del in Name's editor, on "AbA", at the start and then one past the end:
     the first deletes the highlighted A, giving "bA", and the second does nothing."""
@@ -324,6 +335,7 @@ def test_text_editor_delete(lcd):
     back_text()
 
 
+@pytest.mark.test_app
 def test_text_editor_full(lcd):
     """Adds a 16th character to a 15-character Name in its editor, which is the limit,
     then presses RIGHT: the cursor wraps from the last character to the start, with no
@@ -337,6 +349,7 @@ def test_text_editor_full(lcd):
     back_text()
 
 
+@pytest.mark.test_app
 def test_text_editor_holds(lcd):
     """Presses and holds RIGHT and Del in Name's editor: a short press acts once, on
     release; holding RIGHT shows progress and saves at 2 s, without also moving; holding
@@ -359,6 +372,7 @@ def test_text_editor_holds(lcd):
     assert s.parameter(APP, "name") == '"Bb"'
 
 
+@pytest.mark.test_app
 def test_text_charset(scpi):
     """Sets Name over SCPI with every editable symbol, then with characters outside the
     list (comma, quotes, <, é): the first are accepted, and the others refused with
@@ -372,6 +386,7 @@ def test_text_charset(scpi):
     assert s.parameter(APP, "name") == '"=? .-Z9"'
 
 
+@pytest.mark.test_app
 def test_text_editor_other_character(lcd):
     """Opens Name's editor with "a,b" stored, as firmware from before the comma was
     refused could have: it shows unchanged, and on the comma UP gives A, the first
@@ -388,6 +403,7 @@ def test_text_editor_other_character(lcd):
     back_text()
 
 
+@pytest.mark.test_app
 def test_ip_editor(lcd):
     """Edits Address on the LCD: the editor cycles only 0-9 and "."; a valid address is
     saved; an invalid one ("10...0.9") is refused with a popup "Not an IPv4 address",
@@ -420,6 +436,7 @@ def test_ip_editor(lcd):
     assert s.parameter(APP, "address") == "10.0.0.9"
 
 
+@pytest.mark.test_app
 def test_secret_editor(lcd):
     """Edits Password on the LCD: its row shows dots, the editor starts blank and the
     old value is never in the UI state or on screen, Save stores the new value, and Back
@@ -447,6 +464,7 @@ def test_secret_editor(lcd):
 # ------------------------------------------------------------- saving
 
 
+@pytest.mark.test_app
 def test_save_refused_popup(lcd):
     """Saves Gain at 8.5 with Enabled ON, which the test Application refuses: a popup
     gives its reason and nothing is saved; while it is up, only OK is in the legend,
@@ -473,6 +491,7 @@ def test_save_refused_popup(lcd):
     assert float(s.parameter(APP, "gain")) == 8.0
 
 
+@pytest.mark.test_app
 def test_save_needs_restart(lcd, uart):
     """Saves Channels, which applies after a restart: it is stored and a popup offers
     Restart now or Later; Later closes the popup, and Restart restarts the board, after
@@ -500,6 +519,7 @@ def test_save_needs_restart(lcd, uart):
     assert s.parameter(APP, "channels") == "4"
 
 
+@pytest.mark.test_app
 def test_editor_keeps_its_copy(lcd):
     """While Count is being edited on the LCD, sets it over SCPI: the editor keeps the
     user's value, and Back then shows the value SCPI set."""
@@ -514,6 +534,7 @@ def test_editor_keeps_its_copy(lcd):
     assert read_state().row("Count") == "50"
 
 
+@pytest.mark.test_app
 def test_warning_popup_over_editor(lcd):
     """Raises a Warning while Name is being edited: its popup shows over the editor for
     2 s, key presses keep editing underneath, and the edit is intact afterwards."""
@@ -531,6 +552,7 @@ def test_warning_popup_over_editor(lcd):
     back_text()
 
 
+@pytest.mark.test_app
 @pytest.mark.manual
 def test_manual_text_editor_looks_right(lcd):
     """A person looks at Name's editor (the highlighted character and the legend with

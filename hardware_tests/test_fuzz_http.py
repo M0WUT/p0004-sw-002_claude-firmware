@@ -24,7 +24,7 @@ from test_fuzz_ethernet import KEEP_OUT, STATUSES, connect, still_there
 from web_common import WEB_PORT, Web, routes, start_web
 
 __all__ = ["fuzz"]
-pytestmark = [pytest.mark.hardware, needs_network]
+pytestmark = [pytest.mark.hardware, needs_network, pytest.mark.test_app]
 
 MAX_LINE, MAX_HEAD, MAX_BODY = 1400, 3072, 512
 HOST = ""  # the board's address: it answers no other Host (DNS rebinding)

@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from conftest import BOOT_RE, TEST_ENV, reset_with, Scpi
+from gte_fixtures import BOOT_RE, TEST_ENV, reset_with, Scpi
 
 pytestmark = [pytest.mark.hardware, pytest.mark.core1]
 
@@ -40,6 +40,7 @@ def power_on_limits(s: Scpi):
     s.ok(f"TEST:BUS:WORD 4,{TMP102},1,{T_HIGH},{MSB},{0x5000}")
 
 
+@pytest.mark.test_app
 def test_probe(scpi):
     """Probes I2C addresses on the LCD Board's internal bus through the test
     Application: the config EEPROM (0x50) and the TMP102 (0x48) answer, the Board and IO
@@ -56,6 +57,7 @@ def test_probe(scpi):
     assert data(scpi, EEPROM, 2, 0x7FFA, 2) == "2948"
 
 
+@pytest.mark.test_app
 def test_read_known_registers(scpi):
     """Reads registers whose values the datasheets give: the TMP102's temperature limits
     read their power-on values (75 and 80 °C) in both byte orders, by byte, by word and
@@ -69,6 +71,7 @@ def test_read_known_registers(scpi):
     assert data(scpi, EEPROM, 2, 0x7FFA, 2) == "2948"
 
 
+@pytest.mark.test_app
 def test_write_read_back(scpi):
     """Writes a 16-bit value to the TMP102's high limit in each byte order, and a byte
     to a spare EEPROM address: each reads back as written, the other limit is unchanged,
@@ -95,6 +98,7 @@ def test_write_read_back(scpi):
         write_byte(old)
 
 
+@pytest.mark.test_app
 def test_data_nack(scpi):
     """Reads blocks from an I2C address nothing answers at: each read gives -1, the next
     EEPROM read works, and there is no Warning."""
@@ -131,6 +135,7 @@ def test_failure_fatal(scpi, uart, command, code, message):
     uart.wait_for(rf"\[I2CBus\]\s*\tERROR\t{code}\t{message}: I2C4 0x10 reg 0x07$", 5)
 
 
+@pytest.mark.test_app
 def test_failure_recorded(scpi_board, uart):
     """With the real EEPROM, reads a byte from an I2C address nothing answers at, then
     resets the board: the Fatal Error was saved to the EEPROM, over the same bus, and

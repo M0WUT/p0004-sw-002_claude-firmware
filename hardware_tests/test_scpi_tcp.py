@@ -6,7 +6,7 @@ import time
 import pytest
 import pyvisa
 
-from conftest import ScpiError
+from gte_fixtures import ScpiError
 from net_common import (
     SCPI_PORT,
     Net,
@@ -102,6 +102,7 @@ def test_tcp_half_close(net):
     assert c.closed_by_peer()
 
 
+@pytest.mark.test_app
 def test_tcp_reconnect(net):
     """Opens 1,000 TCP connections, each straight after the last closes, sending *OPC?
     on each: none is refused, every one answers, the board doesn't miss a watchdog
@@ -128,6 +129,7 @@ def test_tcp_reconnect(net):
     c.close()
 
 
+@pytest.mark.test_app
 def test_tcp_reconnect_quiet_log(scpi_board, uart):
     """Sets SCPI's log level to WARNING, so nothing is logged per session, then opens
     200 TCP connections, each straight after the last closes, sending *OPC? on each:

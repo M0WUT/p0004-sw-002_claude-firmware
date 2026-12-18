@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from conftest import DIAG_KEY, REPO, TEST_NOPAGE_ENV, reset_board
+from gte_fixtures import DIAG_KEY, REPO, TEST_NOPAGE_ENV, reset_board
 from net_common import needs_network, wait_for
 from test_network import host_network_down
 from web_common import (
@@ -76,6 +76,7 @@ def test_etag(web):
     assert web.http.get("/lib/uplot.js").headers["etag"] != etag
 
 
+@pytest.mark.test_app
 def test_root_redirects(scpi_board, uart):
     """With a test Application that has no web page of its own, requests /: it
     redirects (302) to /config."""
@@ -84,6 +85,7 @@ def test_root_redirects(scpi_board, uart):
     assert (r.status, r.headers["location"]) == (302, "/config")
 
 
+@pytest.mark.test_app
 def test_root_application_page(web_new):
     """With no web password set, requests / from the test Application: it serves the
     Application's own page and its script."""

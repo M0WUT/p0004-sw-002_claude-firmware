@@ -34,7 +34,7 @@ from typing import NoReturn
 
 import pytest
 
-from conftest import DIAG_KEY, REPO, Scpi, ScpiError, log_dir
+from gte_fixtures import DIAG_KEY, REPO, Scpi, ScpiError, log_dir
 from test_scpi_diag import MIN_STACK_WORDS, stacks
 
 SHOWN = 5  # how many of the last inputs a failure shows

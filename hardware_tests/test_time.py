@@ -13,6 +13,7 @@ from time_common import clock_error, gnss, last_stamp, utc
 pytestmark = [pytest.mark.hardware, pytest.mark.core1]
 
 
+@pytest.mark.test_app
 def test_gnss_sets_clock(scpi_diag, uart):
     """Sets the time from the stand-in GNSS Receiver, 1 hour ahead of the PC: the clock,
     which was in 1970, is then within 100 ms of that time."""
@@ -21,6 +22,7 @@ def test_gnss_sets_clock(scpi_diag, uart):
     assert abs(clock_error(scpi_diag, uart) - 3600) < 0.1
 
 
+@pytest.mark.test_app
 def test_gnss_held(scpi_diag, uart):
     """Has the test Application hold clock corrections, sets the time from the stand-in
     GNSS Receiver, waits 3 s and releases them: the clock stays in 1970 meanwhile, and
@@ -36,6 +38,7 @@ def test_gnss_held(scpi_diag, uart):
     assert abs(clock_error(scpi_diag, uart)) < 0.1
 
 
+@pytest.mark.test_app
 def test_time_source_status(scpi_diag):
     """Reads CORE's timeSource and lastTimeSet before the time is set, after GNSS sets
     it, and after GNSS is lost: "None" and "Never", then "GNSS" and about now, then
@@ -55,6 +58,7 @@ def test_time_source_status(scpi_diag):
     assert s.status("CORE", "lastTimeSet") == f'"{last}"'
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "hours, suffix",
     [("0", "+00:00"), ("5.5", "+05:30"), ("-3.75", "-03:45"), ("14", "+14:00")],
@@ -82,6 +86,7 @@ def test_primary_clock_offset(scpi_diag, uart, hours, suffix):
     assert abs(clock_error(s, uart)) < 0.1
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "start, before, after, zone",
     [
@@ -126,6 +131,7 @@ def test_auto_bst_clock_change(scpi_diag, uart, start, before, after, zone):
     assert uart.lines_matching("Clocks changed") == [], "logged once"
 
 
+@pytest.mark.test_app
 def test_auto_bst_locks_offset(scpi_diag, uart):
     """Sets primaryUtcOffset to 2 h, then turns primaryAutoBst on in summer and off
     again: the offset can't be edited meanwhile, +01:00 (BST) is in effect (with no

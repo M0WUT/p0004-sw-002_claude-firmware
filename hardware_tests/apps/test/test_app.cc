@@ -8,7 +8,7 @@
 // What has to be chosen before SCPI exists is written by pytest over SWD, with
 // the core held in reset (DTCM is unused by the linker and untouched by startup
 // code): a boot scenario (kScenarioAddr) and a config action
-// (kConfigActionAddr).
+// (Core reads it: gte.cc).
 //
 // TEST_CONFIG_VERSION (1 by default) selects the config structs, so the
 // migration tests can build version 2 (with 1->2 steps) and version 3 (with
@@ -269,28 +269,14 @@ static volatile uint32_t *const kScenarioAddr =
     reinterpret_cast<volatile uint32_t *>(0x2001FFF0);
 static uint16_t g_scenario = kNormal;
 
-// Config actions, set by pytest over SWD and applied before config loads:
-// 1 = fresh (empty table, no last-reset record), 2 = blank, 3 = corrupt the
-// allocation table, 4 = corrupt TEST_AUX's block.
-static volatile uint32_t *const kConfigActionAddr =
-    reinterpret_cast<volatile uint32_t *>(0x2001FFF8);
+// Config actions, set by pytest over SWD and applied before config loads.
+// 1, fresh, is Core's (gte.cc); these damage the stored config: 2 = blank,
+// 3 = corrupt the allocation table, 4 = corrupt TEST_AUX's block.
 extern "C" uint8_t gte_config_image[];
 
-void GteTestBeforeConfig() {
-  uint32_t v = *kConfigActionAddr;
-  *kConfigActionAddr = 0;
-  if ((v >> 16) != 0x4346) return;
+void GteTestBeforeConfig(uint16_t action) {
   gte::ConfigStorage &s = gte::storage();
-  const uint16_t action = v & 0xFFFF;
   switch (action) {
-    case 1: {
-      s.Format();
-      s.ClearRecord();
-      uint8_t none[gte::ConfigStorage::kUpdateRecordSize];
-      memset(none, 0xFF, sizeof(none));
-      s.WriteUpdateRecord(none);  // no Update or Rollback (issue #94)
-      break;
-    }
     case 2: {
       const uint8_t blank[3] = {0xFF, 0xFF, 0xFF};
       s.Poke(0, blank, sizeof(blank));
@@ -313,8 +299,7 @@ void GteTestBeforeConfig() {
     default:
       break;
   }
-  log().Log("TEST", gte::LogLevel::kInfo, 0,
-            action == 1 ? "Config action: fresh" : "Config action: damage");
+  log().Log("TEST", gte::LogLevel::kInfo, 0, "Config action: damage");
 }
 
 // A hang in Initialise(), before the usual watchdog starts (issue #94): while
@@ -323,24 +308,6 @@ void GteTestBeforeConfig() {
 static volatile uint32_t *const kHangAddr =
     reinterpret_cast<volatile uint32_t *>(0x2001FFE4);
 constexpr uint32_t kHang = 0x474E4148;  // "HANG"
-
-// Silent test runs (issue #82): while pytest has "QUIE" here, every Buzzer
-// parameter that isn't OFF is switched OFF (and saved) as soon as the UI
-// Service has loaded its config, before anything can sound. The word outlives
-// a reset, so a restart during a test stays silent too.
-static volatile uint32_t *const kSilentAddr =
-    reinterpret_cast<volatile uint32_t *>(0x2001FFE8);
-constexpr uint32_t kSilent = 0x45495551;  // "QUIE"
-
-void GteTestConfigLoaded(gte::BaseService *service) {
-  if (*kSilentAddr != kSilent || service != &gte::ui()) return;
-  for (const char *id :
-       {"startupBeep", "keyBeep", "warningBeep", "errorBeep", "remoteBeep"}) {
-    char now[8] = "";
-    service->CurrentText(id, now, sizeof(now));
-    if (strcmp(now, "OFF") != 0) service->SetConfig(id, "OFF");  // saved once
-  }
-}
 
 static uint16_t PeekScenario() {
   uint32_t v = *kScenarioAddr;

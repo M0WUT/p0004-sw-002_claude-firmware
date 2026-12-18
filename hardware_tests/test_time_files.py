@@ -9,7 +9,7 @@ from storage_common import SD, storage
 from time_common import gnss, utc
 
 __all__ = ["storage"]
-pytestmark = [pytest.mark.hardware, pytest.mark.storage3]
+pytestmark = [pytest.mark.hardware, pytest.mark.storage3, pytest.mark.test_app]
 
 
 def test_file_times_in_primary_clock(storage):

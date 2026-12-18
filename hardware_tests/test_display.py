@@ -14,7 +14,7 @@ from functools import partial
 
 import pytest
 
-from conftest import (
+from gte_fixtures import (
     BOOT_RE,
     PROMPT_RE,
     RESTART_BLOCK_ADDR,
@@ -204,6 +204,7 @@ def test_frames_flushed_by_dma(lcd):
 # ------------------------------------------------------- startup screen, colours
 
 
+@pytest.mark.test_app
 def test_startup_screen(run_scenario):
     """Boots a test scenario that holds the startup screen for 6 s, reading the screen
     over SWD and pressing a key: the screen shows the version and both logos, "By Dan
@@ -242,6 +243,7 @@ def test_startup_screen(run_scenario):
     )
 
 
+@pytest.mark.test_app
 def test_colours(lcd):
     """Takes a snapshot of the Core page over SWD: the background is #080808, the title
     and legend are orange (#e1970c), and Config Parameter and Status Value rows are
@@ -267,6 +269,7 @@ def test_colours(lcd):
 SWATCH_CHANNELS = range(-1, 10)
 
 
+@pytest.mark.test_app
 def test_channel_colours(lcd):
     """Snapshots Test page B, which draws the Channel Colours of Channels -1 to 9:
     1 to 8 are orange, light blue, light green, pink, yellow, purple, mint and indigo,
@@ -300,6 +303,7 @@ def boot_to_prompt(request, uart, action: str) -> str:
     return m.group(1).strip()
 
 
+@pytest.mark.test_app
 def test_blank_prompt_on_lcd(request, uart):
     """Boots with a blank config, reading the screen over SWD while holding Soft Key 4:
     the LCD shows the UART's question with only "Confirm" (hold 3 s) in the legend; a 1
@@ -323,6 +327,7 @@ def test_blank_prompt_on_lcd(request, uart):
     wait_page()
 
 
+@pytest.mark.test_app
 def test_corrupt_prompt_on_lcd(request, uart):
     """Boots with TEST_AUX's config block corrupted: the LCD shows the UART's question,
     naming TEST_AUX, and holding Soft Key 4 for 3 s carries on with the boot."""
@@ -335,6 +340,7 @@ def test_corrupt_prompt_on_lcd(request, uart):
     wait_page()
 
 
+@pytest.mark.test_app
 def test_factory_reset_on_lcd(request, uart):
     """Holds Soft Keys 1 and 4 at reset, then lets go early: the LCD shows "Factory
     Reset: keep holding Soft Keys 1+4" with rising progress, and after letting go says
@@ -389,6 +395,7 @@ def raise_fatal(lcd, run_scenario, how: str) -> None:
         press(1)  # a page change: the Fatal Error is raised mid-DMA
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize("context", list(FATALS))
 def test_fatal_error_screen(context, lcd, run_scenario):
     """Causes a Fatal Error as below, reading the screen over SWD while pressing keys:
@@ -432,6 +439,7 @@ def test_fatal_error_screen(context, lcd, run_scenario):
     assert backlight_duty() > 0
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize("context", ["running", "config-load"])
 def test_fatal_restart(context, lcd, run_scenario, uart):
     """Causes a Fatal Error as below and holds Soft Key 4 for 3 s: the progress rises
@@ -454,6 +462,7 @@ def test_fatal_restart(context, lcd, run_scenario, uart):
     uart.wait_for(rf"Last Fatal Error: {code} {re.escape(message)}", 5)
 
 
+@pytest.mark.test_app
 def test_fatal_hold_ignores_debugger(lcd, run_scenario, uart):
     """On the Fatal Error screen, holds Soft Key 4 for 1.5 s while a debugger moves,
     resets and stops the cycle counter: the progress shows the real time held (30 to 50
@@ -477,6 +486,7 @@ def test_fatal_hold_ignores_debugger(lcd, run_scenario, uart):
     uart.wait_for(r"^GTE reset reason=software", 5)
 
 
+@pytest.mark.test_app
 def test_fatal_restart_blocked(lcd, uart):
     """Causes a Fatal Error while a test condition blocks restarting: Soft Key 4 reads
     "Blocked", the screen gives the reason, and a 4 s hold doesn't restart. Once the

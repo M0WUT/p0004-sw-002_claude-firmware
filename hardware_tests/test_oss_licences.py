@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import MINIMAL_ENV, REPO, TEST_RAM_ENV, build_cached
+from gte_fixtures import MINIMAL_ENV, REPO, TEST_RAM_ENV, build_cached
 
 pytestmark = [pytest.mark.hardware, pytest.mark.oss_licences1]
 
@@ -279,8 +279,8 @@ def test_service_registered(scpi_board, env):
 
     | Case | Firmware | Build environment |
     |---|---|---|
-    | minimal | a minimal Application, no test hooks | p0004-pcb-001_v1-test-minimal |
-    | test-app | the test Application | p0004-pcb-001_v1-test-ram |
+    | minimal | a minimal Application, no test hooks | debug_minimal |
+    | test-app | the test Application | debug_ram |
     """
     assert SERVICE in quoted(scpi_board(env=env).query("SYST:GTE:CAT?"))
 
@@ -307,6 +307,7 @@ def test_core_rows(scpi):
         assert rows[i] == row, f"row {i}"
 
 
+@pytest.mark.test_app
 def test_every_linked_component_listed(scpi):
     """Builds a minimal Application and the test Application, and compares what
     PlatformIO compiled with the OSS Licences list read over SCPI: every compiled
@@ -324,6 +325,7 @@ def test_every_linked_component_listed(scpi):
     assert core_rows == wanted
 
 
+@pytest.mark.test_app
 def test_licence_values(scpi):
     """Reads every licence in the OSS Licences list over SCPI: each is an SPDX licence
     linking to its spdx.org page, or a LicenseRef- with its own link, and matches the
@@ -384,6 +386,7 @@ def test_licence_values(scpi):
     assert re.search(r"\*\*Printf.*\n.*\n.*\n- License: MIT", copyrights)
 
 
+@pytest.mark.test_app
 def test_application_acknowledgements(scpi):
     """With the test Application running, reads the OSS Licences list over SCPI: the
     Application's own row ("GTE test library 1.0", MIT) comes after all of Core's rows.

@@ -21,7 +21,7 @@ from functools import partial
 
 import pytest
 
-from conftest import TEST_ENV, Scpi, log_dir, openocd
+from gte_fixtures import TEST_ENV, Scpi, log_dir, openocd
 from lcd import (
     APP_PAGE,
     FATAL,
@@ -120,6 +120,7 @@ def test_buzzer_params(lcd):
 # ------------------------------------------------------------------ the hardware
 
 
+@pytest.mark.test_app
 @pytest.mark.sound
 def test_buzzer_pwm(lcd, uart):
     """Reads the pin and TIM3's registers over SWD while idle and on a Fatal Error: PB0
@@ -258,6 +259,7 @@ def test_key_blip_hold(quiet_lcd):
     assert_lengths(beeps_since(count), KEY_MS, 1)
 
 
+@pytest.mark.test_app
 @pytest.mark.sound
 def test_key_blip_waking_legend(quiet_lcd):
     """Waits for the Soft Key Legend to hide on an Application page, then presses a key:
@@ -341,6 +343,7 @@ def fatal_samples(n: int = 100, every_ms: int = 50) -> list[tuple[bool, bool]]:
     return samples
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize("context", ["running", "config-load"])
 @pytest.mark.sound
 def test_fatal_beep(context, lcd, run_scenario, uart):
@@ -371,6 +374,7 @@ def test_fatal_beep(context, lcd, run_scenario, uart):
     uart.wait_for(r"^GTE reset reason=software", 10)
 
 
+@pytest.mark.test_app
 @pytest.mark.sound
 def test_fatal_beep_off(lcd):
     """Sets errorBeep OFF, causes a Fatal Error and samples the tone and the red LED
@@ -391,6 +395,7 @@ def test_fatal_beep_off(lcd):
     s.set_parameter(UI, "errorBeep", "ON")
 
 
+@pytest.mark.test_app
 @pytest.mark.sound
 def test_beep_overlap(lcd):
     """Raises a Warning over SCPI while pressing a Soft Key, reading the Buzzer log: the
@@ -411,6 +416,7 @@ def test_beep_overlap(lcd):
         assert abs(x.length_ms - want[x.sound]) <= TOL_MS, beeps
 
 
+@pytest.mark.test_app
 @pytest.mark.manual
 @pytest.mark.sound
 def test_manual_buzzer_sounds(lcd):

@@ -24,8 +24,8 @@ INFO_FORMAT = "<8sIII32s32s44s"
 INFO_SIZE = struct.calcsize(INFO_FORMAT)  # 128
 CRC_AT = INFO_OFFSET + 16
 
-UPDATE_ENV = "p0004-pcb-001_v1-test-update"  # the test Application as v99.0.0
-UPDATE_V2_ENV = "p0004-pcb-001_v1-test-update-v2"  # the same, with config version 2
+UPDATE_ENV = "debug_update"  # the test Application as v99.0.0
+UPDATE_V2_ENV = "debug_update_v2"  # the same, with config version 2
 UPDATE_VERSION = "v99.0.0"
 
 

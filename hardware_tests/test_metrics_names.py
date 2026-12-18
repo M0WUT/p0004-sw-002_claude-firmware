@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from conftest import REPO
+from gte_fixtures import REPO
 
 sys.path.insert(0, str(REPO / "scripts"))
 from gte_metrics import dashboard, metric_name, metric_value  # noqa: E402
@@ -105,6 +105,7 @@ SERVICES = [
 ]
 
 
+@pytest.mark.test_app
 def test_dashboard():
     """Builds the Grafana dashboard from two Services and the licences: a row for each
     of the two, a graph in bytes for free heap, a timeline for the boolean, a table for

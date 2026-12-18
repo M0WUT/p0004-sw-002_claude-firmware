@@ -1,5 +1,5 @@
 """A real Home Assistant with an MQTT broker, in Docker (issue #53), for the
-home_assistant_server fixture in conftest.py: started once per session.
+home_assistant_server fixture in gte_fixtures.py: started once per session.
 
 hardware_tests/ha/compose.yaml runs Mosquitto and Home Assistant on the host's network.
 Mosquitto listens on the rig's bench address, port 1883, for the GTE, and on a free

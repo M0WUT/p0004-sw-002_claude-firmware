@@ -15,11 +15,11 @@ from pathlib import Path
 
 import pytest
 
-from conftest import (
+from gte_fixtures import (
     CONFIGURED_RE,
     ENUM_TIMEOUT,
     TEST_ENV,
-    TEST_PRODUCT,
+    product,
     Scpi,
     board_uid,
     cdc_path,
@@ -88,6 +88,7 @@ def sysfs(v: Vol, name: str) -> str:
     return Path(f"/sys/block/{v.disk}/{name}").read_text().strip()
 
 
+@pytest.mark.test_app
 def test_descriptors(both):
     """Reads the board's two USB drives on Linux while the Volumes are the board's, the
     PC's, then absent: both are always removable drives named "GTE", drive 0 the SD card
@@ -116,6 +117,7 @@ def test_descriptors(both):
     check()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_no_medium_by_default(storage, spec):
     """After a restart, reads the Volume below on Linux and over SCPI: it is the
@@ -132,6 +134,7 @@ def test_no_medium_by_default(storage, spec):
     assert v.status("PcAccessActive") == "0"
 
 
+@pytest.mark.test_app
 @each_volume
 def test_pc_access_on(storage, spec):
     """Turns PC Access on for the Volume below: Linux sees its medium within 5 s and can
@@ -158,6 +161,7 @@ def test_pc_access_on(storage, spec):
     v.take()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_pc_access_off(storage, spec, uart):
     """Writes a file on the Volume below as a PC, then turns PC Access off: the drive
@@ -181,6 +185,7 @@ def test_pc_access_off(storage, spec, uart):
     assert v.read("T-off.bin").crc == zlib.crc32(pattern(50_000, 3))
 
 
+@pytest.mark.test_app
 @each_volume
 def test_pc_access_off_waits_for_writes(storage, spec):
     """Turns PC Access off for the Volume below while the PC is still writing 3 MiB: the
@@ -220,6 +225,7 @@ def test_pc_access_off_waits_for_writes(storage, spec):
     v.take()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_release_has_a_limit(storage, spec):
     """Turns PC Access off for the Volume below while the PC keeps writing every 0.2 s:
@@ -259,6 +265,7 @@ def test_release_has_a_limit(storage, spec):
     v.unmount()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_pc_access_back_on_while_releasing(storage, spec):
     """Turns PC Access off for the Volume below, then straight back on while it is being
@@ -281,6 +288,7 @@ def test_pc_access_back_on_while_releasing(storage, spec):
     v.take()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_medium_changed_seen(storage, spec):
     """Five times, changes a file on the Volume below through the board with PC Access
@@ -320,18 +328,17 @@ def test_pc_access_resets_at_start(scpi_board, uart):
         s.close()
     uart.clear()
     reset_board()
-    wait_gone(cdc_path(TEST_PRODUCT, board_uid()))
+    wait_gone(cdc_path(product(), board_uid()))
     uart.wait_for(CONFIGURED_RE, ENUM_TIMEOUT)
-    wait_until(
-        "CDC port", lambda: Path(cdc_path(TEST_PRODUCT, board_uid())).exists(), 10
-    )
-    s = Scpi(cdc_path(TEST_PRODUCT, board_uid()))
+    wait_until("CDC port", lambda: Path(cdc_path(product(), board_uid())).exists(), 10)
+    s = Scpi(cdc_path(product(), board_uid()))
     for spec in VOLUMES:
         assert s.parameter(SERVICE, spec.id("PcAccess")) == "0"
         assert Vol(s, spec).sectors() == 0
     s.close()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_pc_access_survives_removal(storage, spec):
     """With PC Access on for the Volume below, removes and refits the medium: PC Access
@@ -357,6 +364,7 @@ def test_pc_access_survives_removal(storage, spec):
     v.take()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_pc_eject(storage, spec):
     """Ejects the Volume below on the PC: the drive has no medium, PC Access stays on
@@ -387,6 +395,7 @@ def test_pc_eject(storage, spec):
     v.take()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_bytes_used_while_pc_owns(storage, spec):
     """Writes an 8 MiB file to the Volume below as a PC: bytes used over SCPI follows
@@ -413,6 +422,7 @@ def test_bytes_used_while_pc_owns(storage, spec):
     v.take()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_pc_writes(storage, spec):
     """Writes 16 MiB of random data to the Volume below on Linux, remounts and reads it
@@ -443,6 +453,7 @@ def write_speed(path: Path, data: bytes) -> float:
     return len(data) / 1024 / (time.time() - t0)
 
 
+@pytest.mark.test_app
 @each_volume
 def test_throughput_write(storage, spec):
     """Writes 8 MiB to the Volume below from the PC, with fsync: at least 400 KiB/s.
@@ -460,6 +471,7 @@ def test_throughput_write(storage, spec):
     assert speed >= 400
 
 
+@pytest.mark.test_app
 @each_volume
 def test_throughput_read(storage, spec):
     """Reads an 8 MiB file the board wrote from the Volume below on the PC: it is right,
@@ -521,6 +533,7 @@ class Busy:
         assert all(b > 0 for b in self.bytes)
 
 
+@pytest.mark.test_app
 def test_both_drives_at_once(both, uart):
     """Reads and writes both drives from the PC for 60 s: no errors or Warnings, and no
     task misses its watchdog check-in."""
@@ -533,6 +546,7 @@ def test_both_drives_at_once(both, uart):
     check_tasks(uart)
 
 
+@pytest.mark.test_app
 @needs_network
 def test_pc_connected_status(scpi_board, uart):
     """Reads STORAGE's pcConnected over TCP while the PC deconfigures and configures the
@@ -550,6 +564,7 @@ def test_pc_connected_status(scpi_board, uart):
     c.close()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_restart_during_transfer(storage, spec, uart):
     """Restarts the board (SYST:REB) while the PC is writing to the Volume below: the
@@ -629,6 +644,7 @@ def scsi_read10(dev: str, block: int, count: int) -> int:
     return buffer[struct.calcsize("iiBBHIPPPIIiP")]
 
 
+@pytest.mark.test_app
 @each_volume
 def test_read_past_the_end(storage, spec):
     """With PC Access on, sends SCSI reads straight to the Volume below: reading the
@@ -656,6 +672,7 @@ def test_read_past_the_end(storage, spec):
 # ------------------------------------------------------------------- manual
 
 
+@pytest.mark.test_app
 @pytest.mark.manual
 @each_volume
 def test_real_removal(storage, spec, uart):

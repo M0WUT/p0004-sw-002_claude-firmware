@@ -11,7 +11,7 @@ import time
 import pytest
 
 import time_common
-from conftest import TEST_RAM_ENV
+from gte_fixtures import TEST_RAM_ENV
 from net_common import (
     DNS_NAME,
     Net,
@@ -21,7 +21,12 @@ from net_common import (
     start_net,
 )
 
-pytestmark = [pytest.mark.hardware, pytest.mark.network1, needs_network]
+pytestmark = [
+    pytest.mark.hardware,
+    pytest.mark.network1,
+    needs_network,
+    pytest.mark.test_app,
+]
 
 NTP_EPOCH = 2208988800  # 1900 to 1970
 NTP_FAILED = 203

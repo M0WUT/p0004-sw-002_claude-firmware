@@ -4,7 +4,7 @@
 import datetime
 import time
 
-from conftest import Scpi
+from gte_fixtures import Scpi
 from net_common import wait_for
 
 # A whole UART line's timestamp, not the tail of a line cut by uart.clear()

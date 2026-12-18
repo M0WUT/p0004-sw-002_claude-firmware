@@ -94,9 +94,14 @@ struct ServiceList {
 
 gte::ApplicationService *GteApplication();
 gte::ServiceList GteExtraServices();
-// Test hook (hardware_tests only): runs once config storage is loaded, before
-// the table is checked or any Service loads its config.
-void GteTestBeforeConfig();
-// Test hook (hardware_tests only): runs after each Service loads its config,
-// before its Initialise().
-void GteTestConfigLoaded(gte::BaseService *service);
+// Test hook (the test Application only): a config action pytest set over SWD
+// that Core doesn't apply itself (anything but 1, "fresh"). Runs once config
+// storage is loaded, before the table is checked or any Service loads its
+// config.
+void GteTestBeforeConfig(uint16_t action);
+
+namespace gte {
+// The bench's silent word (issue #82): runs after each Service loads its
+// config, before its Initialise().
+void BenchConfigLoaded(BaseService *service);
+}  // namespace gte

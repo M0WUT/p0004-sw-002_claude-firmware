@@ -10,7 +10,7 @@ import sys
 import pytest
 from prometheus_client.parser import text_string_to_metric_families
 
-from conftest import REPO
+from gte_fixtures import REPO
 from net_common import needs_network
 from test_thermal import wait_status
 from web_common import web
@@ -104,6 +104,7 @@ def test_every_status_value(web):
             )
 
 
+@pytest.mark.test_app
 def test_test_application(web):
     """Reads GET /metrics for the test Application's fixed Status Values: data used is
     1288490188 bytes, temperature 23.5 °C, ready 1 and label "TEST"."""
@@ -118,6 +119,7 @@ def test_test_application(web):
     assert value("gte_application_test_label_info").labels["value"] == "TEST"
 
 
+@pytest.mark.test_app
 def test_not_a_number(web):
     """Makes the test Application's temperature not a number over SCPI (TEST:NAN 1):
     GET /metrics gives it as NaN, which Prometheus accepts."""

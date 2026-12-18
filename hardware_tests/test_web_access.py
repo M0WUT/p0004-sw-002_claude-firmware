@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from conftest import APP, TEST_ENV, Scpi
+from gte_fixtures import APP, TEST_ENV, Scpi
 from net_common import host as host_network, needs_network
 from web_common import (
     PASSWORD,
@@ -77,6 +77,7 @@ def try_protected(client: Http, usb: Scpi):
 # ------------------------------------------------------------ the first password
 
 
+@pytest.mark.test_app
 def test_no_password_refuses_everything(web_new):
     """As delivered, with no web password set, tries to log in and calls every protected
     route: login is refused (409), each route gives 401, /config redirects to the login
@@ -175,6 +176,7 @@ def test_first_password_cross_site(web_new):
 # ------------------------------------------------------------- with a password
 
 
+@pytest.mark.test_app
 def test_guarded(web):
     """With a password set and not logged in, calls every protected route: each gives
     401, /config redirects to the login page, and nothing is changed or revealed."""
@@ -365,6 +367,7 @@ def test_wrong_logins_forgotten(web):
 # ------------------------------------------------------------ other web sites
 
 
+@pytest.mark.test_app
 def test_cross_site_write_refused(web):
     """Sends a logged-in POST with other sites' Origin headers, and with content types
     that aren't JSON: they are refused (403, 415), OPTIONS gets no CORS headers, and

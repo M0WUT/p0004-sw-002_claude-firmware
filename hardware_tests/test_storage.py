@@ -12,7 +12,7 @@ import zlib
 
 import pytest
 
-from conftest import DIAG_KEY, TEST_ENV, openocd, reopen
+from gte_fixtures import DIAG_KEY, TEST_ENV, openocd, reopen
 from lcd import goto_page, local_operation, presses, read_state, wait_page
 from storage_common import (
     MIB,
@@ -41,6 +41,7 @@ def check_tasks(uart):
     assert not uart.lines_matching(LATE), "a Service missed its watchdog check-in"
 
 
+@pytest.mark.test_app
 @each_volume
 def test_detected(storage, uart, spec):
     """Boots with the Volume below and reads its size and use over SCPI and the boot
@@ -74,6 +75,7 @@ def test_detected(storage, uart, spec):
     v.take()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_bytes_used_follows_writes(storage, spec):
     """Writes a 1 MiB file to the Volume below through the test Application, then
@@ -102,6 +104,7 @@ def test_bytes_used_follows_writes(storage, spec):
     assert abs(float(value) * scale - v.total) <= 0.051 * scale
 
 
+@pytest.mark.test_app
 @each_volume
 def test_file_api(storage, spec, uart):
     """Creates, appends to, reads back and lists a 4 MiB file on the Volume below
@@ -130,6 +133,7 @@ def test_file_api(storage, spec, uart):
     check_tasks(uart)
 
 
+@pytest.mark.test_app
 @each_volume
 def test_files_seen_by_pc(storage, spec):
     """Writes a file on the Volume below through the test Application and reads it on
@@ -152,6 +156,7 @@ def test_files_seen_by_pc(storage, spec):
     assert (j.error, j.bytes, j.crc) == ("OK", len(data), zlib.crc32(data))
 
 
+@pytest.mark.test_app
 def test_both_volumes_at_once(storage, uart):
     """Writes a 4 MiB file to both Volumes at the same time: both are right, no task
     misses its watchdog check-in, every task's stack still has room to spare, and the
@@ -174,6 +179,7 @@ def test_both_volumes_at_once(storage, uart):
     assert lowest >= HEAP_MARGIN, f"the heap came within {lowest} B of running out"
 
 
+@pytest.mark.test_app
 def test_heap_lowest_follows_storage_jobs(storage):
     """Resets CORE's lowest free heap (DIAG:MEM:RES), then writes a file to both Volumes
     at once: the lowest starts again near the free heap, falls by at least 20 KiB (each
@@ -195,6 +201,7 @@ def test_heap_lowest_follows_storage_jobs(storage):
     assert int(s.status("CORE", "heapFree")) > lowest
 
 
+@pytest.mark.test_app
 @each_volume
 def test_file_names_refused(storage, spec):
     """Asks the test Application for files on the Volume below by names that can't work:
@@ -219,6 +226,7 @@ def test_file_names_refused(storage, spec):
     assert v.s.errors() == []
 
 
+@pytest.mark.test_app
 @each_volume
 def test_open_file_limit(storage, spec):
     """Opens 11 files at once on the Volume below through the test Application, then a
@@ -240,6 +248,7 @@ def test_open_file_limit(storage, spec):
     assert v.s.errors() == []
 
 
+@pytest.mark.test_app
 @each_volume
 def test_open_file_protected(storage, spec):
     """Opens T-0.txt for writing on the Volume below through the test Application, then
@@ -260,6 +269,7 @@ def test_open_file_protected(storage, spec):
     assert v.s.errors() == []
 
 
+@pytest.mark.test_app
 @each_volume
 def test_pc_access_closes_files(storage, spec):
     """Turns PC Access on for the Volume below while the test Application has a file
@@ -284,6 +294,7 @@ def test_pc_access_closes_files(storage, spec):
     assert v.s.errors() == []
 
 
+@pytest.mark.test_app
 @each_volume
 def test_create_while_absent(storage, spec):
     """Removes the Volume below, then creates a file on it through the test Application:
@@ -303,6 +314,7 @@ def test_create_while_absent(storage, spec):
     assert v.s.errors() == []
 
 
+@pytest.mark.test_app
 def test_longest_name(storage):
     """Creates, lists and removes a file with a 200-character name on the SD card: each
     works.
@@ -315,6 +327,7 @@ def test_longest_name(storage):
     assert v.remove(name) == "OK"
 
 
+@pytest.mark.test_app
 @each_volume
 def test_long_and_unicode_names(storage, spec):
     """Writes a long name with spaces and a non-ASCII name on the Volume below on Linux:
@@ -337,6 +350,7 @@ def test_long_and_unicode_names(storage, spec):
         assert v.read(name).crc == zlib.crc32(pattern(1000 + i, 31 + i))
 
 
+@pytest.mark.test_app
 @each_volume
 def test_removed_and_inserted(storage, spec, uart):
     """Removes and refits the Volume below 10 times with a file open: removed, it is
@@ -367,6 +381,7 @@ def test_removed_and_inserted(storage, spec, uart):
     check_tasks(uart)
 
 
+@pytest.mark.test_app
 @each_volume
 def test_removal_during_write(storage, spec, uart):
     """Removes the Volume below part-way through writing a 64 MiB file: the writer gets
@@ -451,6 +466,7 @@ def test_vbus_fault_with_vbus_off(scpi_diag, uart):
     assert [e[0] for e in s.errors()] == [1001]
 
 
+@pytest.mark.test_app
 def test_boot_without_media(scpi_board, uart):
     """Boots with neither Volume fitted: both are Absent with no Warning and SCPI works
     as usual; fitted afterwards, both become the board's."""
@@ -466,6 +482,7 @@ def test_boot_without_media(scpi_board, uart):
     check_tasks(uart)
 
 
+@pytest.mark.test_app
 @each_volume
 def test_unusable_volume(storage, spec):
     """Erases the filesystem of the Volume below: it becomes "Unusable: no filesystem"
@@ -511,6 +528,7 @@ def test_unusable_volume(storage, spec):
     assert not s.warnings_active()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_full(storage, spec):
     """Puts a 16 MiB filesystem on the Volume below and writes a 32 MiB file: the write
@@ -554,6 +572,7 @@ def test_full(storage, spec):
     v.restore_marker()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_restart_keeps_files(storage, spec, uart, scpi_board):
     """With the real EEPROM, writes to a file on the Volume below and restarts

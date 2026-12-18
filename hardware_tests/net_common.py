@@ -18,7 +18,7 @@ from functools import cache
 
 import pytest
 
-from conftest import ENUM_TIMEOUT, Scpi, ScpiError, UartCapture, take_rig
+from gte_fixtures import ENUM_TIMEOUT, Scpi, ScpiError, UartCapture, take_rig
 
 DNS_NAME = "ntp.gte.test"  # answered by the bench DNS, if it has one
 SCPI_PORT = 5025
@@ -28,7 +28,7 @@ ADDRESS_RE = (
     r"DNS (?P<dns>\S+) \((?P<how>DHCP|static)\)"
 )
 
-# Brings the network up first; skips if the rig has none (conftest.bench_network)
+# Brings the network up first; skips if the rig has none (gte_fixtures.bench_network)
 needs_network = pytest.mark.usefixtures("bench_network")
 
 

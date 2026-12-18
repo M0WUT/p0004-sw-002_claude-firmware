@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from conftest import SESSION_RE, Scpi
+from gte_fixtures import SESSION_RE, Scpi
 from net_common import needs_network, start_net
 from lcd import (
     NO_DIALOG,
@@ -29,7 +29,7 @@ from storage_common import USB, erasable, storage
 
 __all__ = ["erasable", "storage"]
 
-pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
+pytestmark = [pytest.mark.hardware, pytest.mark.scpi1, pytest.mark.test_app]
 
 
 def op_state(s: Scpi) -> tuple[str, int]:

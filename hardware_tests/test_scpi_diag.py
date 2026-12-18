@@ -7,11 +7,11 @@ import time
 import pytest
 import serial
 
-from conftest import (
+from gte_fixtures import (
     BOOT_RE,
     DIAG_KEY,
     TEST_ENV,
-    TEST_PRODUCT,
+    product,
     ScpiError,
     open_scpi,
     reopen,
@@ -143,7 +143,7 @@ def test_diag_fatal(scpi_diag, uart):
     uart.clear()
     reset_board()
     uart.wait_for(BOOT_RE, 5)
-    s2 = open_scpi(uart, TEST_PRODUCT)
+    s2 = open_scpi(uart, product())
     try:
         assert s2.query("*OPC?") == "1"
     finally:

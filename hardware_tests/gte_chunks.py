@@ -19,8 +19,14 @@ firmware version and one set of options, and hold every collected test exactly o
 Boards may differ: chunks can run on several rigs at once.
 
 Results are in hardware_tests/logs/chunks (not in git); --gte-results=DIR adds another
-directory, such as another checkout's. An attempt that was cut short is kept too, and
-the report lists every attempt, so running one again until it passes shows.
+directory, such as another checkout's.
+
+An attempt that was cut short is kept too, and the report lists every attempt, so
+running one again until it passes shows.
+
+In an Instrument repo (gte_project.py) the whole suite is Core's tests, without those
+marked test_app, and the Instrument's own, in chunks instrument1, instrument2, ...:
+    pytest core/hardware_tests hardware_tests --gte-chunk instrument1
 """
 
 from __future__ import annotations
@@ -36,9 +42,9 @@ from pathlib import Path
 
 import pytest
 
+import gte_project
 import gte_report
 
-HERE = Path(__file__).resolve().parent
 NAMES = (
     "basic",
     "integration",
@@ -56,6 +62,7 @@ NAMES = (
     "home_assistant",
     "application",
     "oss_licences",
+    "instrument",  # an Instrument repo's own tests
 )
 CHUNK_RE = re.compile(rf"(?:{'|'.join(NAMES)})[1-9]")
 TARGET_MIN = 45  # for a chunk as tests are added to it (see the docstring)
@@ -90,12 +97,11 @@ _run: list[Run] = []
 
 
 def results_dir() -> Path:
-    return HERE / "logs/chunks"
+    return gte_project.TESTS / "logs/chunks"
 
 
 def repo() -> Path:
-    top = gte_report._git(HERE, "rev-parse", "--show-toplevel")
-    return Path(top) if top else HERE.parent
+    return gte_project.PROJECT
 
 
 def code_state() -> dict:
@@ -152,9 +158,10 @@ def whole_suite_only(config):
             "--gte-chunk and --gte-merge don't take --gte-fuzz-scale"
         )
     base = Path(str(config.invocation_params.dir))
-    if [(base / a).resolve() for a in config.args] != [HERE]:
+    if [(base / a).resolve() for a in config.args] != gte_project.test_dirs():
+        dirs = " ".join(str(d.relative_to(repo())) for d in gte_project.test_dirs())
         raise pytest.UsageError(
-            "--gte-chunk and --gte-merge need the whole suite: pytest hardware_tests"
+            f"--gte-chunk and --gte-merge need the whole suite: pytest {dirs}"
         )
     if config.rootpath != repo():  # every test's name starts from there
         raise pytest.UsageError(f"run this from {repo()} (and write --gte-results=DIR)")
@@ -188,7 +195,20 @@ def pytest_configure(config):
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config, items):
-    ours = [i for i in items if i.path.is_relative_to(HERE)]
+    if gte_project.INSTRUMENT:
+        # Core's tests that need the test Application (gte_fixtures.uses_test_app)
+        left_out = [i for i in items if i.get_closest_marker("test_app")]
+        if left_out:
+            config.hook.pytest_deselected(items=left_out)
+            items[:] = [i for i in items if not i.get_closest_marker("test_app")]
+            gte_report.META.setdefault("extra", {})[
+                gte_report.LEFT_OUT_ROW
+            ] = f"{len(left_out)}: they need the test Application (marked test_app)"
+    ours = [
+        i
+        for i in items
+        if any(i.path.is_relative_to(d) for d in gte_project.test_dirs())
+    ]
     bad = [
         f"{i.nodeid}: {', '.join(marks) or 'none'}"
         for i in ours
@@ -391,8 +411,10 @@ def merge(config, items: list) -> str:
         lines.append(gte_report.tr([gte_report.escape(str(c)) for c in cells]))
     lines += ["</table>"] + gte_report.results_table(results, results)
     xml = joined_xml([r["xml"] for r in ran], len(collected))
-    xml.write(HERE / gte_report.XML_NAME, encoding="utf-8", xml_declaration=True)
-    (HERE / gte_report.REPORT_NAME).write_text(gte_report.page(lines))
+    xml.write(
+        gte_project.TESTS / gte_report.XML_NAME, encoding="utf-8", xml_declaration=True
+    )
+    (gte_project.TESTS / gte_report.REPORT_NAME).write_text(gte_report.page(lines))
     return f"joined {len(ran)} chunks: {summary}"
 
 

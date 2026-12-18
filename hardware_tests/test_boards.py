@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from conftest import (
+from gte_fixtures import (
     BOARDS_ENVS,
     BOOT_RE,
     TEST_RAM_ENV,
@@ -70,6 +70,7 @@ def test_no_boards(scpi_board):
     assert not s.warnings_active()
 
 
+@pytest.mark.test_app
 def test_boards_read_before_services(run_scenario):
     """Boots the test Application and watches the UART: the IO Board and the Instrument
     Board are each read once ("not fitted"), before the first Service starts
@@ -87,6 +88,7 @@ def test_boards_read_before_services(run_scenario):
         assert len(at) == 1 and at[0] < first, (board, at, first)
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize("kind", list(MISSING))
 def test_missing_required_board_fatal(kind, request, uart):
     """With no Boards fitted, boots a test Application that needs the Boards below: it
@@ -110,6 +112,7 @@ def test_missing_required_board_fatal(kind, request, uart):
     assert "Initialising" not in uart.text
 
 
+@pytest.mark.test_app
 def test_missing_board_restart_and_factory_reset(request, uart):
     """From the Fatal Error of an Application that needs an IO Board, holds Soft Key 4:
     the board restarts, and the next boot reports the last Fatal Error (32) and stops
@@ -129,6 +132,7 @@ def test_missing_board_restart_and_factory_reset(request, uart):
     uart.wait_for(r"(?s)Factory Reset done.*\tERROR\t32\t", 8)
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "kind, io, instrument",
     [

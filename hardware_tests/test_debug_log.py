@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from conftest import TEST_ENV, build_cached, reopen, reset_board
+from gte_fixtures import TEST_ENV, build_cached, reopen, reset_board
 from log_common import (
     LOG_COLUMNS,
     check_tasks,
@@ -19,7 +19,7 @@ from storage_common import SD, USB, each_volume
 from update_common import UPDATE_ENV, UPDATE_VERSION
 
 __all__ = ["logging"]
-pytestmark = [pytest.mark.hardware, pytest.mark.storage1]
+pytestmark = [pytest.mark.hardware, pytest.mark.storage1, pytest.mark.test_app]
 
 
 @each_volume

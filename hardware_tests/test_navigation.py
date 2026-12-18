@@ -14,7 +14,7 @@ from functools import partial
 
 import pytest
 
-from conftest import APP, KEYS_OVERRIDE_ADDR, SERVICE_NAMES, keys_value, openocd
+from gte_fixtures import APP, KEYS_OVERRIDE_ADDR, SERVICE_NAMES, keys_value, openocd
 from lcd import (
     APP_PAGE,
     BROWSE,
@@ -80,6 +80,7 @@ def app_keys(s) -> dict[str, int]:
 # ----------------------------------------------------------------- the carousel
 
 
+@pytest.mark.test_app
 def test_page_order(lcd):
     """Presses Next (Soft Key 1) once for every page, reading the UI over SWD: it goes
     through the test Application's two pages, one page per Service in registration
@@ -98,6 +99,7 @@ def test_page_order(lcd):
     assert seen == list(zip(CAROUSEL + CAROUSEL[:1], kinds + kinds[:1]))
 
 
+@pytest.mark.test_app
 def test_service_page_rows(lcd):
     """Sets some test Application values over SCPI, then reads its Service page and the
     Core page: the rows are its Config Parameters then its Status Values, each with its
@@ -159,6 +161,7 @@ def test_service_page_rows(lcd):
     assert core.row("Power-on count") == s.parameter("CORE", "powerOnCount")
 
 
+@pytest.mark.test_app
 def test_page_values_live(lcd):
     """With the test Application's page open, changes a Status Value and sets a Config
     Parameter over SCPI: each shows on the page within 0.5 s, with no key pressed, and
@@ -174,6 +177,7 @@ def test_page_values_live(lcd):
     assert st.title == "Test Application", "the page changed"
 
 
+@pytest.mark.test_app
 def test_scroll_keys_only_on_long_pages(lcd):
     """Presses the Soft Keys on a page that fits and on a long page: on the short page
     the legend is Next - - Edit and keys 2 and 3 do nothing; on the long page it is Next
@@ -206,6 +210,7 @@ def test_scroll_keys_only_on_long_pages(lcd):
     assert (st.title, st.scroll) == ("Test Application", 0)
 
 
+@pytest.mark.test_app
 def test_select_mode(lcd):
     """Opens the test Application page's selection list (Edit) and moves through it: the
     legend is UP DOWN Edit Back, the selection stops at both ends and stays in view,
@@ -254,6 +259,7 @@ def test_select_mode(lcd):
     assert (st.mode, st.title) == (EDIT, label)
 
 
+@pytest.mark.test_app
 def test_application_pages(lcd):
     """Presses Soft Keys 2 to 4 on each of the test Application's pages: each page has
     Next plus its own keys, a labelled key reaches the Application, and an unlabelled
@@ -275,6 +281,7 @@ def test_application_pages(lcd):
     assert app_keys(s) == {**keys, "B2": 1, "B3": 0, "B4": 1}
 
 
+@pytest.mark.test_app
 def test_no_app_pages(lcd):
     """Boots an Application that registers no LCD pages: the carousel starts at the
     Core page and goes through every Service page and Warnings."""
@@ -293,6 +300,7 @@ def test_no_app_pages(lcd):
 # ----------------------------------------------------------- Soft Key Legend
 
 
+@pytest.mark.test_app
 def test_legend_always_visible_on_core_screens(lcd):
     """Waits 7 s with no key pressed on the Core page, the Warnings page and a selection
     list: the legend is still visible on each."""
@@ -310,6 +318,7 @@ def test_legend_always_visible_on_core_screens(lcd):
     assert st.mode == SELECT and st.legend_visible
 
 
+@pytest.mark.test_app
 def test_legend_hides_on_application_screen(lcd):
     """Waits with no key pressed on a test Application page: the legend hides 5.0 s (to
     within 0.2 s) after the last press, each press restarts that time, the first press
@@ -339,6 +348,7 @@ def test_legend_hides_on_application_screen(lcd):
     assert read_state().title == "Test page A"
 
 
+@pytest.mark.test_app
 def test_legend_overlays_page(lcd):
     """Takes snapshots with the legend shown and hidden: the page above it doesn't move
     (the content keeps the whole 320 x 170), and the legend is four 80 px cells, each
@@ -390,6 +400,7 @@ def test_hold_fires_once(lcd):
 # --------------------------------------------- Warning popups and Warnings page
 
 
+@pytest.mark.test_app
 def test_warning_popup(lcd):
     """Raises a Warning over SCPI with the test Application's page open: within 0.2 s a
     popup shows "Warning 1401", the message and the text; it goes 2.0 s (to within 0.2
@@ -497,6 +508,7 @@ def test_warnings_clear_all(lcd, uart):
     assert not s.warnings_active()
 
 
+@pytest.mark.test_app
 def test_cleared_condition_reraised(lcd):
     """Raises a Warning whose cause stays present, then clears it from the Warnings
     page: its Service raises it again, so it pops up again and is back in the list."""
@@ -537,6 +549,7 @@ def wait_real_key(timeout: float = 120) -> int:
     pytest.fail("no Soft Key pressed")
 
 
+@pytest.mark.test_app
 @pytest.mark.manual
 def test_manual_display_looks_right(run_scenario, scpi_attach):
     """A person looks at the startup screen, a Service page, a Warning popup and the

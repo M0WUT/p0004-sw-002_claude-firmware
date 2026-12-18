@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from conftest import MINIMAL_ENV, TEST_ENV, Scpi, reopen
+from gte_fixtures import MINIMAL_ENV, TEST_ENV, Scpi, reopen
 from net_common import (
     ADDRESS_RE,
     LEASE_TIMEOUT,
@@ -236,6 +236,7 @@ def test_address_parameters_validated(net):
         refused("ntpServer", server)
 
 
+@pytest.mark.test_app
 def test_defaults(scpi_board):
     """With a minimal Application built as an Instrument ships (no test hooks), resets
     NETWORK's Config Parameters to their defaults: they are the shipping defaults (DHCP

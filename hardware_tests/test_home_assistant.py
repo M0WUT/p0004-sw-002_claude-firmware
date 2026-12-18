@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from conftest import APP, SERVICE_NAMES, TEST_ENV, TEST_PRODUCT, app_version, reopen
+from gte_fixtures import APP, SERVICE_NAMES, TEST_ENV, product, app_version, reopen
 from mqtt_common import ACCEPTED, NOT_AUTHORISED, Broker, Session
 from net_common import (
     DNS_NAME,
@@ -438,6 +438,7 @@ def test_discovery_complete(ha):
     assert int(ha.status("entities")) == len(want)
 
 
+@pytest.mark.test_app
 def test_discovery_payload(ha):
     """Reads every discovery message: each entity's name is "<Service> · <Label>", with
     its ids, topics, icon (a cog for a Config Parameter) and device (manufacturer M0WUT,
@@ -465,7 +466,7 @@ def test_discovery_payload(ha):
         assert c["device"] == {
             "identifiers": [ha.device],
             "manufacturer": "M0WUT",
-            "model": TEST_PRODUCT,
+            "model": product(),
             "sw_version": app_version(),
             "name": hostname,
         }
@@ -473,6 +474,7 @@ def test_discovery_payload(ha):
             assert c["payload_on"] == "ON" and c["payload_off"] == "OFF"
 
 
+@pytest.mark.test_app
 def test_entity_kinds(ha):
     """Reads the discovery messages of chosen values: booleans are binary sensors;
     temperatures have their unit, a device class and a state class; bytes have their
@@ -502,6 +504,7 @@ def test_entity_kinds(ha):
     assert ha.entity(APP, "gain").config["unit_of_measurement"] == "dB"
 
 
+@pytest.mark.test_app
 @pytest.mark.needs_boards("io")
 def test_power_and_fan_icons(ha):
     """With an IO Board fitted, reads the discovery messages: voltage, current, power
@@ -518,6 +521,7 @@ def test_power_and_fan_icons(ha):
             assert e.config["icon"] == ICONS[unit], e.unique_id
 
 
+@pytest.mark.test_app
 def test_colour_entity(ha):
     """Sets the test Application's Colour to #123456 and connects: its entity is a
     read-only sensor with the cog icon and state "#123456", and setting #3F51B5 over
@@ -564,6 +568,7 @@ def test_states_match_scpi(ha):
     ha.s.ok("DIAG:THER:FAKE:CLE")
 
 
+@pytest.mark.test_app
 def test_secrets_never_sent(ha):
     """Sets the test Application's secret, connects, and reads everything sent to the
     broker: no secret Config Parameter is an entity, and no password is sent except
@@ -579,6 +584,7 @@ def test_secrets_never_sent(ha):
     assert APP_PASSWORD.encode() not in raw
 
 
+@pytest.mark.test_app
 def test_warning_count(ha):
     """Raises and clears a Warning while connected: CORE's active Warning count entity
     goes from 0 to 1 and back to 0."""
@@ -594,6 +600,7 @@ def test_warning_count(ha):
 # ---------------------------------------------------------------- publishing
 
 
+@pytest.mark.test_app
 def test_publish_on_change(ha):
     """With a 2 s publish interval, changes Count over SCPI: it is published once,
     retained, within the interval, and values that didn't change aren't published again.
@@ -910,6 +917,7 @@ def real(scpi_board, uart, home_assistant_server) -> RealHa:
     return r
 
 
+@pytest.mark.test_app
 def test_real_entities(real):
     """Exports to a real Home Assistant server: it accepts every discovery message,
     making exactly one entity per exported value, each named after the device and then
@@ -919,6 +927,7 @@ def test_real_entities(real):
     assert real.server.errors() == []
 
 
+@pytest.mark.test_app
 def test_real_device(real):
     """Exports to a real Home Assistant server: every entity is on one device, with id
     gte_<mac>, manufacturer M0WUT, the Instrument's model and version, named after the
@@ -944,7 +953,7 @@ def test_real_device(real):
             "identifiers": [["mqtt", f"gte_{mac}"]],
             "name": real.hostname,
             "manufacturer": "M0WUT",
-            "model": TEST_PRODUCT,
+            "model": product(),
             "sw_version": app_version(),
         }
     ]
@@ -988,6 +997,7 @@ KINDS = {
 }
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize("kind", KINDS)
 def test_real_value_kinds(real, kind):
     """Exports to a real Home Assistant server and reads the entity below: its domain,
@@ -1033,6 +1043,7 @@ def test_real_value_kinds(real, kind):
     assert a.get("icon") == k.icon
 
 
+@pytest.mark.test_app
 def test_real_values(real):
     """Exports to a real Home Assistant server and changes values over SCPI: the
     temperature (33.4 °C shown as 33), Count, and the active Warning count all reach it.
@@ -1050,6 +1061,7 @@ def test_real_values(real):
     assert real.server.errors() == []
 
 
+@pytest.mark.test_app
 def test_real_unavailable(real):
     """Exports to a real Home Assistant server, takes the Ethernet link down, then
     brings it back: the broker publishes the Last Will and every entity goes

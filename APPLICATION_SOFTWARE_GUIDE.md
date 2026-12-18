@@ -190,5 +190,95 @@ a Fatal Error.
 
 ## Testing on hardware
 
-_To write:_ how an Application's tests run in `hardware_tests/`, with a rig, and what the
-test docstrings must say.
+An Instrument repo is tested as Core is: every commit runs Core's hardware tests against
+the Instrument's own firmware, plus the Instrument's own tests, and commits the result
+as `hardware_tests/REPORT.html` (issue #100). The rigs, the chunks and the report work
+as in Core's [README](README.md#testing); this section is what differs.
+
+### Environments
+
+An Instrument's `platformio.ini` has two kinds of env ([gte.ini](gte.ini) shows one):
+
+- **`release`**: what ships, with every debug hook off. As many tests as possible run on
+  it, Core's and the Instrument's own: Core's fixtures build and flash it.
+- **`debug_<description>`**: only for a test that can't run without it, and as close to
+  `release` as it can be: `extends = env:release`, then the one difference. For
+  example, `debug_config_in_ram`, with `-D DEBUG_EEPROM` added to `release`'s
+  build_flags, keeps the config in RAM. Don't name one `debug_eeprom` or `debug_ram`:
+  Core's fixtures take those names to mean the firmware under test, `release`.
+
+Core's own envs are all `debug_`, as none of them is a real Instrument.
+
+### Setting up
+
+The Instrument repo has Core as its `core/` git submodule, and its own
+`hardware_tests/`:
+
+```text
+hardware_tests/
+  conftest.py         loads Core's test plugins (below)
+  requirements.txt    -r ../core/hardware_tests/requirements.txt
+  test_<instrument>_*.py
+```
+
+`hardware_tests/conftest.py`:
+
+```python
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core/hardware_tests"))
+from gte_project import PLUGINS  # noqa: E402
+
+pytest_plugins = PLUGINS
+```
+
+Add `hardware_tests/.venv/`, `hardware_tests/logs/`, `__pycache__/` and `.pio/` to
+`.gitignore`. Once per clone, give it its own venv and turn on Core's pre-commit hook:
+
+```sh
+python3 -m venv hardware_tests/.venv
+hardware_tests/.venv/bin/pip install -r hardware_tests/requirements.txt
+git config core.hooksPath core/.githooks
+```
+
+The hook finds Core from its own path and the Instrument as the repo whose `core/`
+submodule that is ([hardware_tests/gte_project.py](hardware_tests/gte_project.py)). Every
+commit runs the suite, docs-only ones too, unless `GTE_SKIP_TESTS=1` is set.
+
+### What runs
+
+`pytest core/hardware_tests hardware_tests`, from the Instrument repo's root, runs:
+
+- **Core's tests** on the `release` env, but for those marked `test_app`. Those need
+  what only Core's test Instrument has (its `TEST` commands and Services, boot
+  scenarios, the damaging config actions, another `debug_` env, the shadow
+  framebuffer), so they are left out. The report gives how many in its "Core tests left
+  out" row, and which Core commit was tested in "GTE Core commit".
+- **The Instrument's own tests.**
+
+Every reset starts the firmware as Core's tests expect, whatever the Instrument: Core
+reads the words pytest writes over SWD. Each test can start from defaults (the "fresh"
+config action: an empty config table, no last-reset record), and the Buzzer stays
+silent unless a test is marked `sound`. As `release` is shipping firmware, the fixtures
+switch NTP off after the "fresh" start: the bench has no internet.
+
+If one of Core's tests fails on an Instrument only because it depends on the test
+Instrument (its name, its pages, its own defaults), that is a fault in Core: mark the
+test `test_app` there.
+
+### Writing an Instrument's own tests
+
+- Name the files `test_<instrument>_*.py`: no test file may have the same name as
+  one of Core's.
+- Use Core's fixtures from [hardware_tests/gte_fixtures.py](hardware_tests/gte_fixtures.py):
+  `scpi` (a SCPI session on the `release` firmware, with a fresh config), `scpi_board`,
+  `booted`, `uart`, and `web` from `web_common.py`. Import their helpers from
+  `gte_fixtures`.
+- Give each test one chunk mark, `instrument1`, `instrument2`, …, starting a new
+  number when a chunk passes 45 minutes ([hardware_tests/gte_chunks.py](hardware_tests/gte_chunks.py)).
+  A whole chunked run passes both folders: `pytest core/hardware_tests hardware_tests
+  --gte-chunk=instrument1`.
+- A test that needs a `debug_` env names it: `scpi_board(env="debug_config_in_ram")`.
+- Each test's docstring is the report's "What it checks": follow the rules at the top
+  of [hardware_tests/gte_report.py](hardware_tests/gte_report.py).

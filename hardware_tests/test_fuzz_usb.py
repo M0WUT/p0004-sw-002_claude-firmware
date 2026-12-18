@@ -23,7 +23,7 @@ import serial
 import usb.core
 import usb.util
 
-from conftest import USB_PID, USB_VID, Scpi, board_uid
+from gte_fixtures import USB_PID, USB_VID, Scpi, board_uid
 from fuzz_common import (
     BAD_COMMANDS,
     Fuzz,
@@ -219,6 +219,7 @@ def control_request(rng: random.Random) -> tuple[int, int, int, int, bytes | int
         return kind, request, value, index, size if kind & 0x80 else rng.randbytes(size)
 
 
+@pytest.mark.test_app
 @pytest.mark.usb_device1
 def test_usb_control_requests(scpi, fuzz: Fuzz):
     """Sends 2,000 random USB control requests, real and invented, to the board, its
@@ -376,6 +377,7 @@ def run_storage(f: Fuzz, s: Scpi, raw: Raw, count: int, refused: tuple[int, ...]
             resync(f, s, rng)
 
 
+@pytest.mark.test_app
 @pytest.mark.usb_device1
 def test_usb_storage_commands(scpi, fuzz: Fuzz):
     """Sends 400 random mass storage commands over USB to drives with no medium, writes
@@ -391,6 +393,7 @@ def test_usb_storage_commands(scpi, fuzz: Fuzz):
         run_storage(fuzz, scpi, raw, 400, refused=())
 
 
+@pytest.mark.test_app
 @pytest.mark.usb_device1
 def test_usb_storage_reads(erasable, fuzz: Fuzz):
     """Passes the SD card through to the PC and sends 400 random mass storage commands
@@ -412,6 +415,7 @@ def test_usb_storage_reads(erasable, fuzz: Fuzz):
         run_storage(fuzz, vol.s, raw, 400, refused=(0x04, START_STOP, WRITE_10))
 
 
+@pytest.mark.test_app
 @pytest.mark.usb_device1
 def test_usb_storage_writes(erasable, fuzz: Fuzz):
     """Passes an SD card that may be erased through to the PC and sends 400 random mass
@@ -480,6 +484,7 @@ def damage(rng: random.Random, dev: str):
         os.close(fd)
 
 
+@pytest.mark.test_app
 @pytest.mark.storage3
 def test_damaged_filesystems(erasable, fuzz: Fuzz):
     """Gives an SD card that may be erased to the PC 30 times, spoils a few sectors of

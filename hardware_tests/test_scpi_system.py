@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from conftest import TEST_ENV, reopen
+from gte_fixtures import TEST_ENV, reopen
 
 pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
@@ -76,6 +76,7 @@ def test_ques_warning_bit(scpi_diag):
     s.ok("DIAG:WARN:CLE")
 
 
+@pytest.mark.test_app
 def test_oper_register(scpi):
     """Sets and clears the test Application's OPERation bit 9 over SCPI: the condition
     register shows it while set, the event register keeps it until read, and with
@@ -108,6 +109,7 @@ def test_stat_pres(scpi):
     assert scpi.query("STAT:OPER:ENAB?;STAT:QUES:ENAB?") == "0;0"
 
 
+@pytest.mark.test_app
 def test_syst_reboot(scpi_board, uart):
     """With the real EEPROM, changes a Reset-mode Config Parameter (channels) and sends
     SYST:REB: the board restarts (reset reason "software"), USB comes back, the new
@@ -128,6 +130,7 @@ def test_syst_reboot(scpi_board, uart):
         s.close()
 
 
+@pytest.mark.test_app
 def test_factory_reset(scpi_board, uart):
     """With the real EEPROM, changes Config Parameters of two Services (including a log
     level), then sends SYST:SEC:IMM: after the restart every one is back at its default,

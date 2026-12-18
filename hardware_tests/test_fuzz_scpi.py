@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from conftest import DIAG_KEY, Scpi
+from gte_fixtures import DIAG_KEY, Scpi
 from fuzz_common import (
     FORBIDDEN,
     NUMBERS,
@@ -28,7 +28,7 @@ from net_common import needs_network
 from test_fuzz_ethernet import locked_net, tcp_scpi
 
 __all__ = ["fuzz", "locked_net"]
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.test_app]
 
 EVERY = 8  # lines between checks that the board still answers
 APP = '"APPLICATION_TEST"'

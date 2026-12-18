@@ -48,6 +48,7 @@ def test_no_io_board(scpi_diag):
     s.expect_error(-221)
 
 
+@pytest.mark.test_app
 @pytest.mark.needs_boards("io")
 def test_sources(scpi):
     """With an IO Board fitted, reads POWER's Status Values over SCPI and the IO
@@ -72,6 +73,7 @@ def test_sources(scpi):
     assert s.status("POWER", "poeClass") == f'"{poe_class}"'
 
 
+@pytest.mark.test_app
 @pytest.mark.needs_boards("io")
 def test_ina3221_sensors(scpi):
     """With an IO Board fitted, reads each INA3221 channel's Sensors over SCPI: every
@@ -90,6 +92,7 @@ def test_ina3221_sensors(scpi):
         assert abs(w - v * a) <= 0.01 * abs(v * a) + 0.001
 
 
+@pytest.mark.test_app
 @pytest.mark.needs_boards("io")
 def test_source_led_override(scpi_diag):
     """With an IO Board fitted, overrides Source LED 3 over SCPI (DIAG:POWer:LED 3,20)

@@ -6,12 +6,13 @@ import time
 
 import pytest
 
-from conftest import DIAG_KEY, SESSION_RE, Scpi
+from gte_fixtures import DIAG_KEY, SESSION_RE, Scpi
 from net_common import Net, TcpScpi, host, needs_network, start_net, wait_address
 
 pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 
+@pytest.mark.test_app
 def test_needs_dtr(scpi, uart):
     """Opens the USB serial port with DTR low and sends a set and a query: the set isn't
     applied and the query gets no reply. Raising DTR then opens the session, and SCPI

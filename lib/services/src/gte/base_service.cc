@@ -103,7 +103,7 @@ bool BaseService::RunAction(const char *id) {
 void BaseService::RunInitialise() {
   LogInfo("Initialising");
   LoadConfig();
-  GteTestConfigLoaded(this);
+  BenchConfigLoaded(this);
   Initialise();
   PrintConfig();
 }

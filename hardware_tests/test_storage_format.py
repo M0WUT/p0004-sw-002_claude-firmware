@@ -38,6 +38,7 @@ __all__ = ["erasable", "storage"]
 pytestmark = [pytest.mark.hardware, pytest.mark.storage1]
 
 
+@pytest.mark.test_app
 @each_volume
 def test_format(erasable, spec):
     """Writes a file to the Volume below and Formats it over SCPI: the file is gone, the
@@ -67,6 +68,7 @@ def test_format(erasable, spec):
     v.take()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_format_progress(erasable, spec):
     """Formats the Volume below over SCPI, reading the progress throughout: it starts at
@@ -87,6 +89,7 @@ def test_format_progress(erasable, spec):
     assert v.progress() == ("OK", 100)
 
 
+@pytest.mark.test_app
 @each_volume
 def test_format_needs_confirmation(erasable, spec):
     """Asks over SCPI to Format the Volume below without "ERASE", with it in the wrong
@@ -115,6 +118,7 @@ def test_format_needs_confirmation(erasable, spec):
     assert v.progress() == ("IDLE", 0)
 
 
+@pytest.mark.test_app
 @each_volume
 def test_format_refused(erasable, spec):
     """Asks over SCPI to Format the Volume below while PC Access is on, while it is
@@ -147,6 +151,7 @@ def test_format_refused(erasable, spec):
     v.restore_marker()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_pc_access_refused_during_format(erasable, spec):
     """Turns PC Access on over SCPI while the Volume below is being formatted: it is
@@ -176,6 +181,7 @@ def lcd_sd(scpi_board, erasable) -> Vol:
     return erasable(SD, open_lcd(scpi_board, unlock=True))
 
 
+@pytest.mark.test_app
 def test_format_overlay(scpi_board, erasable):
     """Starts a Format of the USB stick over SCPI (it takes longer than the SD card) and
     reads the LCD while pressing Soft Keys: a progress overlay agrees with SCPI's
@@ -211,6 +217,7 @@ def test_format_overlay(scpi_board, erasable):
     assert st.legend[0] == "Next"
 
 
+@pytest.mark.test_app
 def test_format_refused_on_lcd(lcd_sd):
     """Starts to Format the SD card from the LCD's Storage page, then turns PC Access on
     over SCPI before holding Yes: the Format is refused with a message, which stays
@@ -244,6 +251,7 @@ def select_format_row():
     assert st.legend[2] == "Format"
 
 
+@pytest.mark.test_app
 def test_format_from_lcd(lcd_sd):
     """Formats the SD card from the LCD (Storage page, Edit, Format SD card): it asks
     first; No, and holding Yes for only 1 s, do nothing; holding Yes for 3 s formats it,
@@ -310,6 +318,7 @@ def test_storage_page(scpi_board, spec):
     v.ready()
 
 
+@pytest.mark.test_app
 @each_volume
 def test_format_medium_removed(erasable, spec, uart):
     """Removes the Volume below part-way through a Format: the Format fails with a

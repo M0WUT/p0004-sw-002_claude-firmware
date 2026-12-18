@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import Scpi
+from gte_fixtures import Scpi
 from storage_common import MARKER, VOLUMES, Vol, VolumeSpec, wait_until
 
 SERVICE = "STORAGE"

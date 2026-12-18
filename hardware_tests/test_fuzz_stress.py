@@ -15,7 +15,7 @@ import time
 import pytest
 import serial
 
-from conftest import TEST_RAM_ENV, Scpi, ScpiError
+from gte_fixtures import TEST_RAM_ENV, Scpi, ScpiError
 from fuzz_common import (
     Fuzz,
     Memory,
@@ -37,7 +37,7 @@ from test_fuzz_ethernet import (
 from web_common import WEB_PORT, start_web
 
 __all__ = ["fuzz"]
-pytestmark = pytest.mark.hardware
+pytestmark = [pytest.mark.hardware, pytest.mark.test_app]
 
 BIG = 'SYST:GTE:CAT?;SYST:GTE:PAR:CAT? "CORE";SYST:GTE:STAT:CAT? "NETWORK"'
 

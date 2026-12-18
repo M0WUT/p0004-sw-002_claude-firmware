@@ -26,6 +26,7 @@ def test_compound_commands(scpi):
     assert scpi.query("SYST:ERR:COUN?;NEXT?") == '1;-113,"Undefined header"'
 
 
+@pytest.mark.test_app
 def test_quoted_strings(scpi):
     """Raises test Warnings over SCPI with texts "A,B" and "x""y": the comma stays
     inside the quoted text, and the doubled quote arrives as part of the text.
@@ -51,6 +52,7 @@ def test_terminators(scpi):
     assert scpi.no_reply(0.3), "an empty line produced output"
 
 
+@pytest.mark.test_app
 def test_pipelined_lines(scpi):
     """Sends five commands in one USB write: they all run, in order, and the three
     queries answer in turn."""
@@ -58,6 +60,7 @@ def test_pipelined_lines(scpi):
     assert [scpi.read_line() for _ in range(3)] == ["1", "2", "1"]
 
 
+@pytest.mark.test_app
 def test_split_line(scpi):
     """Sends one command in three pieces 500 ms apart: it still runs as one line."""
     for part in (b"TEST:A:", b"VAL 4", b"2\n"):
@@ -78,6 +81,7 @@ def test_undefined_header(scpi):
     assert scpi.query("*OPC?") == "1"
 
 
+@pytest.mark.test_app
 def test_overlong_line(scpi):
     """Sends lines around the 255-character input buffer: a line longer than it gives
     one -363 error and none of it runs, a line of exactly 255 characters (with CRLF)

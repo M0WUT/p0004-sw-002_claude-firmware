@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-from conftest import TEST_ENV, TEST_RAM_ENV
+from gte_fixtures import TEST_ENV, TEST_RAM_ENV
 from lcd import FATAL, goto_page, hold_sampling, open_lcd, read_state, wait_state
 
 pytestmark = [pytest.mark.hardware, pytest.mark.thermal1]
@@ -35,6 +35,7 @@ def reading(s) -> float:
     return float(s.status("THERMAL", SENSOR))
 
 
+@pytest.mark.test_app
 def test_tmp102_sensor(scpi):
     """Reads THERMAL's Status Value for the LCD Board's TMP102 over SCPI and the chip
     itself over I2C: the Status Value is in °C, within 0.5 °C of the chip, and plausible
@@ -84,6 +85,7 @@ def test_threshold_parameters(scpi):
     assert param(scpi, f"{SENSOR}Warning") == "45.5"
 
 
+@pytest.mark.test_app
 def test_warning_temperature(scpi_diag):
     """Fakes the TMP102's reading over SCPI (DIAG:THERmal:FAKE): at 52 °C Warning 601 is
     raised, giving the Sensor, its reading and the warning temperature; at 48 °C it
@@ -163,6 +165,7 @@ def test_critical_restart_allowed(lcd, uart):
     uart.wait_for(r"Last Fatal Error: 602 Critical temperature", 5)
 
 
+@pytest.mark.test_app
 def test_critical_restart_blocked(lcd, uart):
     """Sets the warning temperature to 5 °C, below the room's, then causes the critical
     temperature's Fatal Error: restarting is blocked; Soft Key 4 reads "Blocked", the
@@ -228,6 +231,7 @@ def test_no_fans_without_io_board(scpi, uart):
     uart.wait_for(r"\[THERMAL\].*\tFan mapping applied: 1 fan\(s\), optional$", 3)
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "scenario, code, text",
     [
@@ -279,6 +283,7 @@ def wait_duty(s, want: int, tolerance: int = 0, timeout: float = 3.0) -> None:
         time.sleep(0.2)
 
 
+@pytest.mark.test_app
 @pytest.mark.needs_boards("io")
 def test_fan_detection(scpi):
     """With an IO Board fitted, reads THERMAL's fan Status Values over SCPI: every fan
@@ -289,6 +294,7 @@ def test_fan_detection(scpi):
         assert int(s.status("THERMAL", f"fan{n}Speed")) > 0
 
 
+@pytest.mark.test_app
 @pytest.mark.needs_boards("io")
 def test_fan_curve(scpi_diag):
     """With an IO Board fitted, fakes the TMP102's reading and reads fan 1's duty from
@@ -309,6 +315,7 @@ def test_fan_curve(scpi_diag):
     assert abs(fan_duty(s) - (20 + 0.63 * 75)) <= 6
 
 
+@pytest.mark.test_app
 @pytest.mark.needs_boards("io")
 def test_curve_ascending(scpi):
     """With an IO Board fitted, sets a fan curve temperature that would put the points
@@ -320,6 +327,7 @@ def test_curve_ascending(scpi):
     assert param(s, "fan1Temp2") == "32.0"
 
 
+@pytest.mark.test_app
 @pytest.mark.needs_boards("io")
 def test_warning_fans_full(scpi_diag):
     """With an IO Board fitted and a 120 s fan filter, fakes the TMP102 above its
@@ -333,6 +341,7 @@ def test_warning_fans_full(scpi_diag):
     s.errors()
 
 
+@pytest.mark.test_app
 @pytest.mark.needs_boards("io")
 def test_critical_fans_full(lcd, uart):
     """With an IO Board fitted, causes the critical temperature's Fatal Error: before
@@ -345,6 +354,7 @@ def test_critical_fans_full(lcd, uart):
     uart.wait_for(r"\t602\tCritical temperature", 2)
 
 
+@pytest.mark.test_app
 @pytest.mark.needs_boards("io")
 def test_watchdog_kept(scpi):
     """With an IO Board fitted, waits 15 s, then reads the IO Expander's interrupt

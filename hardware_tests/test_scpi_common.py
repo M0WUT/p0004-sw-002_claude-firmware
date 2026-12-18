@@ -5,7 +5,7 @@ import re
 import pytest
 import pyvisa
 
-from conftest import TEST_PRODUCT, app_version, board_uid
+from gte_fixtures import product, app_version, board_uid
 
 pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
@@ -15,10 +15,11 @@ def test_idn(scpi):
     "M0WUT,GTE Test,<UID>,<Instrument version>", where the UID is the 24-hex-digit one
     read over SWD (also the USB serial number) and the version is the build's
     GTE_INSTRUMENT_VERSION."""
-    assert scpi.query("*IDN?") == f"M0WUT,{TEST_PRODUCT},{board_uid()},{app_version()}"
+    assert scpi.query("*IDN?") == f"M0WUT,{product()},{board_uid()},{app_version()}"
     assert re.fullmatch(r"[0-9A-F]{24}", board_uid())
 
 
+@pytest.mark.test_app
 def test_rst(scpi, uart):
     """Sets a Config Parameter, the status enables and an error, then sends *RST: the
     test Application's reset hook runs (logged on the UART), and the Config Parameter,
@@ -35,6 +36,7 @@ def test_rst(scpi, uart):
     assert scpi.errors() == [(-113, "Undefined header")]
 
 
+@pytest.mark.test_app
 def test_cls(scpi_diag):
     """Sets the status enables, then an operation event, a Warning and an error, and
     sends *CLS: the error queue and the ESR, QUES and OPER event registers are cleared,
@@ -122,7 +124,7 @@ def test_pyvisa_asrl(scpi):
         inst.write_termination = "\n"
         inst.timeout = 2000
         assert inst.query("*IDN?") == (
-            f"M0WUT,{TEST_PRODUCT},{board_uid()},{app_version()}"
+            f"M0WUT,{product()},{board_uid()},{app_version()}"
         )
         inst.write_termination = "\r\n"  # PyVISA's default
         assert inst.query("SYST:ERR?") == '0,"No error"'

@@ -21,7 +21,7 @@ import urllib.parse
 
 import pytest
 
-from conftest import TEST_RAM_ENV, Scpi, ScpiError
+from gte_fixtures import TEST_RAM_ENV, Scpi, ScpiError
 from fuzz_common import (
     BAD_COMMANDS,
     Fuzz,
@@ -137,6 +137,7 @@ def run_lines(f: Fuzz, ip: str, make, count: int):
     s.close()
 
 
+@pytest.mark.test_app
 @pytest.mark.scpi1
 def test_tcp_random_bytes(locked_net, fuzz: Fuzz):
     """Sends 1,000 bursts of up to 800 random bytes to the SCPI port over TCP, closing
@@ -145,6 +146,7 @@ def test_tcp_random_bytes(locked_net, fuzz: Fuzz):
     run_lines(fuzz, locked_net.ip, random_bytes, 1000)
 
 
+@pytest.mark.test_app
 @pytest.mark.scpi1
 def test_tcp_mangled_commands(locked_net, fuzz: Fuzz):
     """Sends 2,000 lines of real SCPI commands over TCP with random arguments, most then
@@ -316,6 +318,7 @@ def web(scpi_board, uart) -> Web:
     return start_web(scpi_board, uart)
 
 
+@pytest.mark.test_app
 @pytest.mark.web1
 def test_web_mangled_requests(web, fuzz: Fuzz):
     """Sends 1,500 damaged HTTP requests to the web server while logged in (wrong
@@ -409,6 +412,7 @@ def settings(web: Web) -> dict[tuple[int, str], dict]:
     }
 
 
+@pytest.mark.test_app
 @pytest.mark.web1
 def test_web_bad_settings(web, fuzz: Fuzz):
     """Posts 600 wrong values to the web server for every Config Parameter of every
@@ -453,6 +457,7 @@ def test_web_bad_settings(web, fuzz: Fuzz):
 # ------------------------------------------------------------- rude connections
 
 
+@pytest.mark.test_app
 @pytest.mark.web1
 def test_rude_connections(locked_net, fuzz: Fuzz):
     """Opens 500 TCP connections to the web and SCPI ports and treats them badly (sends
@@ -594,6 +599,7 @@ def ntp_reply(rng: random.Random, right: bytes) -> bytes:
     return bytes(data)
 
 
+@pytest.mark.test_app
 @pytest.mark.network1
 def test_ntp_replies(net, fuzz: Fuzz):
     """Answers the board's NTP requests with 600 wrong replies (extreme times, random
@@ -671,6 +677,7 @@ def broker_bytes(rng: random.Random) -> bytes:
     return out
 
 
+@pytest.mark.test_app
 @pytest.mark.home_assistant1
 def test_mqtt_broker_replies(net, fuzz: Fuzz):
     """Points the Home Assistant export at a broker that sends 200 streams of wrong or

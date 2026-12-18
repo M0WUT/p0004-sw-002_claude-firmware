@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from conftest import reset_board
+from gte_fixtures import reset_board
 from log_common import (
     NO_VOLUME,
     OPER_LOGGING,
@@ -24,7 +24,7 @@ from storage_common import MIB, SD, USB, VOLUMES, Vol, each_volume, wait_until
 from test_scpi_diag import stalls
 
 __all__ = ["logging"]
-pytestmark = [pytest.mark.hardware, pytest.mark.storage2]
+pytestmark = [pytest.mark.hardware, pytest.mark.storage2, pytest.mark.test_app]
 
 ROWS = [
     ('1,1.5,ON,"plain"', ["1", "1.500", "1", "plain"]),

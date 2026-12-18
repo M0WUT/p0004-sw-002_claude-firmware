@@ -24,7 +24,7 @@ from log_common import (
 from storage_common import SD, USB, Vol, each_volume, wait_until
 
 __all__ = ["logging"]
-pytestmark = [pytest.mark.hardware, pytest.mark.storage1]
+pytestmark = [pytest.mark.hardware, pytest.mark.storage1, pytest.mark.test_app]
 
 
 def limit_of(v: Vol) -> int:

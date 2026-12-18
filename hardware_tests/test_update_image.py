@@ -6,7 +6,7 @@ import zlib
 
 import pytest
 
-from conftest import TEST_ENV, build_cached
+from gte_fixtures import TEST_ENV, build_cached
 from update_common import (
     INFO_OFFSET,
     UPDATE_ENV,
@@ -14,7 +14,7 @@ from update_common import (
     read_info,
 )
 
-pytestmark = pytest.mark.core1
+pytestmark = [pytest.mark.core1, pytest.mark.test_app]
 
 
 def test_image_details():

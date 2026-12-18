@@ -21,9 +21,19 @@ from pathlib import Path
 import pytest
 
 import gte_chunks
+import gte_fixtures
 import gte_report
+import instrument_repo
+import lcd
 import rigs
-from conftest import HERE, OTHER_RAM_TOTAL, RAM_LAYOUT, REPO, ram_slots, watchdog_misses
+from gte_fixtures import (
+    HERE,
+    OTHER_RAM_TOTAL,
+    RAM_LAYOUT,
+    REPO,
+    ram_slots,
+    watchdog_misses,
+)
 from net_common import take_down
 
 pytestmark = pytest.mark.basic1
@@ -92,7 +102,7 @@ def repo(tmp_path) -> Path:
     r = tmp_path / "repo"
     (r / "hardware_tests").mkdir(parents=True)
     (r / ".githooks").mkdir()
-    for name in ("gte_report.py", "gte_chunks.py", "rigs.py"):
+    for name in ("gte_project.py", "gte_report.py", "gte_chunks.py", "rigs.py"):
         shutil.copy(HERE / name, r / "hardware_tests")
     shutil.copy(REPO / ".githooks/pre-commit", r / ".githooks")
     (r / "hardware_tests/conftest.py").write_text(DUMMY_CONFTEST)
@@ -278,9 +288,11 @@ def test_hook_never_blocks(repo):
     assert "2 failed" in report_summary((repo / REPORT).read_text())["Result"]
 
 
-def test_hook_skips_docs_only(repo):
-    """Commits a change to docs only through the pre-commit hook: nothing runs, and the
-    report is left as it was."""
+def test_hook_runs_for_docs_only(repo):
+    """Commits a change to docs only through the pre-commit hook: the suite runs all the
+    same, and its new report is committed with the change.
+
+    Every commit is tested, so the report at any commit is of exactly that code."""
     touch_test_file(repo)
     commit(repo, "first", hook_env(GTE_HOOK_HARDWARE="present"))
     before = (repo / REPORT).read_text()
@@ -288,8 +300,14 @@ def test_hook_skips_docs_only(repo):
     git(repo, "add", "docs/notes.md")
     r = commit(repo, "docs", hook_env(GTE_HOOK_HARDWARE="present"))
     assert r.returncode == 0, r.stderr
-    assert committed_files(repo) == ["docs/notes.md"]
-    assert (repo / REPORT).read_text() == before
+    assert "running the hardware test suite" in r.stdout + r.stderr, r.stderr
+    assert set(committed_files(repo)) == {
+        "docs/notes.md",
+        "hardware_tests/REPORT.html",
+        "hardware_tests/report.xml",
+    }
+    after = report_summary((repo / REPORT).read_text())
+    assert after["Parent commit"] != report_summary(before)["Parent commit"]
 
 
 def test_hook_no_hardware(repo):
@@ -371,7 +389,7 @@ def sysfs(tmp_path) -> Path:
 
 MISS = "00:00:08.697\t[Watchdog]        \tERROR\t\tWEB missed its check-in: 2038 ms"
 LAST = "00:00:01.125\t[CORE]            \tINFO\t\tLast reset: watchdog, Service WEB"
-BOOT = "GTE boot env=p0004-pcb-001_v1-test version=1 built=2026-01-01T00:00:00Z"
+BOOT = "GTE boot env=debug_eeprom version=1 built=2026-01-01T00:00:00Z"
 
 
 def test_ram_slots_read():
@@ -1166,11 +1184,12 @@ def test_hook_refuses_other_report(chunk_repo, why):
 
 
 def test_openocd_and_ports_guarded():
-    """Reads conftest.py: the real suite loads rigs.py, and everything that reaches the
-    board (OpenOCD, the UART and SCPI ports) takes a rig, OpenOCD and the UART using
-    that rig's STLINK."""
-    text = (HERE / "conftest.py").read_text()
-    assert re.search(r"pytest_plugins = .*\"rigs\"", text)
+    """Reads conftest.py, gte_project.py and gte_fixtures.py: the real suite loads
+    rigs.py, and everything that reaches the board (OpenOCD, the UART and SCPI ports)
+    takes a rig, OpenOCD and the UART using that rig's STLINK."""
+    assert "pytest_plugins = PLUGINS" in (HERE / "conftest.py").read_text()
+    assert re.search(r"PLUGINS = .*\"rigs\"", (HERE / "gte_project.py").read_text())
+    text = (HERE / "gte_fixtures.py").read_text()
     for where in ("def openocd(", "class UartCapture", "class Scpi"):
         body = text[text.index(where) :][:1500]  # noqa: E203
         assert "take_rig()" in body, where
@@ -1463,7 +1482,7 @@ def test_build_ignores_outer_git(monkeypatch):
 
     Found in issue #50, where the Vrekrer SCPI parser was cloned into the commit's
     index."""
-    import conftest
+    import gte_fixtures
 
     seen = {}
 
@@ -1473,9 +1492,9 @@ def test_build_ignores_outer_git(monkeypatch):
 
     monkeypatch.setenv("GIT_INDEX_FILE", "/nonexistent/index")
     monkeypatch.setenv("GIT_DIR", "/nonexistent/git")
-    monkeypatch.setattr(conftest.subprocess, "run", fake_run)
+    monkeypatch.setattr(gte_fixtures.subprocess, "run", fake_run)
     with pytest.raises(RuntimeError):
-        conftest.build(conftest.TEST_ENV)
+        gte_fixtures.build(gte_fixtures.TEST_ENV)
     env = seen["env"]
     assert env is not None, "build() passes PlatformIO the inherited environment"
     assert not [k for k in env if k.startswith("GIT_")], sorted(env)
@@ -1542,3 +1561,273 @@ def test_take_down(nmcli_env):
     """Takes the bench network profile down with a fake nmcli that really takes it down:
     take_down() returns and the test goes on."""
     take_down("bench-profile")
+
+
+# ------------------------------------------------------------ Instrument repos (#100)
+
+# Stands in for every test: each passes without running, so a whole run takes seconds
+PASS_ALL = """
+import pytest
+from _pytest.reports import TestReport
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_protocol(item, nextitem):
+    hook = item.ihook
+    hook.pytest_runtest_logstart(nodeid=item.nodeid, location=item.location)
+    for when in ("setup", "call", "teardown"):
+        report = TestReport(item.nodeid, item.location, {}, "passed", None, when, [], 0)
+        hook.pytest_runtest_logreport(report=report)
+    hook.pytest_runtest_logfinish(nodeid=item.nodeid, location=item.location)
+    return True
+"""
+
+
+@pytest.fixture
+def instrument(tmp_path) -> Path:
+    """A throwaway Instrument repo with its own hardware_tests/ (instrument_repo.py),
+    the pre-commit hook enabled from core/, and a stand-in for running each test."""
+    inst = instrument_repo.make(tmp_path, with_tests=True)
+    git(inst, "config", "core.hooksPath", "core/.githooks")
+    (tmp_path / "plugins").mkdir()
+    (tmp_path / "plugins/pass_all.py").write_text(PASS_ALL)
+    (tmp_path / "plugins/print_marks.py").write_text(PRINT_MARKS)
+    return inst
+
+
+def pass_all_env(inst: Path, **extra) -> dict:
+    plugins = inst.parent / "plugins"
+    return hook_env(PYTHONPATH=str(plugins), PYTEST_ADDOPTS="-p pass_all", **extra)
+
+
+def core_tests(*args: str) -> set[tuple[str, str]]:
+    """This checkout's test functions, collected: (file, function)."""
+    return {
+        (Path(path).name, re.sub(r"\[.*", "", name.split("::")[-1]))
+        for path, name in (n.split("::", 1) for n in core_nodes(*args))
+    }
+
+
+def core_nodes(*args: str) -> list[str]:
+    """This checkout's tests, collected: their node ids, each case its own."""
+    r = subprocess.run(
+        [sys.executable, "-m", "pytest", "hardware_tests", "--collect-only", "-q"]
+        + ["-p", "no:cacheprovider", *args],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        env=clean_env(),
+        timeout=120,
+    )
+    found = [line for line in r.stdout.splitlines() if "::" in line]
+    assert found, r.stdout + r.stderr
+    return found
+
+
+def report_functions(page: str, core: bool) -> set[tuple[str, str]]:
+    """The report's test functions, (file, function): Core's (under core/), or the
+    Instrument's own (the report leaves out their hardware_tests/)."""
+    head, *body = report_table(page, "tests").findall("tr")
+    found = set()
+    for tr in body:
+        test = tr.find("td")
+        assert test is not None
+        file = test.findtext("span", "")
+        if file.startswith("core/hardware_tests/") == core:
+            found.add((Path(file).name, test.findtext("code", "")))
+    return found
+
+
+def test_instrument_repo_hook(instrument):
+    """Commits a change in a throwaway Instrument repo, its hook run from core/: its
+    report, committed in its own hardware_tests/, has its own test and every Core test
+    not marked test_app, and names core/'s commit.
+
+    Each test passes without running (a stand-in plugin), so no board is needed."""
+    with open(instrument / "hardware_tests/test_example.py", "a") as f:
+        f.write("# changed\n")
+    git(instrument, "add", ".")
+    r = commit(
+        instrument, "change", pass_all_env(instrument, GTE_HOOK_HARDWARE="present")
+    )
+    assert r.returncode == 0, r.stderr
+    assert "hardware_tests/REPORT.html" in committed_files(instrument), r.stdout
+    page = (instrument / REPORT).read_text()
+    assert report_functions(page, core=False) == {
+        ("test_example.py", "test_example_name")
+    }
+    unmarked = core_tests("-m", "not test_app")
+    assert report_functions(page, core=True) == unmarked
+    summary = report_summary(page)
+    head = git(instrument / "core", "rev-parse", "--short=12", "HEAD").stdout.strip()
+    assert summary["GTE Core commit"] == head
+    left_out = len(core_nodes("-m", "test_app"))
+    ran = len(core_nodes("-m", "not test_app")) + 1
+    assert summary["Result"] == f"{ran} passed", summary
+    assert summary["Core tests left out"].startswith(f"{left_out}:"), summary
+
+
+def test_instrument_repo_chunks(instrument):
+    """In a throwaway Instrument repo, runs every chunk, then joins them: the results
+    and the joined report are in its own hardware_tests/, its own test is in chunk
+    instrument1, and its hook commits the joined report without running anything."""
+    with open(instrument / "hardware_tests/test_example.py", "a") as f:
+        f.write("# changed\n")
+    git(instrument, "add", ".")
+    env = pass_all_env(instrument)
+    base = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider"]
+    base += ["core/hardware_tests", "hardware_tests"]
+
+    def run(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [*base, *args],
+            cwd=instrument,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=300,
+        )
+
+    names = set()
+    for line in run(
+        "--collect-only", "-q", "-s", "-p", "print_marks"
+    ).stdout.splitlines():
+        if line.startswith("CHUNK "):
+            names.update(line.split()[1:])
+    assert "instrument1" in names
+    for name in sorted(names):
+        r = run(f"--gte-chunk={name}")
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr
+    saved_chunks = {
+        p.name.split("-")[0]
+        for p in (instrument / "hardware_tests/logs/chunks").glob("*.json")
+    }
+    assert saved_chunks == names
+    r = run("--gte-merge")
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr
+    assert "instrument1" in report_chunks((instrument / REPORT).read_text())
+    r = commit(instrument, "joined", hook_env(GTE_HOOK_HARDWARE="absent"))
+    assert r.returncode == 0, r.stderr
+    assert "using the joined report" in r.stdout + r.stderr, r.stderr
+    assert "hardware_tests/REPORT.html" in committed_files(instrument)
+
+
+class _Port:
+    """Stands in for the SCPI port: takes whatever is written."""
+
+    def write(self, data: bytes):
+        pass
+
+    def flush(self):
+        pass
+
+
+@pytest.fixture
+def no_board(monkeypatch) -> gte_fixtures.Scpi:
+    """A Scpi on no port, and OpenOCD that does nothing."""
+    monkeypatch.setattr(gte_fixtures, "openocd", lambda *a, **k: "")
+    monkeypatch.setattr(lcd, "openocd", lambda *a, **k: "")
+    s = gte_fixtures.Scpi.__new__(gte_fixtures.Scpi)
+    setattr(s, "port", _Port())  # a stand-in, not a serial.Serial
+    return s
+
+
+TEST_APP_USES = {
+    "test-command": lambda s: s.write('TEST:WARN 1,"x"'),
+    "later-command": lambda s: s.write("*CLS;:TEST:UPT?"),
+    "app-service": lambda s: s.write('SYST:GTE:PAR? "APPLICATION_TEST","count"'),
+    "aux-service": lambda s: s.write('SYST:GTE:STAT:CAT? "TEST_AUX"'),
+    "scenario": lambda s: gte_fixtures.reset_with(gte_fixtures.SCENARIOS["no_aux"]),
+    "config-action": lambda s: gte_fixtures.reset_with(config_action="blank"),
+    "env": lambda s: gte_fixtures.under_test(gte_fixtures.TEST_V2_ENV),
+    "shadow": lambda s: lcd.snapshot("guard"),
+    "swd-word": lambda s: lcd.write_word(gte_fixtures.RESTART_BLOCK_ADDR, 0),
+}
+
+
+@pytest.mark.parametrize("use", TEST_APP_USES, ids=list(TEST_APP_USES))
+def test_test_app_guard(no_board, use):
+    """Uses one of the test Application's features from a test that isn't marked
+    test_app: the test fails, naming what it used.
+
+    | Case | Uses |
+    |---|---|
+    | test-command | the SCPI command TEST:WARN |
+    | later-command | a TEST command after another in one line |
+    | app-service | APPLICATION_TEST's Config Parameter |
+    | aux-service | TEST_AUX's Status Values |
+    | scenario | the no_aux boot scenario |
+    | config-action | the blank config action |
+    | env | the debug_config_v2 env |
+    | shadow | the shadow framebuffer |
+    | swd-word | the restart-block SWD word |
+    """
+    with pytest.raises(pytest.fail.Exception, match="isn't marked test_app"):
+        TEST_APP_USES[use](no_board)
+
+
+CORE_USES = {
+    "core-command": lambda s: s.write('SYST:GTE:PAR? "CORE","logLevel"'),
+    "test-in-text": lambda s: s.write('SYST:GTE:PAR "WEB","name","A TEST: x"'),
+    "fresh": lambda s: gte_fixtures.reset_with(
+        gte_fixtures.SCENARIOS["normal"], config_action="fresh"
+    ),
+    "env": lambda s: gte_fixtures.under_test(gte_fixtures.TEST_ENV),
+}
+
+
+@pytest.mark.parametrize("use", CORE_USES, ids=list(CORE_USES))
+def test_core_uses_pass_guard(no_board, use):
+    """Uses what Core has in any firmware from a test that isn't marked test_app: the
+    test goes on.
+
+    | Case | Uses |
+    |---|---|
+    | core-command | a CORE Config Parameter over SCPI |
+    | test-in-text | "TEST:" inside a quoted value |
+    | fresh | the fresh config action and the normal scenario |
+    | env | the real-EEPROM test Application, which an Instrument's release stands for |
+    """
+    CORE_USES[use](no_board)
+
+
+@pytest.mark.test_app
+def test_test_app_guard_lets_marked_through(no_board):
+    """Uses the test Application's features from a test marked test_app: the test goes
+    on. (Not the shadow framebuffer, which would need the board.)"""
+    for name, use in TEST_APP_USES.items():
+        if name != "shadow":
+            use(no_board)
+
+
+def test_test_app_fixture_needs_mark(tmp_path):
+    """Collects a suite with a test that asks for run_scenario, the test Application's
+    boot scenarios, without the test_app mark: the run stops, naming the test; with the
+    mark, it collects."""
+    (tmp_path / "conftest.py").write_text(
+        f"import sys\nsys.path.insert(0, {str(HERE)!r})\n"
+        "pytest_plugins = ['gte_fixtures']\n"
+    )
+    test = "def test_boot(run_scenario):\n    pass\n"
+    (tmp_path / "test_dummy.py").write_text(test)
+    args = [
+        sys.executable,
+        "-m",
+        "pytest",
+        "--collect-only",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+    ]
+    r = subprocess.run(
+        args, cwd=tmp_path, capture_output=True, text=True, env=clean_env()
+    )
+    assert r.returncode == pytest.ExitCode.USAGE_ERROR, r.stdout + r.stderr
+    assert "test_dummy.py::test_boot: asks for run_scenario" in r.stderr, r.stderr
+    (tmp_path / "test_dummy.py").write_text(
+        "import pytest\n@pytest.mark.test_app\n" + test
+    )
+    r = subprocess.run(
+        args, cwd=tmp_path, capture_output=True, text=True, env=clean_env()
+    )
+    assert r.returncode == 0, r.stdout + r.stderr

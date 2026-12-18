@@ -12,7 +12,7 @@ from storage_common import SD, wait_until
 from test_log_folders import fill, limit_of, reboot
 
 __all__ = ["logging"]
-pytestmark = [pytest.mark.hardware, pytest.mark.storage3]
+pytestmark = [pytest.mark.hardware, pytest.mark.storage3, pytest.mark.test_app]
 
 # Busy steps in a row that give up (log_files.cc, kMaxBusySteps).
 MAX_BUSY = 3

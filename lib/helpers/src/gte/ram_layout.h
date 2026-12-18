@@ -89,8 +89,15 @@ constexpr Slot kUiState = Fixed(kShadowFramebuffer, 0x1C000, 0x1000);
 // The buzzer log (buzzer.h): every tone the Buzzer played, read by
 // hardware_tests/lcd.py.
 constexpr Slot kBuzzerLog = Fixed(kUiState, 0x1D000, 0x200);
+// The bench's silent word (gte.cc), written by pytest: every build reads it,
+// so an Instrument's test runs are silent too (issues #82, #100).
+constexpr Slot kBenchSilent = Fixed(kBuzzerLog, 0x1FFE8, 4);
 // The Soft Key override word (soft_keys.h), written by pytest.
-constexpr Slot kSoftKeyOverride = Fixed(kBuzzerLog, 0x1FFF4, 4);
+constexpr Slot kSoftKeyOverride = Fixed(kBenchSilent, 0x1FFF4, 4);
+// The bench's config action word (gte.cc), written by pytest: "fresh" is
+// Core's, so an Instrument's tests start from defaults too; the test
+// Application's own actions follow it (issue #100).
+constexpr Slot kBenchConfigAction = Fixed(kSoftKeyOverride, 0x1FFF8, 4);
 
 // ------------------------------------------------------------ D2 SRAM1
 // The log rings and each Volume's write chunk (log_files.cc).

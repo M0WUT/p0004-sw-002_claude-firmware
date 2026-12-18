@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import (
+from gte_fixtures import (
     REPO,
-    TEST_PRODUCT,
+    product,
     TEST_RAM_ENV,
     USB_PID,
     USB_VID,
@@ -74,6 +74,7 @@ def check_identity(product: str):
     ], f"not one CDC ACM and one MSC: {classes}"
 
 
+@pytest.mark.test_app
 def test_enumerates_application(scpi):
     """With the test Application running, reads the board's USB device from Linux: it
     is CAFE:4004 from M0WUT, product "GTE Test", serial number the board's UID,
@@ -82,7 +83,7 @@ def test_enumerates_application(scpi):
 
     The UID is read over SWD. The USB identity is from issues #38 and #44; bcdDevice is
     the Instrument's version since #99."""
-    check_identity(TEST_PRODUCT)
+    check_identity(product())
 
 
 def test_reenumerates_after_reset(request, uart):
@@ -92,8 +93,8 @@ def test_reenumerates_after_reset(request, uart):
     for i in range(3):
         uart.clear()
         reset_board()
-        wait_gone(cdc_path(TEST_PRODUCT, board_uid()))
-        s = open_scpi(uart, TEST_PRODUCT)
+        wait_gone(cdc_path(product(), board_uid()))
+        s = open_scpi(uart, product())
         try:
             assert s.query("*IDN?").startswith("M0WUT,"), f"reset {i + 1}"
         finally:

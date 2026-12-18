@@ -15,7 +15,12 @@ from storage_common import MIB, SD, USB, Vol, VolumeSpec, each_volume, storage
 from web_common import Http, Web, assert_healthy, web
 
 __all__ = ["storage", "web"]  # fixtures
-pytestmark = [pytest.mark.hardware, pytest.mark.web1, needs_network]
+pytestmark = [
+    pytest.mark.hardware,
+    pytest.mark.web1,
+    needs_network,
+    pytest.mark.test_app,
+]
 
 FOLDER = "WEBTEST"
 ID = {SD: "sd", USB: "usb"}

@@ -4,7 +4,7 @@ with context pointers (no globals in the parser) and numeric suffixes (issues #6
 
 import pytest
 
-from conftest import (
+from gte_fixtures import (
     BOOT_RE,
     SCENARIOS,
     TEST_RAM_ENV,
@@ -13,7 +13,7 @@ from conftest import (
     reset_with,
 )
 
-pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
+pytestmark = [pytest.mark.hardware, pytest.mark.scpi1, pytest.mark.test_app]
 
 
 def test_application_commands(scpi):

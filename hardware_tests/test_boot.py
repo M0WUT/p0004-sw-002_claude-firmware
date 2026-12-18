@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from conftest import BOOT_RE, REPO, TEST_ENV, answer_blank_prompt, reset_board
+from gte_fixtures import BOOT_RE, REPO, TEST_ENV, answer_blank_prompt, reset_board
 
 pytestmark = [pytest.mark.hardware, pytest.mark.basic1]
 

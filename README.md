@@ -7,12 +7,12 @@ Work is planned with a wayfinder map in GitHub Issues: [#1 GTE Core firmware](ht
 
 ## Building
 
-PlatformIO. There is no firmware without an Application: an Instrument's repo has Core as its `core/` git submodule and builds Core with its own Application, one environment per LCD Board, named after the PCB (`p0004-pcb-001_v1`). Core's shared settings, and how an Instrument's `platformio.ini` uses them, are in [gte.ini](gte.ini). The board definition is in [boards/](boards/) and [variants/](variants/) (STM32H743VIT6, 25 MHz HSE, 480 MHz core).
+PlatformIO. There is no firmware without an Application: an Instrument's repo has Core as its `core/` git submodule and builds Core with its own Application. An Instrument's environments are `release`, which ships and is tested, and `debug_<description>` for the tests that need a debug build ([gte.ini](gte.ini)). Core's shared settings, and how an Instrument's `platformio.ini` uses them, are in [gte.ini](gte.ini). The board definition is in [boards/](boards/) and [variants/](variants/) (STM32H743VIT6, 25 MHz HSE, 480 MHz core).
 
-This repo's own environments build the test Application ([hardware_tests/apps/test](hardware_tests/apps/test)), which is for testing and never shipped:
+This repo's own environments build the test Instrument, whose Application is [hardware_tests/apps/test](hardware_tests/apps/test). It is for testing and never shipped, so every environment is `debug_<description>`; `debug_ram` keeps the config in RAM:
 
 ```sh
-pio run -e p0004-pcb-001_v1-test -t upload
+pio run -e debug_ram -t upload
 ```
 
 Every firmware carries two versions, each from its own repo's git (the tag, else `<tag>_dev<hash>`, else `<hash>`, plus `_dirty`): `GTE_INSTRUMENT_VERSION`, the Instrument's, which Updates compare and `*IDN?`, Home Assistant and the startup screen show; and `GTE_CORE_VERSION`, Core's own. In this repo the test Application's Instrument version comes from Core's git.
@@ -27,9 +27,11 @@ hardware_tests/.venv/bin/pip install -r hardware_tests/requirements.txt
 git config core.hooksPath .githooks
 ```
 
-**Every commit runs the suite** through [.githooks/pre-commit](.githooks/pre-commit) and commits the results as [hardware_tests/REPORT.html](hardware_tests/REPORT.html) (plus `report.xml`), a page to open in a browser. The report says what each test checks, taken from the first paragraph of its docstring (every test must have one); a parametrized test's docstring also holds a table of its cases, which the report shows with each case's result (see [hardware_tests/gte_report.py](hardware_tests/gte_report.py)). A failing test never blocks a commit: **read the report before pushing**. The hook uses a joined report of exactly the staged changes if there is one (see Chunks), runs nothing for docs-only commits, records "not run" when no STLINK-V3 is attached, and can be skipped with `GTE_SKIP_TESTS=1 git commit ...`. The latest report is also published with the SCPI manual.
+**Every commit runs the suite** through [.githooks/pre-commit](.githooks/pre-commit) and commits the results as [hardware_tests/REPORT.html](hardware_tests/REPORT.html) (plus `report.xml`), a page to open in a browser. The report says what each test checks, taken from the first paragraph of its docstring (every test must have one); a parametrized test's docstring also holds a table of its cases, which the report shows with each case's result (see [hardware_tests/gte_report.py](hardware_tests/gte_report.py)). A failing test never blocks a commit: **read the report before pushing**. The hook uses a joined report of exactly the staged changes if there is one (see Chunks), runs for every change, docs-only ones too, records "not run" when no STLINK-V3 is attached, and can be skipped with `GTE_SKIP_TESTS=1 git commit ...`. The latest report is also published with the SCPI manual.
 
 Run the suite by hand with `hardware_tests/.venv/bin/pytest hardware_tests -v`. It is **silent**: every reset switches the UI Service's five Buzzer parameters OFF before anything sounds. `--gte-sound` leaves them as configured, and tests that check sounds are marked `sound` so they always do. Bring-up spikes live in [bringup/](bringup/) and are never part of the suite.
+
+The same suite runs in every Instrument repo, on the Instrument's own `release` firmware, with the Instrument's own tests added ([APPLICATION_SOFTWARE_GUIDE.md](APPLICATION_SOFTWARE_GUIDE.md#testing-on-hardware)). A test that needs what only the test Instrument has (its `TEST` commands and Services, boot scenarios, the damaging config actions, another `debug_` env, the shadow framebuffer) is marked `test_app`, and an Instrument's run leaves it out. Each of those features goes through `uses_test_app()` in [hardware_tests/gte_fixtures.py](hardware_tests/gte_fixtures.py), which fails a test without the mark, here too, so a missing mark shows at the next run of this repo.
 
 The Home Assistant tests that use a real Home Assistant need Docker ([docs/machine-setup.md](docs/machine-setup.md)). The session fixture `home_assistant_server` ([hardware_tests/ha_server.py](hardware_tests/ha_server.py)) starts Home Assistant and Mosquitto from [hardware_tests/ha/compose.yaml](hardware_tests/ha/compose.yaml) once per run. Mosquitto listens on the rig's bench address, port 1883. Without Docker those tests are skipped.
 

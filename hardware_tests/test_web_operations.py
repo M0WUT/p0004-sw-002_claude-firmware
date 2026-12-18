@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from conftest import TEST_PRODUCT
+from gte_fixtures import product
 from net_common import needs_network, wait_for
 from storage_common import USB, erasable, storage
 from test_operations import TORN_DOWN, op_state
@@ -14,7 +14,12 @@ from test_web_pages import Browser, firefox, needs_firefox
 from web_common import Web, web
 
 __all__ = ["erasable", "firefox", "storage", "web"]  # fixtures
-pytestmark = [pytest.mark.hardware, pytest.mark.web1, needs_network]
+pytestmark = [
+    pytest.mark.hardware,
+    pytest.mark.web1,
+    needs_network,
+    pytest.mark.test_app,
+]
 
 
 def operations(w: Web) -> list[dict]:
@@ -91,7 +96,7 @@ def test_strip_and_abort(web, firefox, uart, path):
     page = Browser(firefox, web)
     page.use_session()
     page.open(path)
-    page.wait_text("#gte-name", f"^{TEST_PRODUCT}$", 15)
+    page.wait_text("#gte-name", f"^{product()}$", 15)
     assert not page.one("#gte-operations").is_displayed()
     web.usb.ok("TEST:OPER:STAR 60")
     page.wait_text("#gte-operations", r"Test operation \d+ %")

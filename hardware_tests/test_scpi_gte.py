@@ -15,6 +15,7 @@ def par(s, name: str, extra: str = "") -> str:
     return s.query(f'SYST:GTE:PAR? {APP},"{name}"{extra}')
 
 
+@pytest.mark.test_app
 def test_service_catalog(scpi):
     """Sends SYST:GTE:CAT?: it lists exactly the registered Services, quoted and in
     upper case, in ServiceId order.
@@ -27,6 +28,7 @@ def test_service_catalog(scpi):
     )
 
 
+@pytest.mark.test_app
 def test_parameter_catalog(scpi):
     """Lists Config Parameters over SCPI (SYST:GTE:PAR:CAT?): CORE has "logLevel",
     "powerOnCount" and the Primary clock's two, the test Application has its ten in
@@ -43,6 +45,7 @@ def test_parameter_catalog(scpi):
     assert scpi.expect_error(-224)[1].startswith("Illegal parameter value")
 
 
+@pytest.mark.test_app
 def test_parameter_read(scpi):
     """Reads one test Application Config Parameter of each type over SCPI, and the
     minimum, maximum and default of the numeric ones: each reads its default (count 10,
@@ -69,6 +72,7 @@ def test_parameter_read(scpi):
     assert scpi.query('SYST:GTE:PAR? "CORE","logLevel"') == "INFO"
 
 
+@pytest.mark.test_app
 def test_parameter_set(scpi, uart):
     """Sets test Application Config Parameters over SCPI: a valid value applies at once
     (its side effect logged on the UART), choices take any case, booleans take ON, OFF,
@@ -92,6 +96,7 @@ def test_parameter_set(scpi, uart):
     assert par(scpi, "colour") == '"#3F51B5"'
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "name, value, code, info",
     [
@@ -159,6 +164,7 @@ def colour_refused(scpi, value: str, code: int = -224):
     assert par(scpi, "colour") == before
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "value",
     ['"#E1970Z"', '"#G1970C"', '"#E1 70C"', '"#-1970C"', '"#E197.C"'],
@@ -182,6 +188,7 @@ def test_colour_invalid_characters(scpi, value):
     colour_refused(scpi, value)
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "value, code",
     [
@@ -216,6 +223,7 @@ def test_unknown_service(scpi):
     assert scpi.expect_error(-224)[1] == "Illegal parameter value; Unknown Service NOPE"
 
 
+@pytest.mark.test_app
 def test_secret_parameter(scpi, uart):
     """Sets the test Application's secret Config Parameter over SCPI, then tries to read
     it: the read is refused with -221 and no reply, and the value appears in no
@@ -236,6 +244,7 @@ def test_secret_parameter(scpi, uart):
         assert secret not in uart.text, "secret on the UART"
 
 
+@pytest.mark.test_app
 def test_parameter_defaults(scpi):
     """Changes three of the test Application's Config Parameters (including its log
     level) and one of TEST_AUX's, then sends SYST:GTE:PAR:DEF for the Application: its
@@ -251,6 +260,7 @@ def test_parameter_defaults(scpi):
     assert scpi.query('SYST:GTE:PAR? "TEST_AUX","rate"') == "9"
 
 
+@pytest.mark.test_app
 def test_restart_required(scpi, uart):
     """Sets a Reset-mode Config Parameter (channels) over SCPI: SYST:GTE:RES:REQ? goes
     from 0 to 1, the new value is saved and reads back, and it isn't applied yet (no
@@ -263,6 +273,7 @@ def test_restart_required(scpi, uart):
     assert "Side effect for channels" not in uart.text
 
 
+@pytest.mark.test_app
 def test_status_values(scpi):
     """Lists and reads Status Values over SCPI: the test Application's and CORE's lists
     are as expected, values read exactly (integer bytes, float, 1/0 and quoted text), UI

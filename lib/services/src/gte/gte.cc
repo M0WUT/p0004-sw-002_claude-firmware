@@ -21,6 +21,7 @@
 #include "gte/network_service.h"
 #include "gte/oss_licences_service.h"
 #include "gte/power_service.h"
+#include "gte/ram_layout.h"
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
 #include "gte/soft_keys.h"
@@ -192,6 +193,50 @@ static void CheckFactoryReset() {
   FactoryReset("CORE");
 }
 
+// The words pytest writes over SWD before a reset (hardware_tests/
+// gte_fixtures.py). Every build reads them, not just the test Application, so
+// Core's tests run on an Instrument's own firmware as they do on the test
+// Application's (issue #100). Nothing but a debugger writes these addresses.
+static volatile uint32_t *const kConfigActionWord =
+    reinterpret_cast<volatile uint32_t *>(ram::kBenchConfigAction.address());
+static volatile uint32_t *const kSilentWord =
+    reinterpret_cast<volatile uint32_t *>(ram::kBenchSilent.address());
+constexpr uint32_t kSilent = 0x45495551;  // "QUIE"
+
+// A config action: 0x4346 ("CF") in the top half, the action below. 1, "fresh",
+// is Core's: an empty table, no last-reset record and no Update record, so
+// every Service starts from its defaults. Others go to the test Application.
+static void BenchConfigAction() {
+  const uint32_t v = *kConfigActionWord;
+  *kConfigActionWord = 0;
+  if ((v >> 16) != 0x4346) return;
+  const uint16_t action = v & 0xFFFF;
+  if (action != 1) {
+    GteTestBeforeConfig(action);
+    return;
+  }
+  g_storage.Format();
+  g_storage.ClearRecord();
+  uint8_t none[ConfigStorage::kUpdateRecordSize];
+  memset(none, 0xFF, sizeof(none));
+  g_storage.WriteUpdateRecord(none);  // no Update or Rollback (issue #94)
+  g_log.Log("CORE", LogLevel::kInfo, 0, "Config action: fresh");
+}
+
+// Silent test runs (issue #82): while pytest has "QUIE" in the silent word,
+// every Buzzer parameter that isn't OFF is switched OFF (and saved) as soon as
+// the UI Service has loaded its config, before anything can sound. The word
+// outlives a reset, so a restart during a test stays silent too.
+void BenchConfigLoaded(BaseService *service) {
+  if (*kSilentWord != kSilent || service != &ui()) return;
+  for (const char *id :
+       {"startupBeep", "keyBeep", "warningBeep", "errorBeep", "remoteBeep"}) {
+    char now[8] = "";
+    service->CurrentText(id, now, sizeof(now));
+    if (strcmp(now, "OFF") != 0) service->SetConfig(id, "OFF");  // saved once
+  }
+}
+
 static void CheckTable() {
   switch (g_storage.GetTableState()) {
     case TableState::kOk:
@@ -343,7 +388,7 @@ void Start() {
     Fatal("ConfigStorage", errors::kI2cReadFailed, "MAC");
   }
   CheckFactoryReset();
-  GteTestBeforeConfig();
+  BenchConfigAction();
   CheckTable();
   // Before the reset record is read: a Rollback leaves it for the old firmware.
   update().Boot();
@@ -401,8 +446,7 @@ void Start() {
 }  // namespace gte
 
 __attribute__((weak)) gte::ServiceList GteExtraServices() { return {}; }
-__attribute__((weak)) void GteTestBeforeConfig() {}
-__attribute__((weak)) void GteTestConfigLoaded(gte::BaseService *) {}
+__attribute__((weak)) void GteTestBeforeConfig(uint16_t) {}
 
 // The STM32duino FreeRTOS library defines these hooks non-weak; gte.ini
 // wraps them

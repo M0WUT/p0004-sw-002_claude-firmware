@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import REPO
+from gte_fixtures import REPO
 from test_scpi_gte import KEYWORDS
 
 pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]

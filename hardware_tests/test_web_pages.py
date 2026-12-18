@@ -19,7 +19,7 @@ from selenium.webdriver.firefox.service import Service as GeckoService
 from selenium.webdriver.remote.webelement import WebElement
 from selenium.webdriver.support.ui import Select
 
-from conftest import APP, BOOT_RE, ENUM_TIMEOUT, TEST_NOPAGE_ENV, TEST_PRODUCT
+from gte_fixtures import APP, BOOT_RE, ENUM_TIMEOUT, TEST_NOPAGE_ENV, product
 from lcd import CHANNEL_COLOURS
 from net_common import needs_network, wait_address, wait_for
 from storage_common import SD, Vol, each_volume, storage
@@ -262,6 +262,7 @@ def test_narrow_screen(page):
 # --------------------------------------------------------------- configuration
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "name, typed, scpi, current",
     [
@@ -292,6 +293,7 @@ def test_edit_typed(page, name, typed, scpi, current):
     assert page.text(page.row(name) + " .current") == current
 
 
+@pytest.mark.test_app
 def test_edit_chosen(page):
     """Changes Enabled with its checkbox and Mode with its list (OFF, SLOW, FAST) in
     /config, pressing Update: both are saved, as SCPI reads, and shown as current."""
@@ -308,6 +310,7 @@ def test_edit_chosen(page):
     assert page.web.usb.parameter(APP, "mode") == "FAST"
 
 
+@pytest.mark.test_app
 def test_edit_colour(page):
     """Chooses the swatch Colour 8 beside the test Application's Colour picker in
     /config and presses Update: the swatches are Colour 1 to Colour 8, and SCPI reads
@@ -327,6 +330,7 @@ def test_edit_colour(page):
     assert page.web.usb.parameter(APP, "colour") == '"#3F51B5"'
 
 
+@pytest.mark.test_app
 def test_edit_colour_custom(page):
     """Picks a colour that isn't a Channel Colour, #123456, in the test Application's
     Colour picker in /config and presses Update: SCPI reads "#123456" and the page shows
@@ -346,6 +350,7 @@ def test_edit_colour_custom(page):
     assert page.web.usb.parameter(APP, "colour") == '"#123456"'
 
 
+@pytest.mark.test_app
 def test_current_follows_scpi(page):
     """Sets a Config Parameter over SCPI while another tab is shown in /config: the new
     value is there when its tab is shown again."""
@@ -356,6 +361,7 @@ def test_current_follows_scpi(page):
     page.wait_text(page.row("count") + " .current", "^65$")
 
 
+@pytest.mark.test_app
 def test_limits_shown(page):
     """Opens the test Application's tab in /config: each parameter shows its limits,
     step, unit, or "needs a restart", as declared."""
@@ -370,6 +376,7 @@ def test_limits_shown(page):
         assert page.text(page.row(name) + " .limits") == text
 
 
+@pytest.mark.test_app
 def test_edit_refused(page):
     """Enters values the Instrument refuses in /config (Gain 9.0 with Enabled ON, Count
     12): the reason shows beside the row, what was typed stays in the field, and nothing
@@ -386,6 +393,7 @@ def test_edit_refused(page):
     page.wait_text(page.row("count") + " .note", "Must be a multiple of 5 from 0")
 
 
+@pytest.mark.test_app
 def test_secret_row(page):
     """Clears the test Application's secret in /config with an empty Update, then sets
     it: the row shows only Not set, then Set, and the secret itself is never shown (a
@@ -405,6 +413,7 @@ def test_secret_row(page):
     assert "typed-secret" not in page.d.page_source
 
 
+@pytest.mark.test_app
 def test_web_password_not_cleared(page):
     """Presses Update on the web password in /config with its field empty: unlike other
     secrets it isn't cleared; the row asks for the new password, and the old one stays
@@ -415,6 +424,7 @@ def test_web_password_not_cleared(page):
     assert page.web.usb.status("WEB", "passwordSet") == "1"
 
 
+@pytest.mark.test_app
 def test_defaults_button(page):
     """Presses "Reset to defaults" in /config, first cancelling the question, then
     accepting it: Cancel does nothing, and OK resets the Service, as SCPI and the page
@@ -434,6 +444,7 @@ def test_defaults_button(page):
 HOSTILE = "<img src=x onerror=boom()>"
 
 
+@pytest.mark.test_app
 def test_hostile_text(page):
     """Raises a Warning whose text holds HTML and script, and tries to set a Config
     Parameter to HTML (refused over SCPI): every tab of /config and the Application page
@@ -492,6 +503,7 @@ def test_only_visible_tab_polled(page):
     assert asked(3) == []
 
 
+@pytest.mark.test_app
 def test_status_updates(page):
     """Changes the test Application's counter over SCPI while its tab is shown in
     /config: the new value shows within 2 s."""
@@ -501,6 +513,7 @@ def test_status_updates(page):
         page.wait_text(page.status_row("counter") + " .current", f"^{n}$", 2)
 
 
+@pytest.mark.test_app
 def test_status_display_text(page):
     """Opens the test Application's tab in /config: Status Values show their display
     text, such as "1.2 GiB", "23.5 °C" and "Yes"."""
@@ -520,6 +533,7 @@ def points(page: Browser, name: str) -> int:
     return int(e.get_attribute("data-points") or 0)
 
 
+@pytest.mark.test_app
 def test_charts(page):
     """Watches the test Application's tab in /config: each numeric Status Value has a
     chart and the others don't; a chart gains a point a second, keeps its history while
@@ -546,6 +560,7 @@ def test_charts(page):
     assert points(page, "counter") <= 3
 
 
+@pytest.mark.test_app
 def test_chart_gap(page):
     """Makes the temperature not a number (NaN) over SCPI, then a number again, with its
     chart shown: the page shows nan, then the value, with no script error."""
@@ -560,6 +575,7 @@ def test_chart_gap(page):
 # --------------------------------------------------------------------- top bar
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize("path", ["/config", "/"])
 def test_top_bar(page, path):
     """Opens the page below and raises a Warning and sets a Reset-mode parameter over
@@ -572,7 +588,7 @@ def test_top_bar(page, path):
     | / | the test Application's page |
     """
     page.open(path)
-    page.wait_text("#gte-name", f"^{TEST_PRODUCT}$", 15)
+    page.wait_text("#gte-name", f"^{product()}$", 15)
     page.wait_text("#gte-warnings", "^0 Warnings$")
     assert (page.one("#gte-settings").get_attribute("href") or "").endswith("/config")
     assert not page.one("#gte-restart").is_displayed()
@@ -602,7 +618,7 @@ def test_top_bar_layout(page, width, beside):
     page.d.set_window_size(1300, 900)
     page.open("/config")
     with page.framed(width, 400):
-        page.wait_text("#gte-name", f"^{TEST_PRODUCT}$", 15)
+        page.wait_text("#gte-name", f"^{product()}$", 15)
         page.wait_text("#gte-warnings", "^0 Warnings$")
         layout = page.d.execute_script(
             "const box = (css) => {"
@@ -629,6 +645,7 @@ def test_top_bar_layout(page, width, beside):
         assert warnings["top"] >= name["bottom"], layout
 
 
+@pytest.mark.test_app
 def test_banner_reboot(page, uart):
     """Presses Reboot on the restart banner in /config, first cancelling, then
     accepting: Cancel does nothing, and OK restarts the board."""
@@ -648,6 +665,7 @@ def test_banner_reboot(page, uart):
     page.web.usb.close()
 
 
+@pytest.mark.test_app
 def test_application_page(web_new, firefox):
     """Opens the test Application's page with no password set and changes its counter
     over SCPI: the page shows live data and the top bar without a login, and its
@@ -683,6 +701,7 @@ def test_channel_colours(page):
 # ------------------------------------------------------- Warnings, System, login
 
 
+@pytest.mark.test_app
 def test_warnings_page(page):
     """Raises Warnings over SCPI and clears them from the Warnings tab: they come and go
     without a reload, and Clear and Clear all work."""
@@ -733,6 +752,7 @@ def section(v: Vol) -> str:
     return f'section.volume[data-volume="{v.spec.prefix}"]'
 
 
+@pytest.mark.test_app
 @each_volume
 def test_files_page(page, storage, spec):
     """Writes files to the Volume below as a PC and browses it on the Files tab: it
@@ -763,6 +783,7 @@ def test_files_page(page, storage, spec):
     assert page.errors() == []
 
 
+@pytest.mark.test_app
 def test_files_page_pc_access(page, storage):
     """Turns PC Access on for the SD card from the Files tab, cancelling first, then
     off: it warns first and Cancel does nothing; while on, the page says the card is
@@ -786,6 +807,7 @@ def test_files_page_pc_access(page, storage):
     page.wait_text(here + " .path", "^/$")
 
 
+@pytest.mark.test_app
 def test_files_page_format(page, storage):
     """Formats the SD card from the Files tab, cancelling first: Cancel does nothing;
     then a progress bar shows, and it ends with "Formatted"."""
@@ -854,6 +876,7 @@ def test_session_ends_on_page(page):
     page.wait_path("/login", 5)
 
 
+@pytest.mark.test_app
 def test_device_gone(page):
     """Takes the Ethernet link down while /config is open, then brings it back: the page
     says it has lost contact, then recovers by itself and shows new values."""
@@ -914,6 +937,7 @@ def test_two_pages_at_once(page):
     assert page.errors() == []
 
 
+@pytest.mark.test_app
 def test_no_application_page(scpi_board, uart, firefox):
     """With a test Application that has no web page of its own, opens /: it leads to the
     settings, which work and show the Instrument's name, "GTE Test"."""
@@ -922,5 +946,5 @@ def test_no_application_page(scpi_board, uart, firefox):
     b.use_session()
     b.open("/")
     b.wait_path("/config")
-    b.wait_text("#gte-name", f"^{TEST_PRODUCT}$", 15)
+    b.wait_text("#gte-name", f"^{product()}$", 15)
     assert b.errors() == []

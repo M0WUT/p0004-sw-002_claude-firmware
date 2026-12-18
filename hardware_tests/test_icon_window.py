@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from conftest import Scpi
+from gte_fixtures import Scpi
 from lcd import (
     AMBER,
     APP_PAGE,
@@ -123,6 +123,7 @@ def rightmost(snap: Snapshot, colour: int, y0: int, y1: int) -> int:
 # --------------------------------------------------------------------- the window
 
 
+@pytest.mark.test_app
 def test_window_on_every_page(scpi_board):
     """With a Warning active, goes through every carousel page (Application, Service and
     Warnings pages), and an Application page with its legend hidden, reading the screen
@@ -149,6 +150,7 @@ def test_window_on_every_page(scpi_board):
     s.ok("TEST:WARN:CLE 1")
 
 
+@pytest.mark.test_app
 def test_titles_stop_before_window(scpi_board):
     """Opens an editor titled "Beep on remote operation" and shows the "Test
     Application" page, reading the screen over SWD: the long title is cut with dots
@@ -166,6 +168,7 @@ def test_titles_stop_before_window(scpi_board):
     check_window(st, snap, "editor")
 
 
+@pytest.mark.test_app
 def test_application_page_under_window(scpi_board):
     """Shows the test Application's two pages, which draw magenta under the whole Icon
     Window: none of the magenta shows, as the window's background covers it."""
@@ -177,6 +180,7 @@ def test_application_page_under_window(scpi_board):
         check_window(st, snap, title)
 
 
+@pytest.mark.test_app
 def test_icons_over_popup_and_dialog(scpi_board):
     """Raises a Warning (a popup) and opens the Format confirmation (a dialog) on the
     Storage page: the icons stay showing and unchanged above both, apart from the
@@ -214,6 +218,7 @@ def test_icons_over_popup_and_dialog(scpi_board):
 # ------------------------------------------------------------------ each icon
 
 
+@pytest.mark.test_app
 @needs_network
 def test_remote_icon(scpi_board, uart):
     """Opens a USB session, goes to local and back to remote (SYST:LOC, SYST:REM), opens
@@ -246,6 +251,7 @@ def test_remote_icon(scpi_board, uart):
     tcp.close()
 
 
+@pytest.mark.test_app
 def test_logging_icon(logging):
     """Starts Application Logging to the SD card, then stops it: the red dot shows from
     the start until the last row is written, within 0.5 s."""
@@ -380,6 +386,7 @@ def volume_icon(spec, colour: int | None, pc_shown: bool = True) -> UiState:
     return st
 
 
+@pytest.mark.test_app
 @each_volume
 def test_volume_icon(erasable, spec):
     """Takes the Volume below through each of its states: its icon is hidden while
@@ -470,6 +477,7 @@ def test_pc_access_icon(scpi_board):
         volume_icon(v.spec, WHITE)
 
 
+@pytest.mark.test_app
 def test_temperature_slot_reserved(scpi_board):
     """With a Warning active, reads the Icon Window: slot 8, kept for the warning
     temperature, is empty.
@@ -487,6 +495,7 @@ def test_temperature_slot_reserved(scpi_board):
     s.ok("TEST:WARN:CLE 1")
 
 
+@pytest.mark.test_app
 def test_warning_icon(scpi_board):
     """Raises 1, 2 and then 8 Warnings, then clears them all: the Warnings icon (amber)
     shows only while Warnings are active, with their count, and goes once all are
@@ -517,6 +526,7 @@ def test_warning_icon(scpi_board):
     assert snap.count(AMBER, *ICON_WINDOW) == 0
 
 
+@pytest.mark.test_app
 @needs_network
 @pytest.mark.manual
 def test_manual_icon_window_looks_right(scpi_board, uart, ntp_server):
@@ -552,6 +562,7 @@ def test_manual_icon_window_looks_right(scpi_board, uart, ntp_server):
     assert not bad, f"looked wrong: {bad}"
 
 
+@pytest.mark.test_app
 def test_gnss_clock_icon(scpi_board, uart):
     """Sets the time from the test Application's stand-in GNSS Receiver, then reports
     GNSS lost: the clock slot shows the white satellite glyph within 0.5 s of the time

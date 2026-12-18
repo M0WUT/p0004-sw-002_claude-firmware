@@ -18,7 +18,7 @@ from typing import Literal
 
 import pytest
 
-from conftest import DIAG_KEY, ENUM_TIMEOUT, Scpi, board_uid
+from gte_fixtures import DIAG_KEY, ENUM_TIMEOUT, Scpi, board_uid
 
 SERVICE = "STORAGE"
 MARKER = "GTE-TEST-MEDIA"  # in the root of media the tests may erase

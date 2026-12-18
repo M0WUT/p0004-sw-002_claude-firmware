@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-import conftest
-from conftest import (
+import gte_fixtures
+from gte_fixtures import (
     BOOT_RE,
     DIAG_KEY,
     TEST_ENV,
@@ -187,4 +187,4 @@ def bench(banks, scpi_board, storage, uart):
     b = Bench(scpi_board, storage, uart)
     yield b
     if b.bank_1_written:
-        conftest._on_board.pop("env", None)
+        gte_fixtures._on_board.pop("env", None)

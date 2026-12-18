@@ -8,12 +8,12 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from conftest import (
+from gte_fixtures import (
     APP,
     BOOT_RE,
     ENUM_TIMEOUT,
     TEST_ENV,
-    TEST_PRODUCT,
+    product,
     answer_blank_prompt,
     build_cached,
     open_scpi,
@@ -85,6 +85,7 @@ def test_services_complete(web):
     assert labels == quoted(web.usb.query("SYST:GTE:STAT:LAB?"))
 
 
+@pytest.mark.test_app
 def test_parameter_description(web):
     """Reads the test Application's Config Parameters through the web API: one of each
     type (integer, float, boolean, text, choice, IP address, colour, Reset-mode and
@@ -146,6 +147,7 @@ AWKWARD = [
 ]
 
 
+@pytest.mark.test_app
 def test_text_unchanged(web):
     """Sets a text Config Parameter through the web API to text holding every character
     the Instrument's editor allows: it reads back exactly as written, in strict JSON.
@@ -164,6 +166,7 @@ def test_text_unchanged(web):
     web.http.set(APP_ID, "name", "GTE")
 
 
+@pytest.mark.test_app
 def test_not_utf8(web):
     """Raises a Warning over SCPI whose text holds bytes that aren't UTF-8, then lists
     the Warnings through the web API: each bad byte shows as U+FFFD and the reply is
@@ -207,6 +210,7 @@ def test_secret_never_returned(web):
     assert web.http.set(APP_ID, "password", "").json()["set"] is False
 
 
+@pytest.mark.test_app
 def test_status_one_service(web):
     """Reads the test Application's Status Values through the web API (GET /api/status):
     each value equals what SCPI reports, and the display text is for people, such as
@@ -235,6 +239,7 @@ def test_status_errors(web):
         assert web.http.get("/api/status" + query).status == 404, query
 
 
+@pytest.mark.test_app
 def test_status_live(web):
     """Sets the test Application's counter over SCPI to 1, 2, then 777, reading its
     Status Values through the web API after each: each reply has the new value."""
@@ -244,6 +249,7 @@ def test_status_live(web):
         assert {v["id"]: v["value"] for v in got}["counter"] == n
 
 
+@pytest.mark.test_app
 def test_not_a_number(web):
     """Makes the test Application's temperature not a number (NaN) over SCPI, then reads
     it through the web API: its value is null, and its display text reads nan."""
@@ -254,6 +260,7 @@ def test_not_a_number(web):
     assert math.isnan(float(v["display"].split()[0]))
 
 
+@pytest.mark.test_app
 def test_summary(web):
     """Reads the web API's summary (GET /api/summary) while Warnings are raised and
     cleared over SCPI and a Reset-mode parameter is set: it gives the Instrument's name,
@@ -261,7 +268,7 @@ def test_summary(web):
     that a restart is needed."""
     got = web.http.read("/api/summary")
     assert got == {
-        "instrument": TEST_PRODUCT,
+        "instrument": product(),
         "warnings": 0,
         "restartRequired": False,
         "loggedIn": True,
@@ -275,6 +282,7 @@ def test_summary(web):
     assert web.http.read("/api/summary")["restartRequired"] is True
 
 
+@pytest.mark.test_app
 def test_services_while_changing(web):
     """Reads every Service through the web API 30 times while the test Application
     changes its values at 1 kHz: every reply is complete, strict JSON."""
@@ -294,6 +302,7 @@ def test_system(web):
     assert got["mac"] == web.net.mac
 
 
+@pytest.mark.test_app
 def test_versions_on_update_image(scpi_board, uart):
     """Boots the test Application built as Instrument version v99.0.0 and reads its
     versions: the startup screen, *IDN?, CORE's "Instrument version" and GET
@@ -379,6 +388,7 @@ def test_config_set(web, uart, name, value, scpi, reply):
     assert par(web, name) == scpi
 
 
+@pytest.mark.test_app
 def test_config_persists(scpi_board, uart):
     """Sets one Config Parameter of each type through the web API, then restarts the
     board keeping its EEPROM: SCPI reads every new value after the restart."""
@@ -399,6 +409,7 @@ def test_config_persists(scpi_board, uart):
         assert s.parameter(APP, name) == scpi
 
 
+@pytest.mark.test_app
 @pytest.mark.parametrize(
     "name, value, reason",
     [
@@ -494,6 +505,7 @@ def test_config_reset_mode(web, uart):
     assert web.usb.query("SYST:GTE:RES:REQ?") == "1"
 
 
+@pytest.mark.test_app
 def test_config_from_both(web):
     """Sets one text Config Parameter 200 times through the web API and 200 times over
     SCPI, alternating, while a second web client keeps reading it: every value read is
@@ -520,6 +532,7 @@ def test_config_from_both(web):
     assert web.usb.errors() == []
 
 
+@pytest.mark.test_app
 def test_defaults(web):
     """Changes parameters of two Services, then asks the web API to reset one of them to
     its defaults: that Service's parameters go back to their defaults and the other's
@@ -535,6 +548,7 @@ def test_defaults(web):
     assert web.http.post("/api/defaults", {"service": 99}).status == 404
 
 
+@pytest.mark.test_app
 def test_warnings_list(web):
     """Raises two Warnings over SCPI and lists them through the web API: each has its
     code, message, text, source Service, and a time within 50 ms after its line in the
@@ -554,6 +568,7 @@ def test_warnings_list(web):
         assert timedelta(0) <= listed - logged < timedelta(milliseconds=50), w
 
 
+@pytest.mark.test_app
 def test_warning_time_in_primary_clock(web):
     """Sets CORE's primaryUtcOffset to -3.75 h, raises a Warning over SCPI and lists it
     through the web API: its time ends with -03:45, and names the same instant as its
@@ -591,6 +606,7 @@ def test_warnings_clear(web):
     assert not web.usb.warnings_active()
 
 
+@pytest.mark.test_app
 def test_warnings_reraised(web):
     """Raises a Warning whose cause stays present, then clears it through the web API:
     it comes back within 2 s."""
@@ -633,6 +649,7 @@ def test_reboot(web, uart):
     assert web.http.read("/api/login")["loggedIn"] is False
 
 
+@pytest.mark.test_app
 def test_factory_reset(scpi_board, uart):
     """Asks the web API for a Factory Reset, first without {"confirm":"ERASE"} (refused
     with 400, nothing changes), then with it: the board restarts with every Service at
@@ -648,7 +665,7 @@ def test_factory_reset(scpi_board, uart):
     restarted(w, uart)
     assert "Factory Reset done; restarting" in uart.text
     assert w.http.read("/api/login")["passwordSet"] is False
-    s = open_scpi(uart, TEST_PRODUCT)
+    s = open_scpi(uart, product())
     assert s.parameter(APP, "count") == "10"
     s.close()
 
@@ -656,6 +673,7 @@ def test_factory_reset(scpi_board, uart):
 # --------------------------------------------------------------- Application
 
 
+@pytest.mark.test_app
 def test_app_endpoints(web):
     """Calls the test Application's own web API endpoints: one returns a value it holds,
     one returns text sent in the URL or the body unchanged (or 400 without any), and one

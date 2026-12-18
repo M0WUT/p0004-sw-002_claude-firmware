@@ -10,7 +10,7 @@ Error screen:
 - Snapshot (test firmware only): a shadow of every pixel flushed to the panel,
   also in DTCM. It's saved as a PNG under logs/ for a person to look at.
 
-Warnings, value changes and Fatal Errors are made over SCPI (conftest.Scpi and the
+Warnings, value changes and Fatal Errors are made over SCPI (gte_fixtures.Scpi and the
 test Application's TEST commands, issue #56).
 
 The layouts here mirror lib/services/src/gte/ui_state.h.
@@ -27,12 +27,13 @@ from pathlib import Path
 
 import pytest
 
-from conftest import (
+from gte_fixtures import (
     KEYS_OVERRIDE_ADDR,
     Scpi,
     keys_value,
     log_dir,
     openocd,
+    uses_test_app,
 )
 
 W, H = 320, 170
@@ -89,7 +90,7 @@ CHANNEL_COLOURS = (
     0x3F51B5,
 )
 
-# While the word at conftest.RESTART_BLOCK_ADDR holds this, the test Application's
+# While the word at gte_fixtures.RESTART_BLOCK_ADDR holds this, the test Application's
 # restart check for Fatal Error 1451 refuses (reason "Test condition present").
 RESTART_BLOCKED = 0x424C4B31  # "BLK1"
 
@@ -418,6 +419,8 @@ def goto_page(title: str, max_presses: int = 20) -> UiState:
 
 
 def write_word(addr: int, value: int) -> None:
+    """Writes one of the test Application's SWD words (RESTART_BLOCK_ADDR)."""
+    uses_test_app(f"the SWD word at {addr:#x}")
     openocd(f"init; mww {addr:#x} {value:#x}; shutdown")
 
 
@@ -476,6 +479,7 @@ class Snapshot:
 
 def snapshot(name: str) -> Snapshot:
     """Dump the shadow framebuffer; saved as logs/<name>.png."""
+    uses_test_app("the shadow framebuffer (GTE_TEST_HOOKS)")
     raw = log_dir() / f"{name}.rgb565"
     openocd(f"init; dump_image {raw} {SHADOW_ADDR:#x} {SHADOW_SIZE}; shutdown")
     snap = Snapshot(raw.read_bytes())
