@@ -10,7 +10,6 @@ import pytest
 from conftest import (
     BOARDS_ENVS,
     BOOT_RE,
-    ENV,
     TEST_RAM_ENV,
     answer_blank_prompt,
     build_cached,
@@ -62,18 +61,11 @@ def wait_fatal(uart, kind: str):
     uart.wait_for(rf"\[BoardHelper\]\s*\tERROR\t{code}\t{re.escape(text)}$", 5)
 
 
-@pytest.mark.parametrize("env", [ENV, TEST_RAM_ENV], ids=["core", "test-app"])
-def test_no_boards(scpi_board, env):
-    """With no IO Board or Instrument Board fitted, boots the firmware below and reads
-    CORE's Board Status Values over SCPI: all seven read "not fitted", and there is no
-    Warning.
-
-    | Case | Firmware | Boards it needs |
-    |---|---|---|
-    | core | Core firmware, with no Application | none |
-    | test-app | the test Application | none (its lists are empty) |
-    """
-    s = scpi_board(env=env)
+def test_no_boards(scpi_board):
+    """With no IO Board or Instrument Board fitted, boots the test Application, whose
+    lists of accepted Boards are empty, and reads CORE's Board Status Values over SCPI:
+    all seven read "not fitted", and there is no Warning."""
+    s = scpi_board(env=TEST_RAM_ENV)
     assert [s.status("CORE", v) for v in BOARD_VALUES] == ['"not fitted"'] * 7
     assert not s.warnings_active()
 

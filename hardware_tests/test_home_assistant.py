@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from conftest import APP, SERVICE_NAMES, TEST_ENV, TEST_PRODUCT, TEST_VERSION, reopen
+from conftest import APP, SERVICE_NAMES, TEST_ENV, TEST_PRODUCT, app_version, reopen
 from mqtt_common import ACCEPTED, NOT_AUTHORISED, Broker, Session
 from net_common import (
     DNS_NAME,
@@ -466,7 +466,7 @@ def test_discovery_payload(ha):
             "identifiers": [ha.device],
             "manufacturer": "M0WUT",
             "model": TEST_PRODUCT,
-            "sw_version": TEST_VERSION,
+            "sw_version": app_version(),
             "name": hostname,
         }
         if e.component == "binary_sensor":
@@ -945,7 +945,7 @@ def test_real_device(real):
             "name": real.hostname,
             "manufacturer": "M0WUT",
             "model": TEST_PRODUCT,
-            "sw_version": TEST_VERSION,
+            "sw_version": app_version(),
         }
     ]
 

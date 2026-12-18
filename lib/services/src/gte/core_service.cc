@@ -103,9 +103,9 @@ void CoreService::NoteClockChange() {
 }
 
 void CoreService::GetStatus(StatusList *list) {
-  list->Text("version", "Version", VERSION_STRING);
+  list->Text("instrumentVersion", "Instrument version", InstrumentVersion());
+  list->Text("coreVersion", "GTE Core version", GTE_CORE_VERSION);
   list->Text("built", "Built", BUILD_TIMESTAMP);
-  list->Text("environment", "Environment", GTE_ENV_NAME);
   list->Text("lcdBoard", "LCD Board", GTE_LCD_BOARD);
 
   const BoardIdentity &io = boards().io_board();

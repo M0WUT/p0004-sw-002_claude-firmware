@@ -6,18 +6,17 @@ import time
 
 import pytest
 
-from conftest import ENV, TEST_ENV, reopen, reset_board
+from conftest import TEST_ENV, build_cached, reopen, reset_board
 from log_common import (
     LOG_COLUMNS,
-    Logs,
     check_tasks,
     debug_id,
     fetch,
     logging,
-    names,
     uart_rows,
 )
-from storage_common import SD, USB, Vol, each_volume, wait_until
+from storage_common import SD, USB, each_volume
+from update_common import UPDATE_ENV, UPDATE_VERSION
 
 __all__ = ["logging"]
 pytestmark = [pytest.mark.hardware, pytest.mark.storage1]
@@ -120,7 +119,7 @@ def test_header(logging, spec):
         return logs.s.status("CORE", name).strip('"')
 
     for key, name in [
-        ("GTE Core version", "version"),
+        ("GTE Core version", "coreVersion"),
         ("LCD Board", "lcdBoard"),
         ("IO Board", "ioBoard"),
         ("IO Board revision", "ioBoardRevision"),
@@ -131,6 +130,18 @@ def test_header(logging, spec):
     ]:
         assert log.value(key) == core(name)
     assert re.fullmatch(r"1970-01-01T00:00:\d\d\.\d{3}\+00:00", log.value("Start time"))
+
+
+def test_header_on_update_image(logging):
+    """Starts logging on the SD card with the test Application built as Instrument
+    version v99.0.0 and reads log.csv's header as a PC: "Instrument version" is v99.0.0
+    and "GTE Core version" is Core's own version.
+
+    In Core's repo the two are otherwise the same (issue #99)."""
+    logs, v = logging(SD, env=UPDATE_ENV)
+    (log,) = fetch(v, f"{logs.wait_folder(SD)}/log.csv")
+    assert log.value("Instrument version") == UPDATE_VERSION
+    assert log.value("GTE Core version") == build_cached(UPDATE_ENV).core_version
 
 
 def test_log_level(logging, uart):
@@ -406,19 +417,3 @@ def test_no_volume(logging, uart):
     (log,) = fetch(v, f"{logs.wait_folder(SD)}/log.csv")
     assert b"nobody listening" not in log.raw
     check_tasks(uart)
-
-
-def test_core_has_no_application_log(scpi_board, logging):
-    """Boots the Core firmware (no Application) and reads its log folder on the SD card:
-    it holds log.csv and no application_log.csv."""
-    core = scpi_board(env=ENV)
-    wait_until(
-        "a folder",
-        lambda: Logs(core).folder(SD) or Vol(core, SD).state == "Absent",
-        15,
-    )
-    folder = Logs(core).folder(SD)
-    core.finish()
-    logs, v = logging(SD)
-    assert folder, "no folder from Core"
-    assert names(v, folder) == {"log.csv"}

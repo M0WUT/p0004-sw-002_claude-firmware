@@ -127,8 +127,7 @@ void LogFiles::Sink(void *self, const char *timestamp, const char *source,
   line.Field(code_text);
   line.Field(message, supplementary);
   const size_t n = line.End();
-  ApplicationService *app = application();
-  const bool is_app = app && !strcmp(source, app->name());
+  const bool is_app = !strcmp(source, application()->name());
   static_cast<LogFiles *>(self)->debug_.Append(
       buf, n, kTagLine | (is_app ? kTagAppLine : 0));
 }
@@ -756,7 +755,7 @@ FileError LogFiles::WriteHeader(Writer *w, Kind kind) {
     n += length;
   };
   char value[32], uid[32];
-  add("GTE Core version", VERSION_STRING);
+  add("GTE Core version", GTE_CORE_VERSION);
   add("Instrument", InstrumentName());
   add("Instrument version", InstrumentVersion());
   UniqueIdString(uid, sizeof(uid));

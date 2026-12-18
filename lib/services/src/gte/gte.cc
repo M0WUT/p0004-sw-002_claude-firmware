@@ -66,13 +66,9 @@ I2CBus &i2c_cn7() { return g_i2c_cn7; }
 I2CBus &i2c_cn8() { return g_i2c_cn8; }
 ApplicationService *application() { return g_app; }
 
-const char *InstrumentName() {
-  return g_app ? g_app->instrument_name() : "GTE Core";
-}
+const char *InstrumentName() { return g_app->instrument_name(); }
 
-const char *InstrumentVersion() {
-  return g_app ? g_app->instrument_version() : VERSION_STRING;
-}
+const char *InstrumentVersion() { return g_app->instrument_version(); }
 
 void UniqueIdString(char *buf, size_t size) {
   const uint8_t *uid = reinterpret_cast<const uint8_t *>(UID_BASE);
@@ -110,6 +106,10 @@ size_t AbortOperations(const char *source, const char *from) {
     g_log.Log(source, LogLevel::kInfo, 0, line);
   }
   return n;
+}
+
+const char *ApplicationService::instrument_version() const {
+  return GTE_INSTRUMENT_VERSION;
 }
 
 ApplicationService::OperationHandle ApplicationService::BeginOperation(
@@ -305,9 +305,11 @@ static const char *UsbSource() {
 }
 
 void Start() {
+  g_app = GteApplication();
   Serial.begin(115200);
-  Serial.printf("\r\nGTE boot env=%s version=%s built=%s\r\n", GTE_ENV_NAME,
-                VERSION_STRING, BUILD_TIMESTAMP);
+  Serial.printf("\r\nGTE boot env=%s version=%s core=%s built=%s\r\n",
+                GTE_ENV_NAME, GTE_INSTRUMENT_VERSION, GTE_CORE_VERSION,
+                BUILD_TIMESTAMP);
   PLL1_ClocksTypeDef pll1;
   HAL_RCCEx_GetPLL1ClockFreq(&pll1);
   Serial.printf("GTE clocks pllsrc=%s hserdy=%d sws=%s sysclk=%" PRIu32
@@ -367,28 +369,22 @@ void Start() {
   ServiceList extra = GteExtraServices();
   for (size_t i = 0; i < extra.count; i++)
     g_services.RegisterService(extra.items[i]);
-  ApplicationService *app = GteApplication();
+  ApplicationService *app = g_app;
   g_oss_licences.SetApplication(app);
-  g_app = app;
-  if (app) {
-    g_services.RegisterService(app);
-    char msg[80];
-    snprintf(msg, sizeof(msg), "Application: %s", app->name());
-    HelperLog("ServiceHelper", LogLevel::kInfo, msg);
-  } else {
-    HelperLog("ServiceHelper", LogLevel::kInfo, "No Application");
-  }
+  g_services.RegisterService(app);
+  char msg[80];
+  snprintf(msg, sizeof(msg), "Application: %s", app->name());
+  HelperLog("ServiceHelper", LogLevel::kInfo, msg);
 
-  if (app)
-    g_boards.CheckAccepted(app->instrument_name(), app->AcceptedIoBoards(),
-                           app->AcceptedInstrumentBoards());
+  g_boards.CheckAccepted(app->instrument_name(), app->AcceptedIoBoards(),
+                         app->AcceptedInstrumentBoards());
 
   g_services.InitialiseAll([](BaseService *s) {
     char line[48];
     snprintf(line, sizeof(line), "Starting %s service...", s->DisplayName());
     display().BootLine(line);
   });
-  if (app && g_boards.instrument_board().fitted) {
+  if (g_boards.instrument_board().fitted) {
     if (!app->ValidateInstrumentBoard())
       Fatal("CORE", errors::kInstrumentBoardRejected, app->name());
     HelperLog("ServiceHelper", LogLevel::kInfo,
@@ -404,14 +400,11 @@ void Start() {
 
 }  // namespace gte
 
-__attribute__((weak)) gte::ApplicationService *GteApplication() {
-  return nullptr;
-}
 __attribute__((weak)) gte::ServiceList GteExtraServices() { return {}; }
 __attribute__((weak)) void GteTestBeforeConfig() {}
 __attribute__((weak)) void GteTestConfigLoaded(gte::BaseService *) {}
 
-// The STM32duino FreeRTOS library defines these hooks non-weak; platformio.ini
+// The STM32duino FreeRTOS library defines these hooks non-weak; gte.ini
 // wraps them
 // (-Wl,--wrap=...) so the kernel calls these instead.
 extern "C" void __wrap_vApplicationStackOverflowHook(TaskHandle_t task,

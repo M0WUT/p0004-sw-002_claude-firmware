@@ -226,7 +226,7 @@ def dashboard(services: list[dict]) -> dict:
                     "label": "Instrument",
                     "type": "query",
                     "datasource": DATASOURCE,
-                    "query": "label_values(gte_core_version_info, serial)",
+                    "query": "label_values(gte_core_instrument_version_info, serial)",
                     "refresh": 2,
                 }
             ]

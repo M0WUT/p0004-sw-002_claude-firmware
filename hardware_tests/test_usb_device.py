@@ -2,13 +2,13 @@
 the LCD Board's device port, with the identity from Release USB identity (issue #38).
 """
 
+import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from conftest import (
-    CORE_PRODUCT,
     REPO,
     TEST_PRODUCT,
     TEST_RAM_ENV,
@@ -17,7 +17,6 @@ from conftest import (
     board_uid,
     build_cached,
     open_scpi,
-    put_core_on_board,
     put_on_board,
     reset_board,
     wait_gone,
@@ -27,9 +26,10 @@ from conftest import (
 pytestmark = [pytest.mark.hardware, pytest.mark.usb_device1]
 
 
-def core_bcd() -> int:
-    """bcdDevice expected from the latest tag: major and minor as two BCD digits
-    each (v1.2 is 0x0102), 0x0000 with no tag."""
+def instrument_bcd() -> int:
+    """bcdDevice expected from the Instrument's latest tag (the test Application's is
+    Core's repo): major and minor as two BCD digits each, at most 99 (v1.2 is 0x0102),
+    0x0000 with no tag or none with a major.minor."""
     r = subprocess.run(
         ["git", "-C", str(REPO), "describe", "--tags", "--abbrev=0"],
         capture_output=True,
@@ -37,8 +37,10 @@ def core_bcd() -> int:
     )
     if r.returncode != 0:
         return 0
-    parts = [int(p) for p in r.stdout.strip().lstrip("v").split(".")[:2]]
-    major, minor = (parts + [0, 0])[:2]
+    m = re.match(r"v?(\d+)(?:\.(\d+))?", r.stdout.strip())
+    if not m:
+        return 0
+    major, minor = (min(int(g or 0), 99) for g in m.groups())
     return int(f"{major:02d}{minor:02d}", 16)
 
 
@@ -60,7 +62,7 @@ def check_identity(product: str):
     assert int(read(dev, "idProduct"), 16) == USB_PID
     assert read(dev, "manufacturer") == "M0WUT"
     assert read(dev, "product") == product
-    assert int(read(dev, "bcdDevice"), 16) == core_bcd()
+    assert int(read(dev, "bcdDevice"), 16) == instrument_bcd()
     classes = sorted(
         (read(i, "bInterfaceClass"), read(i, "bInterfaceSubClass"))
         for i in dev.glob(f"{dev.name}:*")
@@ -72,31 +74,14 @@ def check_identity(product: str):
     ], f"not one CDC ACM and one MSC: {classes}"
 
 
-def boot_core(request, uart):
-    put_core_on_board(request, uart)
-    uart.clear()
-    reset_board()
-    wait_gone(cdc_path(CORE_PRODUCT, board_uid()))
-    return open_scpi(uart, CORE_PRODUCT)
-
-
-def test_enumerates_core(request, uart):
-    """Flashes the Core firmware (no Application), resets the board and reads its USB
-    device from Linux: it appears within the timeout as CAFE:4004, manufacturer M0WUT,
-    product "GTE Core", with the board's UID (read over SWD) as its serial number,
-    bcdDevice the Core version from the latest tag, and one CDC ACM and one mass storage
-    interface.
-
-    The USB identity is from issues #38 and #44."""
-    s = boot_core(request, uart)
-    s.close()
-    check_identity(CORE_PRODUCT)
-
-
 def test_enumerates_application(scpi):
-    """With the test Application running, reads the board's USB device from Linux: the
-    product name is the Application's Instrument name, and everything else is as for
-    Core alone."""
+    """With the test Application running, reads the board's USB device from Linux: it
+    is CAFE:4004 from M0WUT, product "GTE Test", serial number the board's UID,
+    bcdDevice the Instrument version's major.minor, with one CDC ACM and one mass
+    storage interface.
+
+    The UID is read over SWD. The USB identity is from issues #38 and #44; bcdDevice is
+    the Instrument's version since #99."""
     check_identity(TEST_PRODUCT)
 
 

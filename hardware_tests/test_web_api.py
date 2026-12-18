@@ -18,7 +18,9 @@ from conftest import (
     build_cached,
     open_scpi,
 )
+from lcd import read_state
 from net_common import needs_network, wait_address, wait_for
+from update_common import UPDATE_ENV, UPDATE_VERSION
 from web_common import answers, assert_healthy, start_web, web, web_new
 
 __all__ = ["web", "web_new"]  # fixtures
@@ -288,8 +290,31 @@ def test_system(web):
     idn = web.usb.query("*IDN?").split(",")
     got = web.http.read("/api/system")
     assert [got["instrument"], got["serial"], got["instrumentVersion"]] == idn[1:4]
-    assert got["coreVersion"] == build_cached(web.usb.firmware.env).version
+    assert got["coreVersion"] == build_cached(web.usb.firmware.env).core_version
     assert got["mac"] == web.net.mac
+
+
+def test_versions_on_update_image(scpi_board, uart):
+    """Boots the test Application built as Instrument version v99.0.0 and reads its
+    versions: the startup screen, *IDN?, CORE's "Instrument version" and GET
+    /api/system's instrumentVersion give v99.0.0, and "GTE Core version" and coreVersion
+    give Core's own version.
+
+    In Core's repo the test Application's Instrument version comes from Core's git, so
+    only an image with its own version (issue #99) tells the two apart."""
+    web = start_web(scpi_board, uart, login=False, env=UPDATE_ENV)
+    s = web.usb
+    core_version = build_cached(UPDATE_ENV).core_version
+    assert core_version != UPDATE_VERSION
+    assert read_state().version.startswith(f"{UPDATE_VERSION} ")
+    assert s.query("*IDN?").split(",")[3] == UPDATE_VERSION
+    assert s.status("CORE", "instrumentVersion") == f'"{UPDATE_VERSION}"'
+    assert s.status("CORE", "coreVersion") == f'"{core_version}"'
+    got = web.http.read("/api/system")
+    assert (got["instrumentVersion"], got["coreVersion"]) == (
+        UPDATE_VERSION,
+        core_version,
+    )
 
 
 # --------------------------------------------------------------------- writing

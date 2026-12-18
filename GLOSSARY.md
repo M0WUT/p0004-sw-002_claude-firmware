@@ -111,7 +111,7 @@ The firmware common to every Instrument, versioned on its own and included by ea
 _Avoid_: generic firmware, base firmware, framework
 
 **Instrument Firmware**:
-The firmware for one Instrument: GTE Core plus that Instrument's Application Service, any other Services it adds, and its Instrument Board definitions.
+The firmware for one Instrument: GTE Core plus that Instrument's Application Service, any other Services it adds, and its Instrument Board definitions. Its version is the Instrument's, from the Instrument's repo; GTE Core's own version is shown beside it. There is no firmware without an Application.
 _Avoid_: application, project
 
 **Release**:

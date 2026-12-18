@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ENV, REPO
+from conftest import REPO
 from test_scpi_gte import KEYWORDS
 
 pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
@@ -83,20 +83,13 @@ def registered(s) -> set[str]:
     return set(headers)
 
 
-def test_every_command_documented(scpi_board):
-    """Lists every SCPI command the Core firmware registers (DIAG:COMM:CAT?) and every
-    /** @scpi */ block in Core's source: each registered command is documented, and each
-    documented command is registered."""
-    s = scpi_board(env=ENV, unlock=True)
-    reg, doc = registered(s), for_services(documented(core_sources()), s)
-    assert not reg - doc, f"registered but not documented: {sorted(reg - doc)}"
-    assert not doc - reg, f"documented but not registered: {sorted(doc - reg)}"
-
-
 def test_application_commands_documented(scpi_diag):
     """With the test Application running, lists every SCPI command registered
     (DIAG:COMM:CAT?): they are exactly the commands documented in Core's and the
-    Application's /** @scpi */ blocks."""
+    Application's /** @scpi */ blocks.
+
+    There is no firmware without an Application (issue #99), so Core's commands are
+    checked here, together with the Application's."""
     reg = registered(scpi_diag)
     doc = documented(core_sources()) | documented(app_sources())
     doc = for_services(doc, scpi_diag)
@@ -128,10 +121,11 @@ def test_errors_shape():
 
 
 def test_worked_examples_accepted(scpi_board):
-    """Sends every example command in Core's /** @scpi */ blocks to the board, except
+    """Sends every example command in Core's /** @scpi */ blocks to the test
+    Application (config in RAM), except
     those that would stop or restart it: none gives a command error (-100 to -199).
     Responses aren't compared, as the examples describe another Instrument."""
-    s = scpi_board(env=ENV, unlock=True)
+    s = scpi_board(unlock=True)
     examples = [e for b in blocks(core_sources()) for e in b.get("example", [])]
     assert len(examples) > 20
     for e in examples:

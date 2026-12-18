@@ -16,9 +16,11 @@ class ApplicationService : public BaseService {
   using BaseService::BaseService;
 
   // The Instrument's name and version: the USB Product string and *IDN?'s
-  // second and fourth fields (issues #15, #38).
+  // second and fourth fields (issues #15, #38). The version is always
+  // GTE_INSTRUMENT_VERSION, from the Instrument repo's git (issue #99), so Core
+  // gives it and no Application writes one.
   virtual const char *instrument_name() const = 0;
-  virtual const char *instrument_version() const = 0;
+  const char *instrument_version() const;
 
   // The Boards this Application accepts (issue #36). Empty, the default: it
   // needs none, and any that is fitted is used as normal. Otherwise a Board

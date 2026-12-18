@@ -156,15 +156,17 @@ def test_eeprom_full_fatal(run_scenario, uart):
     uart.wait_for(r"\[ConfigStorage\]\s*\tERROR\t20\tConfig EEPROM full: TEST_BIG$", 2)
 
 
-def test_stale_application_block_ignored(scpi_board, run_scenario):
-    """Stores values, then boots with no Application registered: the Application's and
-    TEST_AUX's blocks stay in the EEPROM, ignored."""
+def test_stale_block_ignored(scpi_board, run_scenario):
+    """Stores values, then boots the test Application without its TEST_AUX Service:
+    TEST_AUX's block stays in the EEPROM, ignored.
+
+    Until #99 this booted with no Application at all, leaving the Application's block
+    stale too; there is no firmware without an Application now."""
     set_values(scpi_board)
-    u = run_scenario("no_app", config=None)
-    u.wait_for(r"No Application$", 5)
+    u = run_scenario("no_aux", config=None)
     wait_started(u)
     blocks = parse(image())
-    assert APP in blocks and AUX in blocks, "stale blocks were removed"
+    assert AUX in blocks, "the stale block was removed"
 
 
 # ----------------------------------------------------------------- migration
@@ -303,20 +305,20 @@ def test_factory_reset_cancelled(scpi_board, scpi_attach, uart):
 
 
 def test_factory_reset_keys_at_power_on(scpi_board, uart):
-    """Stores values, then holds Soft Keys 1 and 4 at reset for 5 s with no Application
-    registered: the Factory Reset sets everything to defaults, removes the blocks of
-    Services no longer registered, and restarts."""
+    """Stores values, then holds Soft Keys 1 and 4 at reset for 5 s, booting without
+    the TEST_AUX Service: the Factory Reset sets everything to defaults, removes the
+    block of TEST_AUX, no longer registered, and restarts."""
     set_values(scpi_board)
 
-    # With no Application registered, afterwards only Core's own Services (CORE,
-    # NETWORK, WEB, DISPLAY, UI, THERMAL, POWER, STORAGE, USB_HOST, USB_DEVICE, SCPI,
-    # HOME_ASSISTANT, OSS_LICENCES) have blocks, so the Application's and TEST_AUX's
-    # blocks were reclaimed.
+    # Without TEST_AUX, afterwards only Core's own Services (CORE, NETWORK, WEB,
+    # DISPLAY, UI, THERMAL, POWER, STORAGE, USB_HOST, USB_DEVICE, SCPI,
+    # HOME_ASSISTANT, OSS_LICENCES) and the Application have blocks, so TEST_AUX's
+    # block was reclaimed.
     uart.clear()
-    reset_with(SCENARIOS["no_app"], keys=KEY1 | KEY4)
+    reset_with(SCENARIOS["no_aux"], keys=KEY1 | KEY4)
     uart.wait_for(r"Factory Reset done; restarting$", 8)
     hold_keys(0)
-    uart.wait_for(r"(?s)Factory Reset done.*No Application", 5)
+    uart.wait_for(rf"(?s)Factory Reset done.*Test scenario {SCENARIOS['no_aux']}\b", 5)
     uart.wait_for(r"(?s)Factory Reset done.*starting the scheduler", 5)
     blocks = parse(image())
     assert set(blocks) == {
@@ -333,6 +335,7 @@ def test_factory_reset_keys_at_power_on(scpi_board, uart):
         SCPI,
         HOME_ASSISTANT,
         OSS_LICENCES,
+        APP,
     }, f"blocks after Factory Reset: {sorted(blocks)}"
 
     assert count(scpi_board(env=TEST_ENV, config=None)) == "10"

@@ -199,7 +199,7 @@ def argument(rng: random.Random) -> str:
         "SCPI",
         "WEB",
         "count",
-        "version",
+        "instrumentVersion",
         "hostname",
     )
     return rng.choice(

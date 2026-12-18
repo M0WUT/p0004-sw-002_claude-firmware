@@ -86,7 +86,7 @@ void OssLicencesService::Initialise() {
 }
 
 void OssLicencesService::GetStatus(StatusList *list) {
-  list->StaticText("firmware", "GTE Core firmware " VERSION_STRING, kMit);
+  list->StaticText("firmware", "GTE Core firmware " GTE_CORE_VERSION, kMit);
   list->StaticText("source", "Source code", kSource);
   list->StaticText("arduinoCore", arduino_core_, kLgpl);
   list->StaticText("wire", wire_, kLgpl);
@@ -110,7 +110,7 @@ void OssLicencesService::GetStatus(StatusList *list) {
                    "Font Awesome 5 Free font, in LVGL's and GTE's icon fonts",
                    kOfl);
   list->StaticText("tinyusb", tinyusb_, kMit);
-  // Pinned by commit in platformio.ini; its header's own version macro is
+  // Pinned by commit in gte.ini; its header's own version macro is
   // stale.
   list->StaticText("vrekrerScpi", "Vrekrer SCPI parser 0.6.1 (d5354a0)", kMit);
   // Only STM32SD's card driver: its SD class is GPL, and isn't built
@@ -123,7 +123,7 @@ void OssLicencesService::GetStatus(StatusList *list) {
   list->StaticText("uplot", "uPlot 1.6.32", kMit);
   list->StaticText("newlib", newlib_, kNewlib);
   list->StaticText("gccRuntime", gcc_, kGcc);
-  if (app_) app_->Acknowledge(list);
+  app_->Acknowledge(list);
 }
 
 }  // namespace gte

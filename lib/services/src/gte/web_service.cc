@@ -279,7 +279,6 @@ void WebService::Initialise() {
 }
 
 void WebService::AddApplication(ApplicationService *app) {
-  if (!app) return;
   adding_application_ = true;
   app->RegisterWebEndpoints(this);
   app_files_ = app->WebFiles();

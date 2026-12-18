@@ -1,5 +1,5 @@
-"""Boot and clocks on the LCD Board, running the Core firmware with no Application
-(issue #41).
+"""Boot and clocks on the LCD Board, running the test Application (issue #41): there
+is no firmware without an Application (issue #99).
 
 Scheduler timing is covered by test_framework.py::test_tick_periods."""
 
@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from conftest import BOOT_RE, ENV, REPO, answer_blank_prompt, reset_board
+from conftest import BOOT_RE, REPO, TEST_ENV, answer_blank_prompt, reset_board
 
 pytestmark = [pytest.mark.hardware, pytest.mark.basic1]
 
@@ -31,10 +31,10 @@ def board_of(ini: configparser.ConfigParser, section: str) -> str | None:
 
 
 def test_build_fits(firmware):
-    """Builds the firmware and reads platformio.ini: the build fits in one 1 MiB flash
-    bank and in RAM, every environment uses this board's own definition
-    (p0004_pcb_001_v1), and no third-party development board is named anywhere in the
-    build configuration.
+    """Builds the test Application and reads platformio.ini and gte.ini: the build fits
+    in one 1 MiB flash bank and in RAM, every environment uses this board's own
+    definition (p0004_pcb_001_v1), and no third-party development board is named
+    anywhere in the build configuration.
 
     One bank, not the H743's 2 MiB, as an Update is copied into the spare bank
     (issue #94)."""
@@ -42,9 +42,9 @@ def test_build_fits(firmware):
     assert firmware.ram_used < firmware.ram_total
     assert firmware.flash_total == 1024 * 1024
     ini = configparser.ConfigParser()
-    ini.read(REPO / "platformio.ini")
+    ini.read([REPO / "platformio.ini", REPO / "gte.ini"])
     envs = [s for s in ini.sections() if s.startswith("env:")]
-    assert f"env:{ENV}" in envs
+    assert f"env:{TEST_ENV}" in envs
     for s in envs:
         assert board_of(ini, s) == BOARD, f"[{s}] must use board = {BOARD}"
     # No third-party dev board anywhere in the build configuration.
@@ -58,6 +58,7 @@ def test_build_fits(firmware):
             "devebox",
             "--",
             "platformio.ini",
+            "gte.ini",
             "boards",
             "variants",
             "src",
@@ -72,14 +73,16 @@ def test_build_fits(firmware):
 
 def test_boot_line(flashed, uart):
     """Resets the board through SWD and watches the UART: the boot line appears within 5
-    s, naming this build's environment and firmware version."""
+    s, naming this build's environment, its Instrument version and its GTE Core
+    version."""
     uart.clear()
     t0 = time.time()
     reset_board()
     m = uart.wait_for(BOOT_RE, 5)
     assert time.time() - t0 < 5
-    assert m.group(1) == ENV
+    assert m.group(1) == TEST_ENV
     assert m.group(2) == flashed.version
+    assert m.group(3) == flashed.core_version
 
 
 def test_clocks(booted):

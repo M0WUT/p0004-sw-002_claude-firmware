@@ -1,8 +1,9 @@
 """PlatformIO pre-script: gzips static web files into headers (issue #49).
 
-Core's pages, web/, become <build dir>/generated/web_core_files.h. An Instrument's own
-files, in the folder named by its environment's custom_web_dir, become
-generated/web_app_files.h, which its Application Service includes:
+Core's pages, web/ in Core's folder (gte.ini's ${core.dir}), become
+<build dir>/generated/web_core_files.h. An Instrument's own files, in the folder
+named by its environment's custom_web_dir, become generated/web_app_files.h, which
+its Application Service includes:
 
     #include "generated/web_app_files.h"
     gte::WebFileList WebFiles() override { return gte::AppWebFiles(); }
@@ -77,8 +78,9 @@ def write(path: Path, text: str):
 
 
 repo = Path(env["PROJECT_DIR"]).resolve()
+core = (repo / env.GetProjectConfig().get("core", "dir")).resolve()  # gte.ini
 out_dir = Path(env.subst("$BUILD_DIR")) / "generated"
 out_dir.mkdir(parents=True, exist_ok=True)
-write(out_dir / "web_core_files.h", header(repo / "web", "kWebCoreFiles"))
+write(out_dir / "web_core_files.h", header(core / "web", "kWebCoreFiles"))
 app = env.GetProjectOption("custom_web_dir", "")
 write(out_dir / "web_app_files.h", header(repo / app if app else None, "kWebAppFiles"))

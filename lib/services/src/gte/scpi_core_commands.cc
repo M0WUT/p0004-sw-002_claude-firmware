@@ -61,7 +61,7 @@ void Rst(ScpiCall *c) {
   c->KeepAlive();
   storage_service().StopApplicationLogging();
   c->KeepAlive();
-  if (application()) application()->RemoteReset();
+  application()->RemoteReset();
 }
 
 void Abort(ScpiCall *c) {

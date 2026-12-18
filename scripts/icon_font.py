@@ -20,7 +20,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-LVGL_VERSION = "v9.6.0"  # platformio.ini's lvgl/lvgl
+LVGL_VERSION = "v9.6.0"  # gte.ini's lvgl/lvgl
 FONT_URL = (
     f"https://raw.githubusercontent.com/lvgl/lvgl/{LVGL_VERSION}/scripts/generators/"
     "built_in_font/FontAwesome5-Solid%2BBrands%2BRegular.woff"
@@ -85,7 +85,7 @@ def main() -> int:
     text = OUT.read_text()
     # The temporary directory's path, in the Opts line, would differ every run.
     text = text.replace(str(woff), woff.name)
-    # GTE's build finds LVGL as <lvgl.h> (platformio.ini).
+    # GTE's build finds LVGL as <lvgl.h> (gte.ini).
     start = text.index("#ifdef LV_LVGL_H_INCLUDE_SIMPLE")
     end = text.index("#endif", start) + len("#endif")
     text = text[:start] + "#include <lvgl.h>" + text[end:]

@@ -7,6 +7,7 @@ import pytest
 
 from conftest import (
     BOOT_RE,
+    MINIMAL_ENV,
     TEST_ENV,
     build_cached,
     hold_keys,
@@ -22,9 +23,9 @@ pytestmark = [pytest.mark.hardware, pytest.mark.core1]
 
 # Status Value ids and labels, in order
 STATUS = [
-    ("version", "Version"),
+    ("instrumentVersion", "Instrument version"),
+    ("coreVersion", "GTE Core version"),
     ("built", "Built"),
-    ("environment", "Environment"),
     ("lcdBoard", "LCD Board"),
     ("ioBoard", "IO Board"),
     ("ioBoardRevision", "IO Board revision"),
@@ -79,13 +80,13 @@ def test_core_status_values(scpi):
     assert 0 < lowest <= free < 512 * 1024
 
 
-def test_heap_budget(core_scpi):
-    """With Core alone (no Application), both Volumes mounted and the board idle, reads
-    the free heap over SCPI: at least 160 KiB is free, kept for an Instrument's
-    Application.
+def test_heap_budget(scpi_board):
+    """With a minimal Application, both Volumes mounted and the board idle, reads the
+    free heap over SCPI: at least 160 KiB is free, kept for an Instrument's own work.
 
-    The budget, HEAP_BUDGET, is from issue #77."""
-    s = core_scpi
+    The budget, HEAP_BUDGET, is from issue #77. It was Core alone until #99, after
+    which there is no firmware without an Application."""
+    s = scpi_board(env=MINIMAL_ENV)
     for volume in ("sdState", "usbState"):
         wait_until(volume, lambda v=volume: s.status("STORAGE", v) == '"GTE"', 30)
     time.sleep(5)  # whatever mounting borrowed is back

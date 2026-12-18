@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from conftest import TEST_ENV, Scpi, reopen
+from conftest import MINIMAL_ENV, TEST_ENV, Scpi, reopen
 from net_common import (
     ADDRESS_RE,
     LEASE_TIMEOUT,
@@ -236,18 +236,21 @@ def test_address_parameters_validated(net):
         refused("ntpServer", server)
 
 
-def test_defaults(core_scpi):
-    """With the Core firmware, resets NETWORK's Config Parameters to their defaults:
-    they are the shipping defaults (DHCP on, hostname from the MAC, 192.168.1.2/24, NTP
-    on with europe.pool.ntp.org every 60 minutes).
+def test_defaults(scpi_board):
+    """With a minimal Application built as an Instrument ships (no test hooks), resets
+    NETWORK's Config Parameters to their defaults: they are the shipping defaults (DHCP
+    on, hostname from the MAC, 192.168.1.2/24, NTP on with europe.pool.ntp.org every 60
+    minutes).
 
     NTP is turned off again afterwards, as the bench has no internet."""
 
-    def value(name: str) -> str:
-        return core_scpi.query(f'SYST:GTE:PAR? "NETWORK","{name}"').strip('"')
+    s = scpi_board(env=MINIMAL_ENV)
 
-    mac = core_scpi.query('SYST:GTE:STAT? "NETWORK","mac"').strip('"')
-    core_scpi.write('SYST:GTE:PAR:DEF "NETWORK"')
+    def value(name: str) -> str:
+        return s.query(f'SYST:GTE:PAR? "NETWORK","{name}"').strip('"')
+
+    mac = s.query('SYST:GTE:STAT? "NETWORK","mac"').strip('"')
+    s.write('SYST:GTE:PAR:DEF "NETWORK"')
     try:
         assert {
             name: value(name)
@@ -267,9 +270,9 @@ def test_defaults(core_scpi):
             "ntpUpdateInterval": "60",
         }
     finally:
-        core_scpi.write('SYST:GTE:PAR "NETWORK","useNtp",OFF')
+        s.write('SYST:GTE:PAR "NETWORK","useNtp",OFF')
         time.sleep(0.5)
-        left = [e[0] for e in core_scpi.errors()]
+        left = [e[0] for e in s.errors()]
     assert set(left) <= {203}, left
 
 

@@ -83,7 +83,7 @@ static const ErrorCode *const kWarnings[] = {
 enum Scenario : uint16_t {
   kNormal = 0,
   kEepromFull = 8,
-  kNoApp = 9,
+  kNoAux = 9,  // TEST_AUX not registered: its config block is stale
   kScpiTableFull = 11,
   kScpiCollision = 12,
   kScpiShortForm = 13,        // two keywords with one short form (#68)
@@ -529,7 +529,6 @@ class TestApp : public ApplicationService {
   }
 
   const char *instrument_name() const override { return GTE_INSTRUMENT; }
-  const char *instrument_version() const override { return "1.0-test"; }
 
   void RegisterScpiCommands(gte::ScpiRegistry *r) override;
   // TEST:PASSword? and TEST:NAME:RAW (issue #51): the secret as stored, and a
@@ -2200,17 +2199,11 @@ static TestParams g_params;
 static BaseService *g_extra[] = {&g_aux, &g_big};
 static BaseService *g_extra_params[] = {&g_aux, &g_params};
 
-ApplicationService *GteApplication() {
-  if (PeekScenario() == kNoApp) {
-    TakeScenario();  // nothing else will consume it
-    return nullptr;
-  }
-  return &g_app;
-}
+ApplicationService *GteApplication() { return &g_app; }
 
 gte::ServiceList GteExtraServices() {
   switch (PeekScenario()) {
-    case kNoApp:
+    case kNoAux:
       return {};
     case kEepromFull:
       return {g_extra, 2};

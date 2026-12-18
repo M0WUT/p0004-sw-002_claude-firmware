@@ -6,8 +6,9 @@
 // link, so an image flashed from the ELF holds
 // 0 in both. hardware_tests/update_common.py reads the same layout.
 //
-// The Instrument is GTE_INSTRUMENT, a build flag ("GTE Core" without one). An
-// Instrument sets it to the name its Application's instrument_name() returns.
+// The Instrument is GTE_INSTRUMENT, a build flag that every env sets (gte.ini),
+// to the name its Application's instrument_name() returns. The version is the
+// Instrument's, GTE_INSTRUMENT_VERSION (issue #99): what Updates compare.
 #pragma once
 #include <cstddef>
 #include <cstdint>

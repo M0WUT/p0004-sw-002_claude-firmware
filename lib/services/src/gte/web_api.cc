@@ -368,7 +368,7 @@ void GetSystem(WebCall *call) {
   w->Open('{');
   w->Member("instrument", InstrumentName());
   w->Member("instrumentVersion", InstrumentVersion());
-  w->Member("coreVersion", VERSION_STRING);
+  w->Member("coreVersion", GTE_CORE_VERSION);
   w->Member("built", BUILD_TIMESTAMP);
   w->Member("environment", GTE_ENV_NAME);
   w->Member("serial", serial);

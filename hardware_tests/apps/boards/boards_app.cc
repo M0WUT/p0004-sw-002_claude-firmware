@@ -1,7 +1,8 @@
 // Minimal Applications for the hardware suite (never shipped), which accept
 // only some Boards (issue #36). TEST_NEEDS_IO_BOARD and
 // TEST_NEEDS_INSTRUMENT_BOARD choose which list isn't empty; see
-// platformio.ini.
+// platformio.ini. With neither, it needs no Board: the minimal Application
+// (issue #99), as an Instrument ships.
 #include "gte/application_service.h"
 #include "gte/gte.h"
 
@@ -22,7 +23,6 @@ class BoardsApp : public gte::ApplicationService {
   BoardsApp() : ApplicationService(gte::ServiceId::kApplicationTest) {}
   const char *DisplayName() const override { return "Test Application"; }
   const char *instrument_name() const override { return GTE_INSTRUMENT; }
-  const char *instrument_version() const override { return "1.0-test"; }
 
 #ifdef TEST_NEEDS_IO_BOARD
   gte::IoBoardList AcceptedIoBoards() const override { return {kIoBoards, 1}; }

@@ -5,23 +5,17 @@ import re
 import pytest
 import pyvisa
 
-from conftest import CORE_PRODUCT, TEST_PRODUCT, TEST_VERSION, board_uid
+from conftest import TEST_PRODUCT, app_version, board_uid
 
 pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 
 
-def test_idn(core_scpi, scpi_board):
-    """Sends *IDN? to the Core firmware, then to the test Application: Core answers
-    "M0WUT,GTE Core,<UID>,<Core version>" and the Application its own name and version,
-    where the UID is the 24-hex-digit one read over SWD (also the USB serial number)."""
-    assert core_scpi.firmware
-    core_version = core_scpi.firmware.version
-    assert (
-        core_scpi.query("*IDN?") == f"M0WUT,{CORE_PRODUCT},{board_uid()},{core_version}"
-    )
-    core_scpi.close()
-    app = scpi_board()
-    assert app.query("*IDN?") == f"M0WUT,{TEST_PRODUCT},{board_uid()},{TEST_VERSION}"
+def test_idn(scpi):
+    """Sends *IDN? to the test Application: it answers
+    "M0WUT,GTE Test,<UID>,<Instrument version>", where the UID is the 24-hex-digit one
+    read over SWD (also the USB serial number) and the version is the build's
+    GTE_INSTRUMENT_VERSION."""
+    assert scpi.query("*IDN?") == f"M0WUT,{TEST_PRODUCT},{board_uid()},{app_version()}"
     assert re.fullmatch(r"[0-9A-F]{24}", board_uid())
 
 
@@ -128,7 +122,7 @@ def test_pyvisa_asrl(scpi):
         inst.write_termination = "\n"
         inst.timeout = 2000
         assert inst.query("*IDN?") == (
-            f"M0WUT,{TEST_PRODUCT},{board_uid()},{TEST_VERSION}"
+            f"M0WUT,{TEST_PRODUCT},{board_uid()},{app_version()}"
         )
         inst.write_termination = "\r\n"  # PyVISA's default
         assert inst.query("SYST:ERR?") == '0,"No error"'

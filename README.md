@@ -7,11 +7,15 @@ Work is planned with a wayfinder map in GitHub Issues: [#1 GTE Core firmware](ht
 
 ## Building
 
-PlatformIO, one environment per LCD Board, named after the PCB: `p0004-pcb-001_v1`. The board definition is in [boards/](boards/) and [variants/](variants/) (STM32H743VIT6, 25 MHz HSE, 480 MHz core).
+PlatformIO. There is no firmware without an Application: an Instrument's repo has Core as its `core/` git submodule and builds Core with its own Application, one environment per LCD Board, named after the PCB (`p0004-pcb-001_v1`). Core's shared settings, and how an Instrument's `platformio.ini` uses them, are in [gte.ini](gte.ini). The board definition is in [boards/](boards/) and [variants/](variants/) (STM32H743VIT6, 25 MHz HSE, 480 MHz core).
+
+This repo's own environments build the test Application ([hardware_tests/apps/test](hardware_tests/apps/test)), which is for testing and never shipped:
 
 ```sh
-pio run -e p0004-pcb-001_v1 -t upload
+pio run -e p0004-pcb-001_v1-test -t upload
 ```
+
+Every firmware carries two versions, each from its own repo's git (the tag, else `<tag>_dev<hash>`, else `<hash>`, plus `_dirty`): `GTE_INSTRUMENT_VERSION`, the Instrument's, which Updates compare and `*IDN?`, Home Assistant and the startup screen show; and `GTE_CORE_VERSION`, Core's own. In this repo the test Application's Instrument version comes from Core's git.
 
 ## Testing
 

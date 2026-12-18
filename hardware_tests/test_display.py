@@ -254,7 +254,7 @@ def test_colours(lcd):
     assert snap.count(ORANGE, 0, 150, 80, 170) > 10, "legend not orange"
     assert st.rows[0].startswith("Log level\t"), st.rows  # a Config Parameter
     labels = [r.split("\t")[0] for r in st.rows]
-    version = labels.index("Version")  # a Status Value
+    version = labels.index("Instrument version")  # a Status Value
     assert version < st.visible_rows, st.rows
     for i in (0, version):
         y0 = 22 + 18 * i

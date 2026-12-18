@@ -19,7 +19,7 @@ constexpr uint32_t kDisconnectMs = 1500;
 UsbDeviceService *g_service = nullptr;
 
 // String descriptors 1-3 (0 is the language), filled in at Initialise.
-char g_product[48] = "GTE Core";
+char g_product[48] = "";
 char g_serial[25] = "";
 
 void HardwareInit() {
@@ -53,7 +53,8 @@ void UsbDeviceService::Initialise() {
   UniqueIdString(g_serial, sizeof(g_serial));
   HardwareInit();
   LogInfof("%04X:%04X \"M0WUT\" \"%s\" serial %s bcdDevice %04X, rhport %u",
-           kVid, kPid, g_product, g_serial, GTE_CORE_VERSION_BCD, kRhport);
+           kVid, kPid, g_product, g_serial, GTE_INSTRUMENT_VERSION_BCD,
+           kRhport);
 }
 
 void UsbDeviceService::Tick() {
@@ -160,7 +161,7 @@ const tusb_desc_device_t kDevice = {
     CFG_TUD_ENDPOINT0_SIZE,
     gte::UsbDeviceService::kVid,
     gte::UsbDeviceService::kPid,
-    GTE_CORE_VERSION_BCD,
+    GTE_INSTRUMENT_VERSION_BCD,
     kManufacturer,
     kProduct,
     kSerial,

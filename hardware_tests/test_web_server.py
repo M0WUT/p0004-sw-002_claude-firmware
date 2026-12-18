@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from conftest import DIAG_KEY, ENV, REPO, reset_board
+from conftest import DIAG_KEY, REPO, TEST_NOPAGE_ENV, reset_board
 from net_common import needs_network, wait_for
 from test_network import host_network_down
 from web_common import (
@@ -77,10 +77,10 @@ def test_etag(web):
 
 
 def test_root_redirects(scpi_board, uart):
-    """With the Core firmware, which has no Application page, requests /: it redirects
-    (302) to /config."""
-    core = start_web(scpi_board, uart, login=False, env=ENV)
-    r = core.http.get("/")
+    """With a test Application that has no web page of its own, requests /: it
+    redirects (302) to /config."""
+    w = start_web(scpi_board, uart, login=False, env=TEST_NOPAGE_ENV)
+    r = w.http.get("/")
     assert (r.status, r.headers["location"]) == (302, "/config")
 
 

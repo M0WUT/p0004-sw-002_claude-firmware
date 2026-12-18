@@ -8,7 +8,7 @@ from functools import partial
 
 import pytest
 
-from conftest import APP, TEST_ENV, TEST_PRODUCT, TEST_VERSION, board_uid
+from conftest import APP, TEST_ENV, TEST_PRODUCT, app_version, board_uid
 from lcd import (
     goto_page,
     local_operation,
@@ -93,7 +93,7 @@ def test_ui_survives_update_storm(lcd, uart):
 def test_cdc_soak(scpi):
     """Sends 2,000 queries back to back over USB, alternating *IDN? and SYST:ERR:COUN?:
     every reply is complete and right."""
-    idn = f"M0WUT,{TEST_PRODUCT},{board_uid()},{TEST_VERSION}"
+    idn = f"M0WUT,{TEST_PRODUCT},{board_uid()},{app_version()}"
     bad = []
     t0 = time.time()
     for i in range(2000):

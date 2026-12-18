@@ -274,8 +274,8 @@ def test_status_values(scpi):
     q += [f'SYST:GTE:STAT? {APP},"{v}"' for v in ("ready", "label")]
     assert scpi.query(";".join(q)) == '1288490188;23.5;1;"TEST"'
     assert scpi.query('SYST:GTE:STAT:CAT? "CORE"') == (
-        '"version","built","environment","lcdBoard","ioBoard","ioBoardRevision",'
-        '"ioBoardSerial","ioBoardFirmware","instrumentBoard",'
+        '"instrumentVersion","coreVersion","built","lcdBoard","ioBoard",'
+        '"ioBoardRevision","ioBoardSerial","ioBoardFirmware","instrumentBoard",'
         '"instrumentBoardRevision","instrumentBoardSerial","i2cInternal","i2cCn7",'
         '"i2cCn8","heapFree","heapLowest","activeWarnings","timeSource",'
         '"lastTimeSet","primaryOffset","updateState","updateFile",'

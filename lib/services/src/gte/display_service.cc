@@ -453,8 +453,9 @@ void DisplayService::Begin() {
   lv_obj_set_style_image_recolor(gte, ColourOrange(), LV_PART_MAIN);
   lv_obj_set_style_image_recolor_opa(gte, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_align(gte, LV_ALIGN_TOP_RIGHT, -7, 10);
-  char version[48];
-  snprintf(version, sizeof(version), "%s       %s", VERSION_STRING,
+  // An Instrument version is up to 43 characters (ImageInfo), then the time
+  char version[72];
+  snprintf(version, sizeof(version), "%s       %s", GTE_INSTRUMENT_VERSION,
            BUILD_TIMESTAMP);
   lv_obj_t *ver = WhiteLabel(startup_);
   lv_label_set_text(ver, version);

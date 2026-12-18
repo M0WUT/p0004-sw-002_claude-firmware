@@ -19,7 +19,7 @@ from selenium.webdriver.firefox.service import Service as GeckoService
 from selenium.webdriver.remote.webelement import WebElement
 from selenium.webdriver.support.ui import Select
 
-from conftest import APP, BOOT_RE, ENUM_TIMEOUT, ENV, TEST_PRODUCT
+from conftest import APP, BOOT_RE, ENUM_TIMEOUT, TEST_NOPAGE_ENV, TEST_PRODUCT
 from lcd import CHANNEL_COLOURS
 from net_common import needs_network, wait_address, wait_for
 from storage_common import SD, Vol, each_volume, storage
@@ -914,13 +914,13 @@ def test_two_pages_at_once(page):
     assert page.errors() == []
 
 
-def test_core_only(scpi_board, uart, firefox):
-    """With the Core firmware (no Application), opens /: it leads to the settings, which
-    work and show "GTE Core"."""
-    w = start_web(scpi_board, uart, env=ENV)
+def test_no_application_page(scpi_board, uart, firefox):
+    """With a test Application that has no web page of its own, opens /: it leads to the
+    settings, which work and show the Instrument's name, "GTE Test"."""
+    w = start_web(scpi_board, uart, env=TEST_NOPAGE_ENV)
     b = Browser(firefox, w)
     b.use_session()
     b.open("/")
     b.wait_path("/config")
-    b.wait_text("#gte-name", "^GTE Core$", 15)
+    b.wait_text("#gte-name", f"^{TEST_PRODUCT}$", 15)
     assert b.errors() == []

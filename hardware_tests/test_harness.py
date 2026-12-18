@@ -1397,7 +1397,7 @@ ICON_GLYPHS = {
 def test_icon_font_committed():
     """Reads the committed icon font and its script: it holds exactly the eight Font
     Awesome 5 icons, at 12 px and 4 bpp, made by the pinned lv_font_conv from the Font
-    Awesome file of the LVGL version in platformio.ini, and the UI Service draws each of
+    Awesome file of the LVGL version in gte.ini, and the UI Service draws each of
     them.
 
     The icon font is from issue #71."""
@@ -1411,7 +1411,7 @@ def test_icon_font_committed():
     }
     assert points == set(ICON_GLYPHS.values()), sorted(hex(p) for p in points)
     assert "* Size: 12 px" in font and "* Bpp: 4" in font
-    lvgl = re.search(r"lvgl/lvgl @ (\S+)", (REPO / "platformio.ini").read_text())
+    lvgl = re.search(r"lvgl/lvgl @ (\S+)", (REPO / "gte.ini").read_text())
     assert lvgl and f"from LVGL v{lvgl.group(1)} " in font
     script = (REPO / "scripts/icon_font.py").read_text()
     conv = re.search(r'LV_FONT_CONV = "(lv_font_conv@\d+\.\d+\.\d+)"', script)
@@ -1475,7 +1475,7 @@ def test_build_ignores_outer_git(monkeypatch):
     monkeypatch.setenv("GIT_DIR", "/nonexistent/git")
     monkeypatch.setattr(conftest.subprocess, "run", fake_run)
     with pytest.raises(RuntimeError):
-        conftest.build(conftest.ENV)
+        conftest.build(conftest.TEST_ENV)
     env = seen["env"]
     assert env is not None, "build() passes PlatformIO the inherited environment"
     assert not [k for k in env if k.startswith("GIT_")], sorted(env)

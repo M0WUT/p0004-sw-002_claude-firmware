@@ -9,9 +9,8 @@ import serial
 
 from conftest import (
     BOOT_RE,
-    CORE_PRODUCT,
     DIAG_KEY,
-    ENV,
+    TEST_ENV,
     TEST_PRODUCT,
     ScpiError,
     open_scpi,
@@ -197,16 +196,16 @@ def test_diag_log_measurements(scpi_diag):
 
 @pytest.mark.watchdog_miss
 def test_diag_hang_watchdog(scpi_board, uart):
-    """With the Core firmware (whose reset record needs the real EEPROM), sends
+    """With the test Application on its real EEPROM (the reset record needs it), sends
     DIAG:HANG, which stops the SCPI task checking in: the watchdog resets the board
     within 15 s, the reset reason is "watchdog", and the first SYST:ERR? afterwards is
     105, naming the SCPI Service."""
-    s = scpi_board(env=ENV, unlock=True)
+    s = scpi_board(env=TEST_ENV, unlock=True)
     uart.clear()
     t0 = time.time()
     s.write("DIAG:HANG")
     uart.wait_for(r"\[Watchdog\].*\tSCPI missed its check-in: .*; resetting$", 5)
-    s = reopen(uart, s, CORE_PRODUCT)
+    s = reopen(uart, s)
     try:
         assert time.time() - t0 < 15
         assert re.search(r"^GTE reset reason=watchdog", uart.text, re.M)

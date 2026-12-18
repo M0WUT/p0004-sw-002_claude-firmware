@@ -25,7 +25,7 @@ size_t HeapLowest() {
 }  // namespace gte
 
 // newlib calls __malloc_unlock as each malloc, free and realloc ends, with the
-// heap still locked (platformio.ini wraps it; the FreeRTOS library already
+// heap still locked (gte.ini wraps it; the FreeRTOS library already
 // wraps malloc and _malloc_r). Measuring takes the lock again, and unlocks it
 // once more: g_measuring stops that measuring too.
 extern "C" void __real___malloc_unlock(struct _reent *r);

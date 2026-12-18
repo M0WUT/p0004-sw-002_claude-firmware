@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ENV, REPO, TEST_RAM_ENV, build_cached
+from conftest import MINIMAL_ENV, REPO, TEST_RAM_ENV, build_cached
 
 pytestmark = [pytest.mark.hardware, pytest.mark.oss_licences1]
 
@@ -270,27 +270,28 @@ def oss_rows(s) -> dict[str, tuple[str, str]]:
     return {i: (label, v[0]) for i, label, v in zip(ids, labels, values)}
 
 
-@pytest.mark.parametrize("env", [ENV, TEST_RAM_ENV], ids=["core", "test-app"])
+@pytest.mark.parametrize(
+    "env", [MINIMAL_ENV, TEST_RAM_ENV], ids=["minimal", "test-app"]
+)
 def test_service_registered(scpi_board, env):
     """Boots each firmware below and lists its Services over SCPI (SYST:GTE:CAT?):
     OSS_LICENCES is one of them.
 
     | Case | Firmware | Build environment |
     |---|---|---|
-    | core | Core firmware, with no Application | p0004-pcb-001_v1 |
-    | test-app | Core with the test Application | p0004-pcb-001_v1-test-ram |
+    | minimal | a minimal Application, no test hooks | p0004-pcb-001_v1-test-minimal |
+    | test-app | the test Application | p0004-pcb-001_v1-test-ram |
     """
     assert SERVICE in quoted(scpi_board(env=env).query("SYST:GTE:CAT?"))
 
 
 def test_firmware_and_source(scpi):
-    """Reads the OSS Licences list over SCPI: the first row is the firmware's own
-    version, as built, under MIT, and the second is the link to its source code on
-    GitHub."""
+    """Reads the OSS Licences list over SCPI: the first row is GTE Core's own version,
+    as built, under MIT, and the second is the link to its source code on GitHub."""
     fw = build_cached(TEST_RAM_ENV)
     rows = oss_rows(scpi)
     assert list(rows)[:2] == ["firmware", "source"]
-    assert rows["firmware"] == (f"GTE Core firmware {fw.version}", MIT)
+    assert rows["firmware"] == (f"GTE Core firmware {fw.core_version}", MIT)
     assert rows["source"] == ("Source code", SOURCE_URL)
 
 
@@ -300,18 +301,19 @@ def test_core_rows(scpi):
     the right licence with its link."""
     fw = build_cached(TEST_RAM_ENV)
     rows = oss_rows(scpi)
-    expected = expected_rows(fw.version)
+    expected = expected_rows(fw.core_version)
     assert list(rows)[: len(expected)] == list(expected)
     for i, row in expected.items():
         assert rows[i] == row, f"row {i}"
 
 
 def test_every_linked_component_listed(scpi):
-    """Builds the Core firmware and the test Application, and compares what PlatformIO
-    compiled with the OSS Licences list read over SCPI: every compiled library has a
-    row, and every row is something compiled or always present (like the C library)."""
+    """Builds a minimal Application and the test Application, and compares what
+    PlatformIO compiled with the OSS Licences list read over SCPI: every compiled
+    library has a row, and every row is something compiled or always present (like the
+    C library)."""
     parts = {}
-    for env in (ENV, TEST_RAM_ENV):
+    for env in (MINIMAL_ENV, TEST_RAM_ENV):
         build_cached(env)
         parts[env] = built_parts(env)
         unknown = parts[env] - set(BUILD_PARTS)
@@ -329,7 +331,7 @@ def test_licence_values(scpi):
 
     Every value except the source URL is "<licence> (<links>)". Also checks that the
     GPL-3.0 part of STM32SD is never built (#47)."""
-    for env in (ENV, TEST_RAM_ENV):
+    for env in (MINIMAL_ENV, TEST_RAM_ENV):
         build_cached(env)
     rows = oss_rows(scpi)
     for i, (_, value) in rows.items():
@@ -371,7 +373,7 @@ def test_licence_values(scpi):
         assert "Neither the name of STMicroelectronics" in read(stm32sd / "src" / part)
     built = [
         p.name.partition(".")[0]
-        for env in (ENV, TEST_RAM_ENV)
+        for env in (MINIMAL_ENV, TEST_RAM_ENV)
         for p in (REPO / ".pio/build" / env).glob("lib*/STM32duino STM32SD/*.o")
     ]
     assert set(built) == {"bsp_sd", "Sd2Card", "SdFatFs"}

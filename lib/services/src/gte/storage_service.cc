@@ -132,7 +132,7 @@ void StorageService::Initialise() {
 void StorageService::Tick() {
   const uint8_t dropped = logs_.TakeDropped();
   for (size_t i = 0; i < kVolumeCount; i++)
-    if ((dropped & (1u << i)) && application())
+    if (dropped & (1u << i))
       application()->ApplicationLoggingVolumeLost(volumes_[i].label(),
                                                   logs_.on());
   Lock();

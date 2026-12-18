@@ -146,8 +146,8 @@ def test_service_page_rows(lcd):
         assert st.row(label) == value, label
     core = goto_page("Core")
     for label, status in (
-        ("Version", "version"),
-        ("Environment", "environment"),
+        ("Instrument version", "instrumentVersion"),
+        ("GTE Core version", "coreVersion"),
         ("Built", "built"),
         ("LCD Board", "lcdBoard"),
         ("IO Board", "ioBoard"),
@@ -275,39 +275,13 @@ def test_application_pages(lcd):
     assert app_keys(s) == {**keys, "B2": 1, "B3": 0, "B4": 1}
 
 
-@pytest.mark.parametrize("scenario", ["no_app", "no_pages"])
-def test_no_app_pages(lcd, scenario):
-    """Boots firmware with no Application pages, as below: the carousel starts at the
-    Core page and goes through every Service page and Warnings.
-
-    | Case | Firmware |
-    |---|---|
-    | no_app | the Core firmware, with no Application |
-    | no_pages | an Application that registers no pages |
-    """
-    lcd(scenario)
+def test_no_app_pages(lcd):
+    """Boots an Application that registers no LCD pages: the carousel starts at the
+    Core page and goes through every Service page and Warnings."""
+    lcd("no_pages")
     st = read_state()
     assert (st.page_index, st.title, st.page_kind) == (0, "Core", SERVICE_PAGE)
-    pages = (
-        [
-            "Core",
-            "Display",
-            "User Interface",
-            "Thermal",
-            "Power",
-            "Network",
-            "Storage",
-            "USB Host",
-            "Web",
-            "USB Device",
-            "SCPI",
-            "Home Assistant",
-            "OSS Licences",
-            "Warnings",
-        ]
-        if scenario == "no_app"
-        else SERVICES + ["Warnings"]
-    )
+    pages = SERVICES + ["Warnings"]
     assert st.page_count == len(pages)
     titles = []
     for _ in pages:

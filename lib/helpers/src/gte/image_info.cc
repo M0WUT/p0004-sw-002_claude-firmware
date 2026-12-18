@@ -8,13 +8,9 @@
 
 #include "generated/version.h"
 
-#ifndef GTE_INSTRUMENT
-#define GTE_INSTRUMENT "GTE Core"
-#endif
-
 static_assert(sizeof(GTE_LCD_BOARD) <= 32, "LCD Board name too long");
 static_assert(sizeof(GTE_INSTRUMENT) <= 32, "Instrument name too long");
-static_assert(sizeof(VERSION_STRING) <= 44, "version too long");
+static_assert(sizeof(GTE_INSTRUMENT_VERSION) <= 44, "version too long");
 
 // In its own section, which the linker script (as scripts/framework_variant.py
 // writes it) places at kImageInfoOffset.
@@ -28,7 +24,7 @@ const gte::ImageInfo gte_image_info = {
     0,
     GTE_LCD_BOARD,
     GTE_INSTRUMENT,
-    VERSION_STRING,
+    GTE_INSTRUMENT_VERSION,
 };
 }
 

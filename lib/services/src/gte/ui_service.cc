@@ -396,12 +396,10 @@ void UiService::ShowHold(uint8_t keys, uint32_t percent) {
 
 void UiService::StartCarousel(ApplicationService *app) {
   page_count_ = 0;
-  if (app) {
-    PageList pl;
-    app->DeclarePages(&pl);
-    for (size_t i = 0; i < pl.count() && page_count_ < kMaxPages - 1; i++)
-      pages_[page_count_++] = {UiPageKind::kApplication, app, pl[i], nullptr};
-  }
+  PageList pl;
+  app->DeclarePages(&pl);
+  for (size_t i = 0; i < pl.count() && page_count_ < kMaxPages - 1; i++)
+    pages_[page_count_++] = {UiPageKind::kApplication, app, pl[i], nullptr};
   for (size_t i = 0; i < services().count() && page_count_ < kMaxPages - 1; i++)
     pages_[page_count_++] = {UiPageKind::kService, services().At(i), nullptr,
                              nullptr};

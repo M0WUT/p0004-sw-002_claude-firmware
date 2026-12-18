@@ -59,7 +59,6 @@ def log_dir() -> Path:
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-ENV = "p0004-pcb-001_v1"
 PIO = Path.home() / ".platformio/penv/bin/pio"
 OPENOCD_DIR = Path.home() / ".platformio/packages/tool-openocd"
 STM32H7_UID_ADDR = 0x1FF1E800
@@ -204,13 +203,14 @@ def read_uid() -> str:
 class Firmware:
     env: str
     elf: Path
-    version: str
+    version: str  # the Instrument's, GTE_INSTRUMENT_VERSION
     timestamp: str
     flash_used: int
     flash_total: int
     ram_used: int
     ram_total: int
     image: Path | None = None  # the .bin file, with its image details stamped
+    core_version: str = ""  # GTE_CORE_VERSION
 
 
 RAM_LAYOUT = REPO / "lib/helpers/src/gte/ram_layout.h"
@@ -278,12 +278,14 @@ def build(env: str) -> Firmware:
         image = Path(_elf_dir.name) / f"{env}.bin"
         shutil.copy(bdir / "firmware.bin", image)
         header = (bdir / "generated/version.h").read_text()
+        header += (bdir / "generated/instrument_version.h").read_text()
     ram = re.search(r"RAM:.*used (\d+) bytes from (\d+) bytes", out)
     flash = re.search(r"Flash:.*used (\d+) bytes from (\d+) bytes", out)
     assert ram and flash, f"no size summary in the {env} build output"
-    ver = re.search(r'#define VERSION_STRING "([^"]+)"', header)
+    ver = re.search(r'#define GTE_INSTRUMENT_VERSION "([^"]+)"', header)
+    core = re.search(r'#define GTE_CORE_VERSION "([^"]+)"', header)
     stamp = re.search(r'#define BUILD_TIMESTAMP "([^"]+)"', header)
-    assert ver and stamp, f"no version in {env}'s generated/version.h"
+    assert ver and core and stamp, f"no versions in {env}'s generated/ headers"
     return Firmware(
         env,
         elf,
@@ -294,6 +296,7 @@ def build(env: str) -> Firmware:
         int(ram.group(1)),
         int(ram.group(2)),
         image,
+        core.group(1),
     )
 
 
@@ -329,8 +332,9 @@ def put_on_board(request, fw: Firmware) -> Firmware:
 
 @pytest.fixture(scope="session")
 def firmware() -> Firmware:
-    """The Core firmware for this LCD Board (no Application), built once per session."""
-    fw = build_cached(ENV)
+    """The test Application for this LCD Board, built once per session: there is no
+    firmware without an Application (issue #99)."""
+    fw = build_cached(TEST_ENV)
     meta()["firmware_version"] = fw.version
     # PlatformIO's RAM figure is AXI SRAM's static data only: the linker doesn't see
     # the other regions, whose slots come from ram_layout.h (issue #77)
@@ -346,8 +350,9 @@ def firmware() -> Firmware:
 
 @pytest.fixture
 def flashed(request, firmware, uart) -> Firmware:
-    """The Core firmware, on the board, with a known config."""
-    return put_core_on_board(request, uart)
+    """The test Application, on the board (real EEPROM), with a known config."""
+    fresh_config(request, uart)
+    return put_on_board(request, firmware)
 
 
 def fresh_config(request, uart):
@@ -359,12 +364,6 @@ def fresh_config(request, uart):
         uart.clear()
         reset_with(SCENARIOS["normal"], config_action="fresh")
         uart.wait_for(r"(?s)Config action: fresh.*starting the scheduler", 10)
-
-
-def put_core_on_board(request, uart) -> Firmware:
-    """The Core firmware, with a known config."""
-    fresh_config(request, uart)
-    return put_on_board(request, build_cached(ENV))
 
 
 @pytest.fixture
@@ -394,12 +393,16 @@ def home_assistant_server(rig):
         server.stop()
 
 
-TEST_ENV = ENV + "-test"  # real EEPROM
-TEST_RAM_ENV = ENV + "-test-ram"  # DEBUG_EEPROM: config in RAM, lost at reset
-TEST_V2_ENV = ENV + "-test-v2"
-TEST_V3GAP_ENV = ENV + "-test-v3gap"
+TEST_ENV = "p0004-pcb-001_v1-test"  # real EEPROM
+TEST_RAM_ENV = TEST_ENV + "-ram"  # DEBUG_EEPROM: config in RAM, lost at reset
+TEST_V2_ENV = TEST_ENV + "-v2"
+TEST_V3GAP_ENV = TEST_ENV + "-v3gap"
+TEST_NOPAGE_ENV = TEST_ENV + "-nopage"  # no web page of its own
+# A minimal Application without GTE_TEST_HOOKS, as an Instrument ships: no scenarios
+# or config actions, so it gets its fresh config from the test Application
+MINIMAL_ENV = TEST_ENV + "-minimal"
 # The Applications that accept only some Boards (hardware_tests/apps/boards)
-BOARDS_ENVS = {k: f"{ENV}-test-{k}" for k in ("io", "instrument", "both")}
+BOARDS_ENVS = {k: f"{TEST_ENV}-{k}" for k in ("io", "instrument", "both")}
 KEYS_OVERRIDE_ADDR = 0x2001FFF4
 CONFIG_ACTION_ADDR = 0x2001FFF8
 CONFIG_ACTIONS = {"fresh": 1, "blank": 2, "corrupt_table": 3, "corrupt_aux": 4}
@@ -414,7 +417,7 @@ SILENT = 0x45495551  # "QUIE": the test Application silences the Buzzer at boot
 SCENARIOS = {
     "normal": 0,  # quiet: nothing happens on its own
     "eeprom_full": 8,
-    "no_app": 9,
+    "no_aux": 9,  # TEST_AUX isn't registered
     "scpi_table_full": 11,
     "scpi_collision": 12,
     "scpi_short_form": 13,  # two keywords with one short form (#68)
@@ -533,8 +536,7 @@ def run_scenario(request, uart):
         reset_with(SCENARIOS[name], config_action=config)
         uart.wait_for(BOOT_RE, 5)
         answer_blank_prompt(uart)
-        if name != "no_app":
-            uart.wait_for(rf"Test scenario {SCENARIOS[name]}\b", 5)
+        uart.wait_for(rf"Test scenario {SCENARIOS[name]}\b", 5)
         uart.trim_before_last(BOOT_RE)
         return uart
 
@@ -714,7 +716,7 @@ def pytest_sessionfinish(session, exitstatus):
 
 
 # " built=": only a whole line, not one still arriving with half its version
-BOOT_RE = r"^GTE boot env=(\S+) version=(\S+) built="
+BOOT_RE = r"^GTE boot env=(\S+) version=(\S+) core=(\S+) built="
 
 
 @pytest.fixture
@@ -733,9 +735,15 @@ def booted(flashed, uart):
 
 USB_VID, USB_PID = 0xCAFE, 0x4004  # until the pid.codes PID is granted (#38, #39)
 ENUM_TIMEOUT = 15  # s from reset until the CDC port can be opened
-CORE_PRODUCT = "GTE Core"  # Product string and *IDN? name with no Application
 TEST_PRODUCT = "GTE Test"  # the test Application's Instrument name
-TEST_VERSION = "1.0-test"  # the test Application's Instrument version
+
+
+def app_version() -> str:
+    """The test Application's Instrument version, GTE_INSTRUMENT_VERSION: from Core's
+    git, as its builds are made in Core's repo (all but the Update images agree)."""
+    return build_cached(TEST_RAM_ENV).version
+
+
 DIAG_KEY = "GTE-ENGINEERING"
 APP = "APPLICATION_TEST"  # the test Application's Service name
 # Each Service's display name, in the test firmware's Service order (the carousel's)
@@ -910,9 +918,9 @@ def open_scpi(uart, product: str, dtr: bool = True) -> Scpi:
 def scpi_board(request, uart):
     """start(env=TEST_RAM_ENV, scenario="normal", unlock=False, config="fresh") -> Scpi
 
-    Puts the firmware on the board, resets it (into a test Application scenario,
-    unless env is the Core firmware, which gets its fresh config from the test
-    Application: put_core_on_board), waits for USB and opens the SCPI session.
+    Puts the firmware on the board, resets it into a test Application scenario
+    (MINIMAL_ENV has none: it gets a fresh config from the test Application first),
+    waits for USB and opens the SCPI session.
     Each session starts with *CLS. At the end, or when the same test starts again,
     the error queue must be empty, unless the test sets check_queue_at_end = False
     (e.g. after a restart)."""
@@ -926,15 +934,13 @@ def scpi_board(request, uart):
     ) -> Scpi:
         for old_session in sessions:
             old_session.finish()
-        if env == ENV and config == "fresh":
-            fw = put_core_on_board(request, uart)
-        else:
-            fw = put_on_board(request, build_cached(env))
-        no_app = env == ENV or scenario == "no_app"
-        product = CORE_PRODUCT if no_app else TEST_PRODUCT
+        if env == MINIMAL_ENV and config == "fresh":
+            fresh_config(request, uart)
+        fw = put_on_board(request, build_cached(env))
+        product = TEST_PRODUCT
         old = cdc_path(product, board_uid())
         uart.clear()
-        if env == ENV:
+        if env == MINIMAL_ENV:
             reset_board()
         else:
             reset_with(SCENARIOS[scenario], config_action=config)
@@ -945,7 +951,7 @@ def scpi_board(request, uart):
         s = open_scpi(uart, product)
         s.firmware = fw
         sessions.append(s)
-        if env == ENV:
+        if env == MINIMAL_ENV:
             # The bench has no internet: shipping firmware would hold an NTP Warning.
             # (The test Application builds start with NTP off.)
             if s.query('SYST:GTE:PAR? "NETWORK","useNtp"') == "1":
@@ -991,12 +997,6 @@ def scpi(scpi_board) -> Scpi:
 def scpi_diag(scpi_board) -> Scpi:
     """As scpi, with the DIAG engineering commands unlocked."""
     return scpi_board(unlock=True)
-
-
-@pytest.fixture
-def core_scpi(scpi_board) -> Scpi:
-    """The Core firmware (no Application) over SCPI."""
-    return scpi_board(env=ENV)
 
 
 def reopen(uart, old: Scpi, product: str = TEST_PRODUCT) -> Scpi:

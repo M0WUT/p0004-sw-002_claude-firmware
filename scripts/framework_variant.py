@@ -3,7 +3,7 @@
 The board variant (variants/p0004_pcb_001_v1) holds only what is board-specific.
 The generic files it builds on (PeripheralPins.c, PinNamesVar.h, variant_generic.*,
 ldscript.ld) come straight from the framework package, which is pinned by the
-platform version in platformio.ini, so there are no copies to keep in step:
+platform version in gte.ini, so there are no copies to keep in step:
 - the framework's variant folder goes on the include path, so the board variant's
   one-line wrappers can #include its sources and headers;
 - the board uses the framework's linker script for that folder, as a copy in the build

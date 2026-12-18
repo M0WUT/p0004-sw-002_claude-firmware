@@ -82,7 +82,11 @@ SERVICES = [
         "name": "CORE",
         "label": "Core",
         "status": [
-            {"id": "version", "label": "Version", "type": "text"},
+            {
+                "id": "instrumentVersion",
+                "label": "Instrument version",
+                "type": "text",
+            },
             {"id": "heapFree", "label": "Free heap", "type": "integer", "unit": "B"},
         ],
     },
@@ -119,7 +123,7 @@ def test_dashboard():
         'max without (instance) (gte_core_heap_free_bytes{serial=\\"$serial\\"})'
         in text
     )
-    assert "gte_core_version_info" in text
+    assert "gte_core_instrument_version_info" in text
     assert "gte_usb_host_vbus_fault" in text
     assert "lvgl" not in text
     assert panels[1]["fieldConfig"]["defaults"]["unit"] == "bytes"

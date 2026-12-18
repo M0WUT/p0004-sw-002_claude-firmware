@@ -33,10 +33,15 @@ watchdog check-ins, never blocking).
 
 _To write:_ subclassing `ApplicationService`
 ([application_service.h](lib/application_services/src/gte/application_service.h)):
-`instrument_name()`, `instrument_version()`, the startup order, and a minimal working
-example. `instrument_name()` must return `GTE_INSTRUMENT`, set with
+`instrument_name()`, the startup order, and a minimal working example.
+`instrument_name()` must return `GTE_INSTRUMENT`, set with
 `'-D GTE_INSTRUMENT="<name>"'` in the env's build_flags: an Update image carries it,
-and GTE refuses an image for another Instrument.
+and GTE refuses an image for another Instrument. The Instrument's version is never
+written by hand: `instrument_version()` is Core's and returns `GTE_INSTRUMENT_VERSION`,
+which Core's `scripts/instrument_version.py` takes from the Instrument repo's git. Every
+env lists that script after `${gte.extra_scripts}`; [gte.ini](gte.ini) shows an
+Instrument's `platformio.ini`. A build without it, or without `GTE_INSTRUMENT`, stops
+with an error.
 
 ## Boards
 

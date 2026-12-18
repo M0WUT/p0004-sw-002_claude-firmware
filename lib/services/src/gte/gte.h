@@ -1,9 +1,9 @@
 // GTE Core: owns startup. src/main.cpp's setup() calls gte::Start(), which
 // never returns.
 //
-// An Instrument provides its Application through GteApplication() and,
-// optionally, extra Services through GteExtraServices(). Both are weak: with
-// neither, Core runs on its own.
+// An Instrument provides its Application through GteApplication(), which every
+// firmware must define: there is no firmware without an Application (issue
+// #99). It may add extra Services through GteExtraServices(), which is weak.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -38,10 +38,10 @@ I2CBus &i2c_internal();  // I2C4: EEPROM, TMP102, IO Board, Instrument Board
 I2CBus &i2c_cn7();       // I2C1, user connector CN7
 I2CBus &i2c_cn8();       // I2C2, user connector CN8
 
-// The Application Service, or nullptr when Core runs on its own.
+// The Application Service: never nullptr once Start() has begun.
 ApplicationService *application();
-// The Instrument's name and version: the Application's, or "GTE Core" and the
-// Core version with no Application.
+// The Instrument's name and version (GTE_INSTRUMENT_VERSION): the
+// Application's.
 const char *InstrumentName();
 const char *InstrumentVersion();
 // The STM32 96-bit unique ID as 24 upper-case hex digits, bytes in memory

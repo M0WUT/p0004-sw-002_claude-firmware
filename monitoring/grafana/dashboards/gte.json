@@ -21,7 +21,7 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "query": "label_values(gte_core_version_info, serial)",
+        "query": "label_values(gte_core_instrument_version_info, serial)",
         "refresh": 2
       }
     ]
@@ -163,7 +163,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(max without (instance) (gte_core_version_info{serial=\"$serial\"}), \"status\", \"Version\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_instrument_version_info{serial=\"$serial\"}), \"status\", \"Instrument version\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -173,7 +173,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(max without (instance) (gte_core_built_info{serial=\"$serial\"}), \"status\", \"Built\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_core_version_info{serial=\"$serial\"}), \"status\", \"GTE Core version\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
@@ -183,7 +183,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(max without (instance) (gte_core_environment_info{serial=\"$serial\"}), \"status\", \"Environment\", \"\", \"\")",
+          "expr": "label_replace(max without (instance) (gte_core_built_info{serial=\"$serial\"}), \"status\", \"Built\", \"\", \"\")",
           "instant": true,
           "format": "table"
         },
