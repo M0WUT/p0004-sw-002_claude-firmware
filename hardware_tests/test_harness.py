@@ -1352,8 +1352,13 @@ def test_python_style():
         [str(venv_bin / "flake8"), *files], cwd=REPO, capture_output=True, text=True
     )
     assert flake8.returncode == 0, f"flake8:\n{flake8.stdout}"
+    # pyright imports from the venv running this test, not pyrightconfig.json's: an
+    # Instrument repo's venv is at its own root, not in core/.
     pyright = subprocess.run(
-        [str(venv_bin / "pyright")], cwd=REPO, capture_output=True, text=True
+        [str(venv_bin / "pyright"), "--pythonpath", sys.executable],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
     )
     assert pyright.returncode == 0, f"pyright (standard):\n{pyright.stdout}"
     # A stale "include" entry is only a message, not a failure, to pyright.
