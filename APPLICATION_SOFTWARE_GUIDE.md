@@ -22,6 +22,7 @@ Application Service, and what Core does for it. Terms are as in
 11. [Logging](#logging)
 12. [Warnings and Fatal Errors](#warnings-and-fatal-errors)
 13. [Testing on hardware](#testing-on-hardware)
+14. [Releasing](#releasing)
 
 ## Overview
 
@@ -207,7 +208,9 @@ An Instrument's `platformio.ini` has two kinds of env ([gte.ini](gte.ini) shows 
   build_flags, keeps the config in RAM. Don't name one `debug_eeprom` or `debug_ram`:
   Core's fixtures take those names to mean the firmware under test, `release`.
 
-Core's own envs are all `debug_`, as none of them is a real Instrument.
+An Instrument for more than one LCD Board has one release env for each, `release_<name>`, and the tests run on `release`.
+
+Core's own envs are all `debug_`, as none of them is a real Instrument, but for `release`, which is its test Application under the name the release script builds.
 
 ### Setting up
 
@@ -282,3 +285,12 @@ test `test_app` there.
 - A test that needs a `debug_` env names it: `scpi_board(env="debug_config_in_ram")`.
 - Each test's docstring is the report's "What it checks": follow the rules at the top
   of [hardware_tests/gte_report.py](hardware_tests/gte_report.py).
+
+## Releasing
+
+A Release is always a GitHub Release made by Core's release script, never just a pushed
+tag. Tag a commit made through the pre-commit hook `vMAJOR.MINOR.PATCH`, push it and the
+tag, and run `python3 core/scripts/release.py` from the Instrument repo's root. It
+checks the tag, the tree and the hardware report, builds `release` (and each
+`release_<name>`), and asks before publishing. Core's [README](README.md#releasing)
+has the details.

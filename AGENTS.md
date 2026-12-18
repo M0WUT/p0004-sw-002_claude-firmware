@@ -14,6 +14,10 @@ Subagents can't ask the user: they stop and report points 1 and 2 to the agent t
 
 Whenever you need the user to decide something, show every open question in your reply. Number them in one sequence, and keep the same numbers everywhere you show them, so an answer like "4: yes" points to one question only. A question posted only on an issue or in a file still goes in the reply. Treat a question as answered only once the user has answered it; until then, its proposal is still a proposal.
 
+# Releases
+
+Releasing is always a GitHub Release made by [scripts/release.py](scripts/release.py), never just a pushed tag ([README](README.md#releasing)). Don't push a version tag without running it, and run it only when the user asks: a Release is public at once.
+
 # Hardware test docstrings
 
 Writing or changing a test in hardware_tests/: its docstring is the hardware test report's "What it checks" text, so follow the rules in the module docstring of [hardware_tests/gte_report.py](hardware_tests/gte_report.py).

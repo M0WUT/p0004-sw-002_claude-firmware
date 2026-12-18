@@ -67,16 +67,39 @@ def _git(root: Path, *args: str) -> str:
     return r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else ""
 
 
-def git_state(root: Path) -> dict:
-    """What is about to be committed, relative to the parent commit."""
-    parent = _git(root, "rev-parse", "--short=12", "HEAD") or "none (first commit)"
-    staged = subprocess.run(
-        ["git", "-C", str(root), "diff", "--cached", "--binary", "--", ".", *_EXCLUDE],
+FIRST_COMMIT = "none (first commit)"
+# git's empty tree: what a first commit's changes are relative to
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+
+def diff_hash(root: Path, *revs: str) -> str:
+    """The report's "Staged changes": a hash of git diff with revs (--cached for what
+    is staged), the report files left out. Full object ids, so that the hash of a
+    commit's changes stays the same however long git's abbreviations grow."""
+    diff = subprocess.run(
+        ["git", "-C", str(root), "diff", "--binary", "--full-index", "--no-color"]
+        + ["--no-ext-diff", "--no-textconv", *revs, "--", ".", *_EXCLUDE],
         capture_output=True,
     ).stdout
-    staged_hash = (
-        "sha256:" + hashlib.sha256(staged).hexdigest()[:16] if staged else "none"
-    )
+    return "sha256:" + hashlib.sha256(diff).hexdigest()[:16] if diff else "none"
+
+
+def commit_state(root: Path, commit: str = "HEAD") -> dict:
+    """What git_state() gave just before commit was made, if nothing was left
+    unstaged: the report of exactly that commit's code has these rows."""
+    parent = _git(root, "rev-parse", "--short=12", f"{commit}^")
+    base = f"{commit}^" if parent else EMPTY_TREE
+    return {
+        "parent": parent or FIRST_COMMIT,
+        "staged": diff_hash(root, base, commit),
+        "unstaged": "no",
+    }
+
+
+def git_state(root: Path) -> dict:
+    """What is about to be committed, relative to the parent commit."""
+    parent = _git(root, "rev-parse", "--short=12", "HEAD") or FIRST_COMMIT
+    staged_hash = diff_hash(root, "--cached")
     unstaged = bool(_git(root, "diff", "--name-only", "--", ".", *_EXCLUDE)) or bool(
         _git(root, "ls-files", "--others", "--exclude-standard", "--", ".", *_EXCLUDE)
     )

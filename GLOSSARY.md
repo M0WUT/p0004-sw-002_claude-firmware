@@ -115,7 +115,7 @@ The firmware for one Instrument: GTE Core plus that Instrument's Application Ser
 _Avoid_: application, project
 
 **Release**:
-A published version of one Instrument's **Instrument Firmware**, offered to GTEs from that Instrument's GitHub repo. It names the one IO Expander version it was tested with.
+A published version of one Instrument's **Instrument Firmware**, offered to GTEs from that Instrument's GitHub repo. It names the one IO Expander version it was tested with. Core's own Releases are of its test Application, for testing only.
 _Avoid_: build, package, OTA image
 
 **Update**:

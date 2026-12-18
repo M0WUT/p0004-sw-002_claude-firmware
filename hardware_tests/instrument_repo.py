@@ -123,16 +123,22 @@ def new_repo(path: Path, tag: str):
     git(path, "tag", tag)
 
 
-def make(top: Path, with_tests: bool = False) -> Path:
-    """The Instrument repo, in top/instrument; with_tests adds its hardware_tests/
-    (conftest.py and one test)."""
-    core = top / "core-origin"
+def copy_core(dest: Path):
+    """Copy this checkout's files to dest, as they stand: staged and unstaged changes
+    included, ignored files left out."""
     files = git(CORE, "ls-files", "-co", "--exclude-standard", "-z").split("\0")
     for name in filter(None, files):
         src = CORE / name
         if src.is_file():
-            (core / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, core / name)
+            (dest / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest / name)
+
+
+def make(top: Path, with_tests: bool = False) -> Path:
+    """The Instrument repo, in top/instrument; with_tests adds its hardware_tests/
+    (conftest.py and one test)."""
+    core = top / "core-origin"
+    copy_core(core)
     new_repo(core, CORE_TAG)
 
     inst = top / "instrument"

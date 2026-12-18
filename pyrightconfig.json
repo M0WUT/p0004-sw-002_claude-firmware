@@ -29,6 +29,13 @@
       ]
     },
     {
+      "root": "scripts",
+      "extraPaths": [
+        "scripts",
+        "hardware_tests"
+      ]
+    },
+    {
       "root": ".githooks",
       "extraPaths": [
         "hardware_tests"

@@ -9,7 +9,7 @@ Work is planned with a wayfinder map in GitHub Issues: [#1 GTE Core firmware](ht
 
 PlatformIO. There is no firmware without an Application: an Instrument's repo has Core as its `core/` git submodule and builds Core with its own Application. An Instrument's environments are `release`, which ships and is tested, and `debug_<description>` for the tests that need a debug build ([gte.ini](gte.ini)). Core's shared settings, and how an Instrument's `platformio.ini` uses them, are in [gte.ini](gte.ini). The board definition is in [boards/](boards/) and [variants/](variants/) (STM32H743VIT6, 25 MHz HSE, 480 MHz core).
 
-This repo's own environments build the test Instrument, whose Application is [hardware_tests/apps/test](hardware_tests/apps/test). It is for testing and never shipped, so every environment is `debug_<description>`; `debug_ram` keeps the config in RAM:
+This repo's own environments build the test Instrument, whose Application is [hardware_tests/apps/test](hardware_tests/apps/test). It is for testing and never shipped, so every environment is `debug_<description>`, but for `release`, which is `debug_eeprom` under the name the [release script](#releasing) builds. `debug_ram` keeps the config in RAM:
 
 ```sh
 pio run -e debug_ram -t upload
@@ -88,6 +88,18 @@ The storage tests need a microSD card and a USB stick fitted. They only add and 
 The network tests also need an isolated Ethernet link to the LCD Board, through the adapter on the rig's hub, with this PC as its DHCP server. Each rig's adapter has a NetworkManager profile and a dnsmasq service of its own ([docs/machine-setup.md](docs/machine-setup.md)). The tests bring the profile up if it's down, and skip if there's no adapter or profile. Two tests take the profile down for a while, so DHCP goes unanswered. The test Application starts with NTP off, because the bench has no internet.
 
 The web page tests drive this PC's Firefox, headless (Selenium, with the geckodriver that Firefox's snap includes). They skip if either is missing.
+
+## Releasing
+
+A Release is always a GitHub Release made by [scripts/release.py](scripts/release.py), never just a pushed tag: GTEs look for Releases, not tags. Commit through the pre-commit hook, tag the commit `vMAJOR.MINOR.PATCH`, push the commit and the tag, then, from the repo's root:
+
+```sh
+python3 scripts/release.py          # in an Instrument repo: python3 core/scripts/release.py
+```
+
+It refuses unless HEAD is exactly on that pushed tag, the tree is clean, `hardware_tests/REPORT.html` is the report of exactly that commit's code with the tests run, and the tag has no Release yet. Failed tests are listed, and releasing anyway needs the version typed. It then builds every env named `release` or `release_<name>` (one per LCD Board), checks each image's details, shows the files and the notes, and publishes once `publish` is typed: the Release is public at once. Each LCD Board gets `<instrument>_<version>_<lcd board>.bin` (an Update image, also for STLINK and DFU), a `.json` description (versions, LCD Board, size, CRC-32, SHA-256) and a `.sha256` file for `sha256sum -c`. It needs `gh`, logged in.
+
+Core's own Releases are of its test Application, for testing only, and their notes say so first. A new Core reaches users only through an Instrument's Release.
 
 ## Web pages
 
