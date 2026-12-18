@@ -24,6 +24,7 @@
 #include "gte/scpi_service.h"
 #include "gte/service_helper.h"
 #include "gte/storage_service.h"
+#include "gte/update.h"
 
 namespace gte {
 
@@ -155,6 +156,39 @@ void FactoryResetNow(ScpiCall *c) {
 
 void Reboot(ScpiCall *c) {
   if (c->ExpectParams(0)) Restart("SCPI", "SYSTem:REBoot: restarting");
+}
+
+void UpdateFile(ScpiCall *c) {
+  if (!c->ExpectParams(0)) return;
+  char path[Update::kPathSize], version[sizeof(ImageInfo::version)];
+  bool confirm = false;
+  update().Offered(path, sizeof(path), version, sizeof(version), &confirm);
+  c->PrintQuoted(path);
+  c->out()->print(",");
+  c->PrintQuoted(version);
+  c->out()->print(confirm ? ",1" : ",0");
+}
+
+void UpdateInstall(ScpiCall *c) {
+  if (c->param_count() > 2) {
+    c->ExpectParams(2);
+    return;
+  }
+  const char *path = "";
+  if (c->param_count() >= 1 && !c->StringParam(0, &path)) return;
+  bool confirmed = false;
+  if (c->param_count() == 2) {
+    const char *k = c->param(1);
+    if (c->quoted(1) ||
+        (strcasecmp(k, "CONF") != 0 && strcasecmp(k, "CONFIRM") != 0)) {
+      c->Error(scpi_errors::kIllegalParameterValue, "Expected CONFirm");
+      return;
+    }
+    confirmed = true;
+  }
+  char why[96];
+  if (!update().Install(path, confirmed, why, sizeof(why)))
+    c->Error(scpi_errors::kSettingsConflict, why);
 }
 
 void Local(ScpiCall *c) {
@@ -803,6 +837,32 @@ void RegisterCoreScpiCommands(ScpiRegistry *r, ScpiService *scpi) {
    * group: System
    */
   r->Register("SYSTem:REBoot", Reboot, scpi);
+
+  /** @scpi
+   * command: SYSTem:UPDate:FILE
+   * form: query
+   * brief: The Update offered from a USB stick or SD card, if any.
+   * details: GTE reads the image details of every .bin file in the root folder of the USB stick and the SD card, and offers the newest one for this LCD Board and Instrument (but not the version last rolled back). The third field is 1 if that version isn't higher than the one running, so installing it needs CONFirm.
+   * response: "<path>","<version>",<0|1> e.g. "USB:/gte-v1.2.0.bin","v1.2.0",0; "","",0 when none is offered
+   * group: System
+   * example: SYST:UPD:FILE? | "USB:/gte-v1.2.0.bin","v1.2.0",0 | The USB stick holds v1.2.0, newer than the firmware running.
+   */
+  r->Register("SYSTem:UPDate:FILE?", UpdateFile, scpi);
+
+  /** @scpi
+   * command: SYSTem:UPDate:INSTall
+   * form: event
+   * syntax: SYSTem:UPDate:INSTall ["<path>"][,CONFirm]
+   * brief: Install an Update from a file on the USB stick or SD card, then restart into its Trial.
+   * param: path | string | "SD:/<file>" or "USB:/<file>" in the root folder; "" or none for the file SYSTem:UPDate:FILE? offers
+   * param: CONFirm | keyword | the second confirmation, needed for a version that isn't higher than the one running, as a Factory Reset may be needed
+   * details: The checks come first: refused (-221, with why) while Application Logging is on, a Pending Operation is running, a Trial is running or the Volume's PC Access is on, and for a file that isn't a GTE image, is for another LCD Board or Instrument, or is too big for a flash bank. GTE then copies the file into its spare flash bank while carrying on as normal (CORE's updateState shows the percentage) and checks its CRC-32: a bad one is refused with -200. If Application Logging or a Pending Operation started meanwhile, the restart waits (updateState "Held: ..."), and once it is free GTE asks again on the LCD; this command with no path then installs it. GTE then swaps flash banks and restarts into the new firmware's 60 s Trial, in which nothing is saved to config storage. A Fatal Error, a watchdog reset or a third restart during the Trial rolls back to the old firmware, with Warning 109.
+   * errors: -221, -200, -224
+   * group: System
+   * example: SYST:UPD:INST | Installs the file offered.
+   * example: SYST:UPD:INST "USB:/gte-v1.1.0.bin",CONF | Installs an older version, confirmed.
+   */
+  r->Register("SYSTem:UPDate:INSTall", UpdateInstall, scpi);
 
   /** @scpi
    * command: SYSTem:LOCal

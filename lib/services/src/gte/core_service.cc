@@ -13,6 +13,7 @@
 #include "gte/heap.h"
 #include "gte/logging_helper.h"
 #include "gte/time_helper.h"
+#include "gte/update.h"
 
 namespace gte {
 
@@ -158,11 +159,33 @@ void CoreService::GetStatus(StatusList *list) {
   if (time().PrimaryAutoBst())
     snprintf(zone + 6, sizeof(zone) - 6, " (%s)", offset ? "BST" : "GMT");
   list->Text("primaryOffset", "Primary clock offset", zone);
+
+  char state[64];
+  update().StateText(state, sizeof(state));
+  list->Text("updateState", "Update", state);
+  char path[Update::kPathSize], version[sizeof(ImageInfo::version)];
+  bool confirm = false;
+  update().Offered(path, sizeof(path), version, sizeof(version), &confirm);
+  char offered[Update::kPathSize + sizeof(version) + 2];
+  if (path[0])
+    snprintf(offered, sizeof(offered), "%s %s", path, version);
+  else
+    snprintf(offered, sizeof(offered), "None");
+  list->Text("updateFile", "Update file", offered);
+  list->Text("rolledBackVersion", "Rolled back",
+             update().rolled_back()[0] ? update().rolled_back() : "None");
 }
+
+size_t CoreService::GetActions(ServiceAction *out, size_t max) {
+  return update().Actions(out, max);
+}
+
+bool CoreService::DoAction(const char *id) { return update().RunAction(id); }
 
 void CoreService::Tick() {
   ApplyPrimaryClock();  // also after a reset to defaults
   NoteClockChange();
+  update().Tick();  // may copy an Update for some seconds
   LogDebugf("Heartbeat: %u B heap free, %u Warnings active",
             static_cast<unsigned>(HeapFree()),
             static_cast<unsigned>(log().WarningCount()));

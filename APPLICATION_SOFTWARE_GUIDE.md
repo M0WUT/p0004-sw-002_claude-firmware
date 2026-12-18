@@ -34,7 +34,9 @@ watchdog check-ins, never blocking).
 _To write:_ subclassing `ApplicationService`
 ([application_service.h](lib/application_services/src/gte/application_service.h)):
 `instrument_name()`, `instrument_version()`, the startup order, and a minimal working
-example.
+example. `instrument_name()` must return `GTE_INSTRUMENT`, set with
+`'-D GTE_INSTRUMENT="<name>"'` in the env's build_flags: an Update image carries it,
+and GTE refuses an image for another Instrument.
 
 ## Boards
 

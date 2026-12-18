@@ -210,6 +210,7 @@ class Firmware:
     flash_total: int
     ram_used: int
     ram_total: int
+    image: Path | None = None  # the .bin file, with its image details stamped
 
 
 RAM_LAYOUT = REPO / "lib/helpers/src/gte/ram_layout.h"
@@ -274,6 +275,8 @@ def build(env: str) -> Firmware:
         bdir = REPO / ".pio/build" / env
         elf = Path(_elf_dir.name) / f"{env}.elf"
         shutil.copy(bdir / "firmware.elf", elf)
+        image = Path(_elf_dir.name) / f"{env}.bin"
+        shutil.copy(bdir / "firmware.bin", image)
         header = (bdir / "generated/version.h").read_text()
     ram = re.search(r"RAM:.*used (\d+) bytes from (\d+) bytes", out)
     flash = re.search(r"Flash:.*used (\d+) bytes from (\d+) bytes", out)
@@ -290,6 +293,7 @@ def build(env: str) -> Firmware:
         int(flash.group(2)),
         int(ram.group(1)),
         int(ram.group(2)),
+        image,
     )
 
 

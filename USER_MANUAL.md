@@ -16,5 +16,6 @@ SCPI and Home Assistant, and keeping its firmware up to date. Terms are as in
 To be written with [#96](https://github.com/M0WUT/p0004-sw-002_claude-firmware/issues/96).
 For when GTE can't install an Update from GitHub by itself (for example when the
 certificate check fails): downloading the Release on a PC from its GitHub page, then
-uploading it on the web page, or loading it over USB with the STM32's built-in DFU
-bootloader.
+putting its `.bin` file in the root folder of a USB stick or SD card: GTE offers it on
+the LCD (or `SYSTem:UPDate:INSTall` installs it) and runs it on Trial, rolling back with
+Warning 109 if it fails ([#94](https://github.com/M0WUT/p0004-sw-002_claude-firmware/issues/94)).

@@ -21,7 +21,7 @@ class BoardsApp : public gte::ApplicationService {
  public:
   BoardsApp() : ApplicationService(gte::ServiceId::kApplicationTest) {}
   const char *DisplayName() const override { return "Test Application"; }
-  const char *instrument_name() const override { return TEST_NAME; }
+  const char *instrument_name() const override { return GTE_INSTRUMENT; }
   const char *instrument_version() const override { return "1.0-test"; }
 
 #ifdef TEST_NEEDS_IO_BOARD

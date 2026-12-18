@@ -20,6 +20,7 @@
 #include "gte/soft_keys.h"
 #include "gte/storage_service.h"
 #include "gte/tft.h"
+#include "gte/update.h"
 
 // The Icon Window's glyphs (icon_font_12.c, made by scripts/icon_font.py)
 LV_FONT_DECLARE(gte_icon_font_12)
@@ -1212,6 +1213,30 @@ void UiService::PollRemote() {
   dirty_ = true;
 }
 
+// An Update's question pops up as CORE's action would ask it, when nothing else
+// is open (issue #94).
+void UiService::PollUpdate() {
+  const uint32_t seq = update().prompt_seq();
+  BaseService *core = services().Get(ServiceId::kCore);
+  // An Update pop-up still open is out of date once the Update moves on.
+  const bool stale = dialog_ == UiDialog::kConfirm && core &&
+                     confirming_service_ == core &&
+                     Update::IsUpdateAction(confirming_.id);
+  if (seq == update_prompt_seq_ || remote_ || active_ ||
+      (dialog_ != UiDialog::kNone && !stale) || mode_ != UiMode::kBrowse)
+    return;
+  update_prompt_seq_ = seq;
+  ServiceAction a;
+  if (!core || !update().Prompt(&a)) {
+    if (stale) ShowDialog(UiDialog::kNone, "", "");
+    return;
+  }
+  confirming_ = a;
+  confirming_service_ = core;
+  ShowDialog(UiDialog::kConfirm, a.label, a.warning);
+  LogAction("update");
+}
+
 // The progress overlay: up for as long as any Pending Operation runs.
 void UiService::PollProgress() {
   PendingOperations::Info ops[PendingOperations::kSlots];
@@ -1325,6 +1350,7 @@ void UiService::Poll() {
   Popups(now);
   PollProgress();
   PollRemote();
+  PollUpdate();
   Keys(now);
   if (app_page() && legend_visible_ && !active_ && dialog_ == UiDialog::kNone &&
       !remote_ && now - last_key_ms_ >= kLegendHideMs) {

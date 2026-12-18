@@ -6,7 +6,9 @@ ldscript.ld) come straight from the framework package, which is pinned by the
 platform version in platformio.ini, so there are no copies to keep in step:
 - the framework's variant folder goes on the include path, so the board variant's
   one-line wrappers can #include its sources and headers;
-- the board uses the framework's linker script for that folder.
+- the board uses the framework's linker script for that folder, as a copy in the build
+  directory with one section added: the image details at 0x400 (issue #94,
+  lib/helpers/src/gte/image_info.h), between the vector table and the code.
 """
 
 from pathlib import Path
@@ -35,7 +37,29 @@ def shell_safe(path: Path) -> str:
 
 
 env.Append(CPPPATH=[shell_safe(generic)])
+IMAGE_INFO = """
+  /* The image details (issue #94), at a fixed place: 0x400 into the image */
+  .gte_image_info ORIGIN(FLASH) + 0x400 :
+  {
+    KEEP(*(.gte_image_info))
+  } >FLASH
+  ASSERT(ADDR(.isr_vector) + SIZEOF(.isr_vector) <= ORIGIN(FLASH) + 0x400,
+         "the vector table overlaps the image details")
+"""
+VECTORS_END = (
+    "    KEEP(*(.isr_vector)) /* Startup code */\n    . = ALIGN(4);\n  } >FLASH\n"
+)
+
+original = (generic / "ldscript.ld").read_text()
+if original.count(VECTORS_END) != 1:
+    raise SystemExit("framework_variant.py: the framework's .isr_vector has changed")
+script = Path(env.subst("$BUILD_DIR")) / "ldscript.ld"
+script.parent.mkdir(parents=True, exist_ok=True)
+patched = original.replace(VECTORS_END, VECTORS_END + IMAGE_INFO)
+if not script.is_file() or script.read_text() != patched:
+    script.write_text(patched)
+
 # Setting build.ldscript stops the framework adding the board variant's own
 # (absent) linker script; LDSCRIPT_PATH is what the link actually uses.
-env.BoardConfig().update("build.ldscript", str(generic / "ldscript.ld"))
-env.Replace(LDSCRIPT_PATH=shell_safe(generic / "ldscript.ld"))
+env.BoardConfig().update("build.ldscript", str(script))
+env.Replace(LDSCRIPT_PATH=shell_safe(script))

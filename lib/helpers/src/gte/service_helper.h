@@ -23,6 +23,8 @@ class ServiceHelper {
   size_t count() const { return count_; }
   BaseService *At(size_t i) { return services_[i]; }
   BaseService *ForTask(void *task);
+  // Every Service's task has started (the Trial, issue #94).
+  bool AllStarted() const { return count_ && started_ >= count_; }
 
   void SetRestartRequired() { restart_required_ = true; }
   bool restart_required() const { return restart_required_; }
@@ -32,6 +34,7 @@ class ServiceHelper {
   BaseService *services_[kMaxServices] = {};
   size_t count_ = 0;
   bool restart_required_ = false;
+  volatile size_t started_ = 0;
 };
 
 }  // namespace gte

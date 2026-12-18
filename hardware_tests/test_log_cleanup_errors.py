@@ -76,7 +76,8 @@ def test_cleanup_error_warns(logging, uart, error, count, text):
     assert (SD_NO_ROOM, f"SD card has too little room to log: {text}") in (
         logs.s.errors()
     )
-    assert uart.lines_matching(f"SD card: making room stopped: {text}")
+    # The UART is slower than SCPI: the line may still be on its way.
+    uart.wait_for(f"SD card: making room stopped: {text}", 5)
     left = len(v.listing("GTE/0001"))
     time.sleep(3)
     assert len(v.listing("GTE/0001")) == left, "still deleting"

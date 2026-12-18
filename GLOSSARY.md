@@ -21,11 +21,11 @@ The board that the LCD Board connects to and draws power from (P0004-PCB-002 is 
 _Avoid_: baseboard, power board
 
 **IO Board model**:
-One of a small number of IO Board designs, identified by a model number in its Board Identity. Each model has its own IO Expander register map and its own IO Expander firmware.
+One of a small number of IO Board designs, identified by a model number in its Board Identity. Models differ in what is fitted (power sources, fans), but share one IO Expander register map and one set of IO Expander versions.
 _Avoid_: IO Board revision, IO Board type
 
 **IO Expander**:
-The microcontroller on an IO Board (an STM32F030 on P0004-PCB-002) that presents that board's fixed functions (power-source status, Source LEDs, fans) to the LCD Board over I2C. Every IO Board model has one with the same style of interface, but each model has its own register map. It offers no general-purpose IO: an Instrument that needs IO has it on its Instrument Board.
+The microcontroller on an IO Board (an STM32F030 on P0004-PCB-002) that presents that board's fixed functions (power-source status, Source LEDs, fans) to the LCD Board over I2C. Every IO Board model has one, all with the same register map, so a given version behaves the same on any of them. It offers no general-purpose IO: an Instrument that needs IO has it on its Instrument Board.
 _Avoid_: coprocessor, slave MCU, GPIO expander
 
 **Valid source**:
@@ -113,6 +113,26 @@ _Avoid_: generic firmware, base firmware, framework
 **Instrument Firmware**:
 The firmware for one Instrument: GTE Core plus that Instrument's Application Service, any other Services it adds, and its Instrument Board definitions.
 _Avoid_: application, project
+
+**Release**:
+A published version of one Instrument's **Instrument Firmware**, offered to GTEs from that Instrument's GitHub repo. It names the one IO Expander version it was tested with.
+_Avoid_: build, package, OTA image
+
+**Update**:
+Replacing the **Instrument Firmware** a GTE is running with another **Release**, and bringing the **IO Expander** to the version that Release names.
+_Avoid_: upgrade, OTA, flashing (that is over an STLINK, or the ROM's USB DFU bootloader on LCD Board v2, and has no Trial)
+
+**Trial**:
+The first 60 s of an **Update**'s new firmware, in which it must show that it is healthy before it is kept. No config is saved until it passes.
+_Avoid_: probation, test boot, confirmation period
+
+**Rollback**:
+GTE returning by itself to the firmware it ran before, because the new one failed its **Trial**. Flashing an older **Release** is not a Rollback.
+_Avoid_: downgrade, revert, recovery
+
+**Protocol version**:
+The number of the IO Expander register map, and the first number of every IO Expander version. Any change to the map raises it, additions included, and GTE works only with an **IO Expander** that has exactly the one it expects.
+_Avoid_: register map version, interface version
 
 **Service**:
 A firmware module responsible for exactly one element of the system. A Service may or may not own hardware, and has Config Parameters and Status Values.

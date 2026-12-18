@@ -93,8 +93,9 @@ class Volume {
   FileError Read(const File &file, void *data, size_t size, size_t *got);
   FileError Write(const File &file, const void *data, size_t size);
   FileError Flush(const File &file);
-  FileError Close(const File &file);   // the file is closed whatever it returns
-  FileError Remove(const char *path);  // a file or an empty directory
+  FileError Close(const File &file);  // the file is closed whatever it returns
+  // A file or an empty directory; refused if it stays open for 0.5 s.
+  FileError Remove(const char *path);
   FileError MakeDirectory(const char *path);
   FileError Size(const File &file, uint64_t *bytes);
   // A directory and everything in it: the space it takes up, or removing it.
@@ -175,6 +176,7 @@ class Volume {
   void KeepWarning(const ErrorCode &code, const char *text);
   bool PcQuiet(uint32_t limit_ms) const;
   FileError Enter(Guard *guard);
+  bool IsOpen(const char *full) const;  // the lock held
   void Mount();
   void Unmount();
   void GiveToPc();

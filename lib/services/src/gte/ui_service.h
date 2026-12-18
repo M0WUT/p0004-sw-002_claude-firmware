@@ -65,6 +65,12 @@
 // A Service's actions (Format, issue #47) are rows after its values. Choosing
 // one asks first (hold Yes 3 s).
 //
+// Updates (issue #94): when an Update asks something (a newer image found on a
+// stick or card, the second confirmation for an older one, or "install now"
+// after a held restart), the same confirmation pops up over whatever page is
+// showing, once nothing else is open and the Instrument is in local operation.
+// Yes runs CORE's action; No leaves it on CORE's page.
+//
 // The progress overlay (issue #72): while any Pending Operation runs, whoever
 // started it, a modal overlay covers the page with one line for each: its
 // name and its percentage (one alone has a bar). Soft Key 3 is Abort (hold
@@ -236,6 +242,7 @@ class UiService : public BaseService {
   void Icons();
   void PollProgress();
   void PollRemote();
+  void PollUpdate();
   void ShowDialog(UiDialog dialog, const char *title, const char *text);
   void PublishState();
   const Page &page() const { return pages_[current_]; }
@@ -263,6 +270,7 @@ class UiService : public BaseService {
   ServiceAction confirming_;
   BaseService *confirming_service_ = nullptr;
   int dialog_percent_ = -1;
+  uint32_t update_prompt_seq_ = 0;   // the Update's last question shown
   bool progress_abortable_ = false;  // the overlay's operations
   bool progress_formatting_ = false;
   char status_text_[96] = {};

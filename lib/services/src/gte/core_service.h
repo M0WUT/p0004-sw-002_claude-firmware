@@ -4,7 +4,9 @@
 // the devices found on each I2C bus and the free heap (issue #77), and counts
 // power-ons (issue #45). It holds the Primary clock's Config Parameters, the
 // time zone of everything GTE shows or records, and reports the time source
-// (issue #88).
+// (issue #88). It runs Updates from a USB stick or SD card (issue #94,
+// update.h): their state, the file offered and the version last rolled back
+// are Status Values, and installing is an action on its page.
 #pragma once
 #include "generated/version.h"
 #include "gte/base_service.h"
@@ -26,6 +28,8 @@ class CoreService : public BaseService {
                            size_t reason_size) override;
   void OnConfigChanged(const char *id) override;
   void GetStatus(StatusList *list) override;
+  size_t GetActions(ServiceAction *out, size_t max) override;
+  bool DoAction(const char *id) override;
   ConfigBlock GetConfigBlock() override {
     return {&config_, sizeof(config_), 1};
   }

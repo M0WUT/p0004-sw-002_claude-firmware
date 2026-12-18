@@ -45,6 +45,12 @@ void SetFatalTone(FatalTone tone);
 using RestartCheck = bool (*)(char *reason, size_t reason_size);
 void SetRestartCheck(uint16_t code, RestartCheck check);
 
+// During an Update's Trial (issue #94): called once the Fatal Error has been
+// on screen for `after_ms`, with interrupts masked, to roll back. It doesn't
+// return. nullptr: none (the Fatal Error stays until a restart).
+using FatalRollback = void (*)(uint16_t code);
+void SetFatalRollback(FatalRollback rollback, uint32_t after_ms);
+
 [[noreturn]] void Fatal(const char *source, const ErrorCode &code,
                         const char *supplementary = nullptr);
 

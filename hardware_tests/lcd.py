@@ -116,7 +116,7 @@ ICON_WINDOW = (150, 0, 320, 20)  # x0, y0, x1, y1 (exclusive)
 ICON_SLOT_WIDTHS = (26, 16, 16, 16, 24, 16, 16, 16, 24)
 REMOTE_ICON, LOGGING_ICON, PC_ICON, ETHERNET_ICON, CLOCK_ICON = range(5)
 SD_ICON, USB_ICON, TEMPERATURE_ICON, WARNINGS_ICON = range(5, 9)
-ICONS_OFFSET, ICON_SIZE = 3740, 12
+ICONS_OFFSET, ICON_SIZE = 3932, 12
 TITLE_WIDTH = 142  # Core's page titles, from x = 6
 GREEN = 0x4CAF50  # LV_PALETTE_GREEN: a Volume the PC has
 
@@ -204,16 +204,16 @@ class UiState:
         magic = u[0]
         assert magic == STATE_MAGIC, f"no UI state block (magic {magic:#x})"
         boot_count = u[27]
-        rows_n = min(u[11], 24)
-        boot_ms = struct.unpack_from("<24I", b, 2732)
-        popup_count = struct.unpack_from("<I", b, 3020)[0]
+        rows_n = min(u[11], 28)
+        boot_ms = struct.unpack_from("<24I", b, 2924)
+        popup_count = struct.unpack_from("<I", b, 3212)[0]
         popup_log = [
-            struct.unpack_from("<3I", b, 3024 + 12 * i)
+            struct.unpack_from("<3I", b, 3216 + 12 * i)
             for i in range(min(popup_count, 16))
         ]
-        action_count = struct.unpack_from("<I", b, 3216)[0]
-        actions = [_text(b, 3220, 16, i) for i in range(min(action_count, 16))]
-        extra = struct.unpack_from("<4I", b, 3476)
+        action_count = struct.unpack_from("<I", b, 3408)[0]
+        actions = [_text(b, 3412, 16, i) for i in range(min(action_count, 16))]
+        extra = struct.unpack_from("<4I", b, 3668)
         return UiState(
             raw=b,
             seq=u[1],
@@ -249,7 +249,7 @@ class UiState:
             backlight_percent=extra[2],
             dialog=u[30],
             dialog_percent=extra[3],
-            dialog_text=_text(b, 3492, 64),
+            dialog_text=_text(b, 3684, 64),
             title=_cstr(b[124:156]),
             status_text=_cstr(b[156:252]),
             legend=[_text(b, 252, 16, i) for i in range(4)],
@@ -258,16 +258,16 @@ class UiState:
             version=_cstr(b[572:620]),
             rows=[_text(b, 620, 48, i) for i in range(rows_n)],
             boot_lines=[
-                (boot_ms[i], _text(b, 1772, 40, i)) for i in range(min(boot_count, 24))
+                (boot_ms[i], _text(b, 1964, 40, i)) for i in range(min(boot_count, 24))
             ],
-            fatal=[_text(b, 2828, 64, i) for i in range(3)],
+            fatal=[_text(b, 3020, 64, i) for i in range(3)],
             popup_log=popup_log,
             actions=actions,
-            edit_kind=struct.unpack_from("<I", b, 3556)[0],
-            edit_cursor=struct.unpack_from("<I", b, 3560)[0],
-            edit_id=_text(b, 3564, 32),
-            edit_text=_text(b, 3596, 48),
-            dialog_message=_text(b, 3644, 96),
+            edit_kind=struct.unpack_from("<I", b, 3748)[0],
+            edit_cursor=struct.unpack_from("<I", b, 3752)[0],
+            edit_id=_text(b, 3756, 32),
+            edit_text=_text(b, 3788, 48),
+            dialog_message=_text(b, 3836, 96),
             icons=[Icon.parse(b, ICONS_OFFSET + ICON_SIZE * i) for i in range(9)],
         )
 

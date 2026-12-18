@@ -28,6 +28,7 @@ constexpr uint32_t kPcQuietMs = 2000;     // the PC has stopped writing
 constexpr uint32_t kPcReleaseMs = 30000;  // however long it goes on
 constexpr uint32_t kRemovalMs = 400;  // an I/O error may be a removal starting
 constexpr uint32_t kLockMs = 20000;
+constexpr uint32_t kRemoveWaitMs = 500;      // for a file open only briefly
 constexpr uint32_t kLockCheckinMs = 100;     // to the watchdog, while waiting
 constexpr uint32_t kTaskDeadlineMs = 10000;  // starting a card up can be slow
 constexpr int kMaxIoFailures = 3;
@@ -935,16 +936,32 @@ FileError Volume::Close(const File &file) {
   return mounted_ ? Result(f_close(&s->fil)) : FileError::kClosed;
 }
 
+bool Volume::IsOpen(const char *full) const {
+  for (const Slot &s : slots_)
+    if (s.generation && !strcasecmp(s.path, full)) return true;
+  return false;
+}
+
 FileError Volume::Remove(const char *path) {
   char full[kMaxPath];
-  Guard guard;
   FileError e = MakePath(path, full);
-  if (e == FileError::kOk) e = Enter(&guard);
   if (e != FileError::kOk) return e;
-  for (Slot &s : slots_)
-    if (s.generation && !strcasecmp(s.path, full)) return FileError::kRefused;
-  space_dirty_ = true;
-  return Result(f_unlink(full));
+  // A file open only briefly (CORE reading an Update's image details, issue
+  // #94) is waited for; one still open after kRemoveWaitMs is refused.
+  const uint32_t start = millis();
+  for (;;) {
+    {
+      Guard guard;
+      e = Enter(&guard);
+      if (e != FileError::kOk) return e;
+      if (!IsOpen(full)) {
+        space_dirty_ = true;
+        return Result(f_unlink(full));
+      }
+      if (millis() - start >= kRemoveWaitMs) return FileError::kRefused;
+    }  // the lock let go, so the file's reader can finish
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
 }
 
 FileError Volume::MakeDirectory(const char *path) {

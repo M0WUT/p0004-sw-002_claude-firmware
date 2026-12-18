@@ -33,6 +33,7 @@
 #include "gte/config_storage.h"
 #include "gte/display_service.h"
 #include "gte/fatal.h"
+#include "gte/flash_bank.h"
 #include "gte/gte.h"
 #include "gte/i2c_bus.h"
 #include "gte/logging_helper.h"
@@ -282,10 +283,14 @@ void GteTestBeforeConfig() {
   gte::ConfigStorage &s = gte::storage();
   const uint16_t action = v & 0xFFFF;
   switch (action) {
-    case 1:
+    case 1: {
       s.Format();
       s.ClearRecord();
+      uint8_t none[gte::ConfigStorage::kUpdateRecordSize];
+      memset(none, 0xFF, sizeof(none));
+      s.WriteUpdateRecord(none);  // no Update or Rollback (issue #94)
       break;
+    }
     case 2: {
       const uint8_t blank[3] = {0xFF, 0xFF, 0xFF};
       s.Poke(0, blank, sizeof(blank));
@@ -311,6 +316,13 @@ void GteTestBeforeConfig() {
   log().Log("TEST", gte::LogLevel::kInfo, 0,
             action == 1 ? "Config action: fresh" : "Config action: damage");
 }
+
+// A hang in Initialise(), before the usual watchdog starts (issue #94): while
+// pytest has "HANG" here, the test Application hangs once there, but only when
+// it runs from the swapped bank, which is where an Update's new image runs.
+static volatile uint32_t *const kHangAddr =
+    reinterpret_cast<volatile uint32_t *>(0x2001FFE4);
+constexpr uint32_t kHang = 0x474E4148;  // "HANG"
 
 // Silent test runs (issue #82): while pytest has "QUIE" here, every Buzzer
 // parameter that isn't OFF is switched OFF (and saved) as soon as the UI
@@ -516,7 +528,7 @@ class TestApp : public ApplicationService {
     pages->Add(&g_page_b);
   }
 
-  const char *instrument_name() const override { return "GTE Test"; }
+  const char *instrument_name() const override { return GTE_INSTRUMENT; }
   const char *instrument_version() const override { return "1.0-test"; }
 
   void RegisterScpiCommands(gte::ScpiRegistry *r) override;
@@ -538,6 +550,12 @@ class TestApp : public ApplicationService {
     gte::SetRestartCheck(kTestFatalBlockable.code, RestartAllowed);
     g_scenario = TakeScenario();
     LogInfof("Test scenario %u", g_scenario);
+    if (*kHangAddr == kHang && gte::flash_bank::Swapped()) {
+      *kHangAddr = 0;
+      LogInfo("Hanging in Initialise on purpose");
+      for (;;) {
+      }
+    }
     if (g_scenario == kNoMedia) {
       gte::storage_service().sd_card().SetSlotEmpty(true);
       gte::usb_host().SetVbus(false);

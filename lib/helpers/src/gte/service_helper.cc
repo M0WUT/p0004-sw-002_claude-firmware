@@ -57,6 +57,9 @@ void ServiceHelper::TaskMain(void *arg) {
   BaseService *s = static_cast<BaseService *>(arg);
   const TickType_t period = pdMS_TO_TICKS(s->task_settings().tick_period_ms);
   TickType_t last = xTaskGetTickCount();
+  taskENTER_CRITICAL();
+  services().started_ = services().started_ + 1;
+  taskEXIT_CRITICAL();
   for (;;) {
     s->RunTick();
     watchdog().Checkin(s->watchdog_id);

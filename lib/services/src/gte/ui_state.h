@@ -48,7 +48,7 @@ enum class UiDialog : uint32_t {
   kRestart = 4,  // saved, applies after a restart: Restart now or Later (#51)
 };
 
-constexpr size_t kUiRows = 24;
+constexpr size_t kUiRows = 28;
 constexpr size_t kUiBootLines = 24;
 constexpr size_t kUiPopupLog = 16;
 constexpr size_t kUiActionLog = 16;
@@ -117,41 +117,41 @@ struct UiState {
   char popup[3][64];                    // 380
   char version[48];                     // 572
   char rows[kUiRows][48];               // 620: "label\tvalue"
-  char boot_lines[kUiBootLines][40];    // 1772
-  uint32_t boot_line_ms[kUiBootLines];  // 2732
-  char fatal[3][64];                    // 2828
-  uint32_t popup_log_count;             // 3020
-  UiPopupLog popup_log[kUiPopupLog];    // 3024
-  uint32_t action_count;                // 3216
-  char actions[kUiActionLog][16];       // 3220
-  uint32_t full_frames;                 // 3476
+  char boot_lines[kUiBootLines][40];    // 1964
+  uint32_t boot_line_ms[kUiBootLines];  // 2924
+  char fatal[3][64];                    // 3020
+  uint32_t popup_log_count;             // 3212
+  UiPopupLog popup_log[kUiPopupLog];    // 3216
+  uint32_t action_count;                // 3408
+  char actions[kUiActionLog][16];       // 3412
+  uint32_t full_frames;                 // 3668
   uint32_t rows_changed_ms;
   uint32_t backlight_percent;
   uint32_t dialog_percent;
-  char dialog_text[64];  // 3492: the dialog's title
-  UiEditor edit_kind;    // 3556
+  char dialog_text[64];  // 3684: the dialog's title
+  UiEditor edit_kind;    // 3748
   uint32_t edit_cursor;  // the text editor's character (= length: past the end)
-  char edit_id[32];      // 3564: the Config Parameter's id
-  char edit_text[48];    // 3596: the value being edited, as Save would send it
-  char dialog_message[96];  // 3644: the dialog's text
-  UiIcon icons[kUiIcons];   // 3740: the Icon Window's slots (issue #71)
+  char edit_id[32];      // 3756: the Config Parameter's id
+  char edit_text[48];    // 3788: the value being edited, as Save would send it
+  char dialog_message[96];  // 3836: the dialog's text
+  UiIcon icons[kUiIcons];   // 3932: the Icon Window's slots (issue #71)
 };
 
 constexpr uint32_t kUiStateMagic = 0x49555447;  // "GTUI"
 constexpr uintptr_t kUiStateAddr = ram::kUiState.address();
 static_assert(offsetof(UiState, title) == 124, "lcd.py layout");
 static_assert(offsetof(UiState, rows) == 620, "lcd.py layout");
-static_assert(offsetof(UiState, boot_line_ms) == 2732, "lcd.py layout");
-static_assert(offsetof(UiState, fatal) == 2828, "lcd.py layout");
-static_assert(offsetof(UiState, popup_log_count) == 3020, "lcd.py layout");
-static_assert(offsetof(UiState, popup_log) == 3024, "lcd.py layout");
-static_assert(offsetof(UiState, action_count) == 3216, "lcd.py layout");
-static_assert(offsetof(UiState, actions) == 3220, "lcd.py layout");
-static_assert(offsetof(UiState, full_frames) == 3476, "lcd.py layout");
-static_assert(offsetof(UiState, dialog_text) == 3492, "lcd.py layout");
-static_assert(offsetof(UiState, edit_kind) == 3556, "lcd.py layout");
-static_assert(offsetof(UiState, dialog_message) == 3644, "lcd.py layout");
-static_assert(offsetof(UiState, icons) == 3740 && sizeof(UiIcon) == 12,
+static_assert(offsetof(UiState, boot_line_ms) == 2924, "lcd.py layout");
+static_assert(offsetof(UiState, fatal) == 3020, "lcd.py layout");
+static_assert(offsetof(UiState, popup_log_count) == 3212, "lcd.py layout");
+static_assert(offsetof(UiState, popup_log) == 3216, "lcd.py layout");
+static_assert(offsetof(UiState, action_count) == 3408, "lcd.py layout");
+static_assert(offsetof(UiState, actions) == 3412, "lcd.py layout");
+static_assert(offsetof(UiState, full_frames) == 3668, "lcd.py layout");
+static_assert(offsetof(UiState, dialog_text) == 3684, "lcd.py layout");
+static_assert(offsetof(UiState, edit_kind) == 3748, "lcd.py layout");
+static_assert(offsetof(UiState, dialog_message) == 3836, "lcd.py layout");
+static_assert(offsetof(UiState, icons) == 3932 && sizeof(UiIcon) == 12,
               "lcd.py layout");
 static_assert(sizeof(UiState) <= ram::kUiState.size,
               "lcd.py reads 0x1000 bytes");

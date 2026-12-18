@@ -14,7 +14,12 @@
 //
 // The config area is 0x0000-0x5FBF; the page at 0x5FC0 holds the last Fatal
 // Error / watchdog record. Both stay below 0x6000, clear of the chip's factory
-// area (ID, EUI-48 MAC).
+// area (ID, EUI-48 MAC). The page at 0x6040 is the Update record (issue #94,
+// update.h), which isn't part of the RAM copy.
+//
+// During an Update's Trial (issue #94), changes to the config area go to the
+// RAM copy only (HoldWrites), so that a Rollback finds the old firmware's
+// config as it was. SaveHeld() writes them once the Trial passes.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -46,6 +51,8 @@ class ConfigStorage {
   static constexpr uint16_t kRecordAddr = 0x5FC0;
   static constexpr uint16_t kRecordSize = 64;
   static constexpr uint16_t kImageSize = kRecordAddr + kRecordSize;
+  static constexpr uint16_t kUpdateRecordAddr = 0x6040;
+  static constexpr uint16_t kUpdateRecordSize = 64;
 
   void Begin(I2CBus *bus);  // finds the chip (Fatal Error if absent) and loads
                             // the copy
@@ -63,6 +70,18 @@ class ConfigStorage {
   uint16_t BlockAddress(uint8_t id) const;
   void Poke(uint16_t addr, const uint8_t *data, size_t len);
 
+  // The Trial (issue #94): from HoldWrites() on, config changes stay in the
+  // RAM copy; SaveHeld() writes every one of them and stops holding.
+  void HoldWrites();
+  bool holding() const { return holding_; }
+  void SaveHeld();
+
+  // The Update record page, raw (64 bytes). Under DEBUG_EEPROM it's in RAM.
+  bool ReadUpdateRecord(uint8_t *page);
+  void WriteUpdateRecord(const uint8_t *page);
+  // Fatal loop only (interrupts masked).
+  void WriteUpdateRecordPolled(const uint8_t *page);
+
   bool ReadRecord(ResetRecord *r);
   void ClearRecord();
   void WriteRecord(RecordKind kind, uint16_t code, const char *source,
@@ -79,6 +98,9 @@ class ConfigStorage {
   void Unlock();
   void *mutex_ = nullptr;
   bool chip_ = false;
+  volatile bool holding_ = false;
+  // The config area's 64-byte pages changed while holding.
+  uint8_t held_pages_[(kAreaSize / 64 + 7) / 8] = {};
 };
 
 }  // namespace gte

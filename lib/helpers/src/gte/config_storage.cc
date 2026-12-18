@@ -126,9 +126,15 @@ void ConfigStorage::Put(uint16_t addr, const uint8_t *src, size_t len) {
     }
     size_t j = i;
     while (j < len && g_img[addr + j] != src[j]) j++;
-    if (chip_ &&
-        !g_chip->WriteMemory(static_cast<uint16_t>(addr + i), src + i, j - i))
+    if (holding_ && addr + i < kAreaSize) {
+      // The Trial: only the copy changes (a run never crosses kAreaSize:
+      // nothing writes the config area and the record page at once).
+      for (size_t a = addr + i; a < addr + j; a += 64 - a % 64)
+        held_pages_[a / 64 / 8] |= static_cast<uint8_t>(1u << (a / 64 % 8));
+    } else if (chip_ && !g_chip->WriteMemory(static_cast<uint16_t>(addr + i),
+                                             src + i, j - i)) {
       Fatal("ConfigStorage", errors::kI2cWriteFailed, "config EEPROM");
+    }
     memcpy(g_img + addr + i, src + i, j - i);
     i = j;
   }
@@ -205,6 +211,62 @@ void ConfigStorage::Poke(uint16_t addr, const uint8_t *data, size_t len) {
   Lock();
   Put(addr, data, len);
   Unlock();
+}
+
+void ConfigStorage::HoldWrites() {
+  Lock();
+  holding_ = true;
+  Unlock();
+}
+
+void ConfigStorage::SaveHeld() {
+  Lock();
+  if (holding_ && chip_) {
+    for (uint16_t page = 0; page < kAreaSize / 64; page++) {
+      if (!(held_pages_[page / 8] & (1u << (page % 8)))) continue;
+      const uint16_t addr = static_cast<uint16_t>(page * 64);
+      if (!g_chip->WriteMemory(addr, g_img + addr, 64))
+        Fatal("ConfigStorage", errors::kI2cWriteFailed, "config EEPROM");
+    }
+  }
+  memset(held_pages_, 0, sizeof(held_pages_));
+  holding_ = false;
+  Unlock();
+}
+
+namespace {
+uint8_t g_update_record[ConfigStorage::kUpdateRecordSize];  // DEBUG_EEPROM
+}
+
+bool ConfigStorage::ReadUpdateRecord(uint8_t *page) {
+  if (!chip_) {
+    memcpy(page, g_update_record, kUpdateRecordSize);
+    return true;
+  }
+  Lock();
+  const bool ok =
+      g_chip->ReadMemory(kUpdateRecordAddr, page, kUpdateRecordSize);
+  Unlock();
+  return ok;
+}
+
+void ConfigStorage::WriteUpdateRecord(const uint8_t *page) {
+  if (!chip_) {
+    memcpy(g_update_record, page, kUpdateRecordSize);
+    return;
+  }
+  Lock();
+  if (!g_chip->WriteMemory(kUpdateRecordAddr, page, kUpdateRecordSize))
+    Fatal("ConfigStorage", errors::kI2cWriteFailed, "Update record");
+  Unlock();
+}
+
+void ConfigStorage::WriteUpdateRecordPolled(const uint8_t *page) {
+  if (chip_)
+    Eeprom24AA256UID::PolledWritePage(kUpdateRecordAddr, page,
+                                      kUpdateRecordSize);
+  else
+    memcpy(g_update_record, page, kUpdateRecordSize);
 }
 
 bool ConfigStorage::ReadMac(uint8_t mac[6]) {

@@ -15,7 +15,14 @@ pytestmark = [pytest.mark.hardware, pytest.mark.scpi1]
 BLOCK = re.compile(r"/\*\*\s*@scpi\b(.*?)\*/", re.S)
 KEY = re.compile(r"^\s*\*?\s*([a-z]+):\s*(.*)$")
 # Examples that would stop or restart the device.
-DESTRUCTIVE = ("DIAG:FAT", "DIAG:HANG", "SYST:REB", "SYST:SEC", "SYST:GTE:STOR:FORM ")
+DESTRUCTIVE = (
+    "DIAG:FAT",
+    "DIAG:HANG",
+    "SYST:REB",
+    "SYST:SEC",
+    "SYST:GTE:STOR:FORM ",
+    "SYST:UPD:INST",
+)
 
 
 def blocks(paths: list[Path]) -> list[dict[str, list[str]]]:

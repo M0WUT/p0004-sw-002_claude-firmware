@@ -28,6 +28,7 @@
 #include "gte/thermal_service.h"
 #include "gte/time_helper.h"
 #include "gte/ui_service.h"
+#include "gte/update.h"
 #include "gte/usb_device_service.h"
 #include "gte/usb_host_service.h"
 #include "gte/watchdog.h"
@@ -342,6 +343,8 @@ void Start() {
   CheckFactoryReset();
   GteTestBeforeConfig();
   CheckTable();
+  // Before the reset record is read: a Rollback leaves it for the old firmware.
+  update().Boot();
   ReportLastReset();
 
   // Before registration: THERMAL's defaults come from the Boards.

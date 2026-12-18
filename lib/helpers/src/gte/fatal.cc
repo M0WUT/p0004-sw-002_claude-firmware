@@ -22,6 +22,13 @@ void SetFatalScreen(const FatalScreen &screen) { g_screen = screen; }
 static FatalTone g_tone = nullptr;
 void SetFatalTone(FatalTone tone) { g_tone = tone; }
 
+static volatile FatalRollback g_rollback = nullptr;
+static volatile uint32_t g_rollback_ms = 0;
+void SetFatalRollback(FatalRollback rollback, uint32_t after_ms) {
+  g_rollback_ms = after_ms;
+  g_rollback = rollback;
+}
+
 struct RestartCheckEntry {
   uint16_t code;
   RestartCheck check;
@@ -130,6 +137,9 @@ void Fatal(const char *source, const ErrorCode &code,
   UartPut("\r\n\x1b[31m");
   UartPut(line);
   UartPut("\x1b[0m\r\n");
+  const FatalRollback rollback = g_rollback;
+  const uint32_t rollback_ms = g_rollback_ms;
+  if (rollback) UartPut("Fatal Error during the Trial: rolling back soon\r\n");
   FatalScreen screen = g_screen;
   g_screen = {};  // a Fatal Error inside the screen code doesn't recurse
   if (screen.draw) {
@@ -174,6 +184,10 @@ void Fatal(const char *source, const ErrorCode &code,
       UartPut("\x1b[31mFATAL ");
       UartPut(line);
       UartPut("\x1b[0m\r\n");
+    }
+    if (rollback && now_ms >= rollback_ms) {
+      UartPut("Rolling back\r\n");
+      rollback(code.code);
     }
     held_ms = keys().IsDown(4) && allowed ? held_ms + elapsed : 0;
     if (held_ms >= kFatalRestartHoldMs) {

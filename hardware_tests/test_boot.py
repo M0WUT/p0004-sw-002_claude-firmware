@@ -31,13 +31,16 @@ def board_of(ini: configparser.ConfigParser, section: str) -> str | None:
 
 
 def test_build_fits(firmware):
-    """Builds the firmware and reads platformio.ini: the build fits in the 2 MiB of
-    flash and in RAM, every environment uses this board's own definition
+    """Builds the firmware and reads platformio.ini: the build fits in one 1 MiB flash
+    bank and in RAM, every environment uses this board's own definition
     (p0004_pcb_001_v1), and no third-party development board is named anywhere in the
-    build configuration."""
+    build configuration.
+
+    One bank, not the H743's 2 MiB, as an Update is copied into the spare bank
+    (issue #94)."""
     assert firmware.flash_used < firmware.flash_total
     assert firmware.ram_used < firmware.ram_total
-    assert firmware.flash_total == 2 * 1024 * 1024
+    assert firmware.flash_total == 1024 * 1024
     ini = configparser.ConfigParser()
     ini.read(REPO / "platformio.ini")
     envs = [s for s in ini.sections() if s.startswith("env:")]

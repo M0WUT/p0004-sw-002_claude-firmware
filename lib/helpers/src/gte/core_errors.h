@@ -37,6 +37,8 @@ GTE_ERROR_CODE(kDiagTestFatal, 107, kFatal,
                "Engineering test Fatal Error (DIAG:FATal)");
 GTE_ERROR_CODE(kOperationNoTeardown, 108, kFatal,
                "Pending Operation begun with no teardown");
+GTE_ERROR_CODE(kUpdateRolledBack, 109, kWarning,
+               "Update failed its Trial and was rolled back");
 static_assert(CodeBelongsTo(kTooManyWarnings.code, ServiceId::kCore),
               "CORE codes are 101-199");
 

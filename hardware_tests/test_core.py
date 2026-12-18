@@ -42,6 +42,9 @@ STATUS = [
     ("timeSource", "Time source"),
     ("lastTimeSet", "Last time set"),
     ("primaryOffset", "Primary clock offset"),
+    ("updateState", "Update"),
+    ("updateFile", "Update file"),
+    ("rolledBackVersion", "Rolled back"),
 ]
 COUNT = "powerOnCount"
 # The free heap Core keeps at idle (issue #77): for an Instrument's Application, and
