@@ -22,6 +22,10 @@ Releasing is always a GitHub Release made by [scripts/release.py](scripts/releas
 
 Writing or changing a test in hardware_tests/: its docstring is the hardware test report's "What it checks" text, so follow the rules in the module docstring of [hardware_tests/gte_report.py](hardware_tests/gte_report.py).
 
+# Instrument coverage
+
+Marking a test `test_app` takes it out of every Instrument's run. Whenever you mark one, write its Instrument version in the same change, so no coverage is lost on the firmware that ships ([APPLICATION_SOFTWARE_GUIDE.md](APPLICATION_SOFTWARE_GUIDE.md#what-runs)).
+
 # Machine setup
 
 [docs/machine-setup.md](docs/machine-setup.md) lists every change this PC needs beyond a fresh Ubuntu and T3 Code install. Read it when a tool or test fails for a reason outside the repo. When the user makes or approves a machine change (a package, group, udev or polkit rule, service, or network profile), add it there in the same change.

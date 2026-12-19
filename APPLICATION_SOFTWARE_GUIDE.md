@@ -268,7 +268,14 @@ with NTP off there (the offline word, issue #103); `release` ships with it on.
 
 If one of Core's tests fails on an Instrument only because it depends on the test
 Instrument (its name, its pages, its own defaults) or on Core's own checkout being the
-repo under test, that is a fault in Core: mark the test `test_app` there.
+repo under test, that is a fault in Core, to fix there. Make the test read what it needs
+from the firmware under test, so it runs on every Instrument. If it can't, mark it
+`test_app` and, in the same change, write its **Instrument version**: a test of the same
+behaviour that runs on an Instrument's `release` firmware. It goes in Core, or in the
+Instrument's own tests if it needs facts only that Instrument has. Tests of Core's own
+checkout (its hook, its release script) need none. If `release` can't show the behaviour
+at all, the user decides whether to leave it out. Issue #105 lists the tests still without
+an Instrument version.
 
 ### Writing an Instrument's own tests
 
